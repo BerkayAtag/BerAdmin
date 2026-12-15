@@ -1,0 +1,85 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+
+namespace BerAdmin.Core;
+
+public sealed record InventoryEndpoint(string Fqdn, IPAddress Address);
+public sealed class InventoryNameException(string key) : Exception(key)
+{
+    public string Key { get; } = key;
+}
+public interface IInventoryDns
+{
+    Task<IPAddress[]> ForwardAsync(string absoluteName, CancellationToken token);
+    Task<string[]> ReverseAsync(IPAddress address, CancellationToken token);
+}
+
+internal sealed class WindowsInventoryDns : IInventoryDns
+{
+    public Task<IPAddress[]> ForwardAsync(string name, CancellationToken token) =>
+        Dns.GetHostAddressesAsync(name, token);
+
+    // GetHostEntry returns a primary name; the policy needs every PTR in the answer.
+    public Task<string[]> ReverseAsync(IPAddress address, CancellationToken token) => Task.Run(() =>
+    {
+        var bytes = address.GetAddressBytes().Reverse().ToArray();
+        string key = address.AddressFamily == AddressFamily.InterNetwork
+            ? string.Join(".", bytes) + ".in-addr.arpa."
+            : string.Join(".", bytes.SelectMany(b => new[] { (b & 15).ToString("x"), (b >> 4).ToString("x") })) + ".ip6.arpa.";
+        const ushort ptr = 12;
+        int result = DnsQuery(key, ptr, 0, IntPtr.Zero, out var records, IntPtr.Zero);
+        try
+        {
+            if (result != 0) throw new InventoryNameException("PtrInvalid");
+            var names = new List<string>();
+            for (var node = records; node != IntPtr.Zero;)
+            {
+                token.ThrowIfCancellationRequested();
+                var row = Marshal.PtrToStructure<DnsRecord>(node);
+                if (row.Type == ptr && (row.Flags & 3) == 1)
+                    names.Add(Marshal.PtrToStringUni(row.Data) ?? "");
+                node = row.Next;
+            }
+            return names.ToArray();
+        }
+        finally { if (records != IntPtr.Zero) DnsFree(records, 1); }
+    }, token).WaitAsync(token);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DnsRecord
+    {
+        public IntPtr Next, Name;
+        public ushort Type, Length;
+        public uint Flags, Ttl, Reserved;
+        public IntPtr Data;
+    }
+    [DllImport("dnsapi.dll", EntryPoint = "DnsQuery_W", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int DnsQuery(string name, ushort type, uint options, IntPtr extra, out IntPtr records, IntPtr reserved);
+    [DllImport("dnsapi.dll")]
+    private static extern void DnsFree(IntPtr records, int freeType);
+}
+
+internal static class InventoryIdentity
+{
+    internal static async Task<InventoryEndpoint> Resolve(Target target, IInventoryDns dns, CancellationToken token)
+    {
+        string name = target.Host;
+        if (target.Address is {} ip)
+        {
+            var ptr = await dns.ReverseAsync(ip, token);
+            var names = ptr.Select(n => Target.Parse(n)).ToArray();
+            if (names.Length == 0 || names.Any(n => n?.Kind != TargetKind.Fqdn) ||
+                names.Select(n => n!.Host).Distinct().Count() != 1)
+                throw new InventoryNameException("PtrInvalid");
+            name = names[0]!.Host;
+        }
+        token.ThrowIfCancellationRequested();
+        var answers = (await dns.ForwardAsync(name + ".", token)).Distinct().Take(2).ToArray();
+        if (answers.Length != 1) throw new InventoryNameException("InventoryDns");
+        var actual = answers[0];
+        if (LabAccess.Select(actual.ToString())?.Address is null) throw new InventoryNameException("InvOutside");
+        if (target.Address is {} expected && !expected.Equals(actual)) throw new InventoryNameException("PtrMismatch");
+        return new(name, actual);
+    }
+}

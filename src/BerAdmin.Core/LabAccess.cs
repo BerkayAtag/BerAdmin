@@ -1,0 +1,101 @@
+using System.Net;
+using System.Net.Sockets;
+
+namespace BerAdmin.Core;
+
+public enum ProbeState
+{
+    Connected, Refused, TimedOut, Unreachable, Failed,
+    DnsFailed, DnsTimedOut, Ambiguous, OutsideLab, Canceled,
+    TcpBlocked, AuthenticationFailed, PermissionDenied, ProviderFailed
+}
+
+public interface ILabTransport
+{
+    Task<IPAddress[]> ResolveAsync(string name, CancellationToken cancellation);
+    Task ConnectAsync(IPAddress address, CancellationToken cancellation);
+}
+
+internal sealed class LabTransport : ILabTransport
+{
+    public Task<IPAddress[]> ResolveAsync(string name, CancellationToken cancellation) =>
+        Dns.GetHostAddressesAsync(name, cancellation);
+
+    public async Task ConnectAsync(IPAddress address, CancellationToken cancellation)
+    {
+        using var client = new TcpClient(address.AddressFamily);
+        await client.ConnectAsync(address, 445, cancellation);
+    }
+}
+
+public static class LabAccess
+{
+    private static bool InLab(IPAddress address)
+    {
+        var b = address.GetAddressBytes();
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+            return (b[0] & 0xfe) == 0xfc && address.ScopeId == 0;
+        return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) ||
+            (b[0] == 192 && b[1] == 168);
+    }
+
+    public static Target? Select(string input)
+    {
+        var target = Target.Parse(input);
+        return target?.Address is {} ip && !InLab(ip) ? null : target;
+    }
+
+    public static async Task<ProbeState> CheckAsync(string input, bool authorized,
+        CancellationToken cancellation, ILabTransport? transport = null)
+    {
+        if (!authorized || Select(input) is not {} target)
+            throw new ArgumentException("An authorized lab target is required.");
+
+        transport ??= new LabTransport();
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        budget.CancelAfter(TimeSpan.FromSeconds(3));
+        var address = target.Address;
+        bool resolving = address is null;
+        try
+        {
+            budget.Token.ThrowIfCancellationRequested();
+            if (resolving)
+            {
+                // Qualify dotted names to avoid appending a DNS search suffix.
+                var name = target.Kind == TargetKind.Fqdn || input.TrimEnd().EndsWith('.')
+                    ? target.Host + "." : target.Host;
+                var answers = await transport.ResolveAsync(name, budget.Token);
+                budget.Token.ThrowIfCancellationRequested();
+                var distinct = answers.Distinct().Take(2).ToArray();
+                if (distinct.Length == 0) return ProbeState.DnsFailed;
+                if (distinct.Length > 1) return ProbeState.Ambiguous;
+                address = distinct[0];
+                if (!InLab(address)) return ProbeState.OutsideLab;
+            }
+
+            resolving = false;
+            await transport.ConnectAsync(address!, budget.Token);
+            budget.Token.ThrowIfCancellationRequested();
+            return ProbeState.Connected;
+        }
+        catch (OperationCanceledException)
+        {
+            if (cancellation.IsCancellationRequested) return ProbeState.Canceled;
+            return resolving ? ProbeState.DnsTimedOut : ProbeState.TimedOut;
+        }
+        catch (SocketException error)
+        {
+            if (cancellation.IsCancellationRequested) return ProbeState.Canceled;
+            if (budget.IsCancellationRequested || error.SocketErrorCode == SocketError.TimedOut)
+                return resolving ? ProbeState.DnsTimedOut : ProbeState.TimedOut;
+            if (resolving) return ProbeState.DnsFailed;
+            return error.SocketErrorCode switch
+            {
+                SocketError.AccessDenied => ProbeState.TcpBlocked,
+                SocketError.ConnectionRefused => ProbeState.Refused,
+                SocketError.NetworkUnreachable or SocketError.HostUnreachable => ProbeState.Unreachable,
+                _ => ProbeState.Failed
+            };
+        }
+    }
+}

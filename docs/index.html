@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="BerAdmin, Windows sistem yöneticileri için ajan gerektirmeyen tek hedefli bir çalışma alanı.">
+<title>BerAdmin | Windows yönetim araçları</title>
+<style>
+:root{color-scheme:light dark;--b:#fbf7f7;--t:#241c22;--muted:#5f5059;--c:#fff;--line:#e5d8df;--accent:#a21c39}
+@media(prefers-color-scheme:dark){:root{--b:#17141a;--t:#fff6f7;--muted:#ccc0c9;--c:#211c25;--line:#493b48;--accent:#ff9db1}}
+*{box-sizing:border-box}body{margin:0;background:var(--b);color:var(--t);font:1rem/1.65 system-ui,sans-serif}
+.wrap{max-width:70rem;margin:auto;padding:0 clamp(1rem,5vw,4rem)}header{background:var(--c);border-bottom:1px solid var(--line)}nav{min-height:4rem;display:flex;gap:1rem;justify-content:space-between;align-items:center;flex-wrap:wrap}
+a{color:var(--accent);text-underline-offset:.2em}a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.hero{padding-top:clamp(2rem,8vw,6rem);padding-bottom:clamp(2rem,5vw,3rem);max-width:48rem}.tag{letter-spacing:.13rem;text-transform:uppercase;color:var(--accent);font-size:.82rem;font-weight:800}
+h1{font-size:clamp(2.35rem,7vw,5rem);line-height:1.06;letter-spacing:-.055em;margin:.5rem 0 1.2rem}h2{font-size:1.65rem;line-height:1.2}p{color:var(--muted)}.lead{font-size:clamp(1.08rem,2vw,1.3rem)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}.card{background:var(--c);border:1px solid var(--line);border-radius:1rem;padding:1.3rem}.card h2{font-size:1.18rem;margin:.3rem 0}.num{color:var(--accent);font-weight:800}.card p{margin-bottom:0}.note{border-inline-start:.25rem solid var(--accent);padding:.4rem 1rem;margin:2rem 0}.note h2{margin:.5rem 0}footer{border-top:1px solid var(--line);padding:1rem 0;margin-top:3rem}
+</style>
+<header><nav class="wrap" aria-label="BerAdmin"><strong>BerAdmin</strong><a href="https://github.com/BerkayAtag/BerAdmin">GitHub proje deposu</a></nav></header>
+<main class="wrap">
+  <section class="hero"><p class="tag">Windows 11 · On-premises</p><h1>Hedefi seç.<br>Doğru aracı aç.</h1><p class="lead">Bilgisayar Yönetimi, Servisler ve tanılama aynı çalışma alanında. Hedefte ek BerAdmin ajanı gerekmez.</p></section>
+  <section class="grid" aria-label="Özellikler">
+    <article class="card"><span class="num">01</span><h2>Windows konsolları</h2><p>Yetkili hedef için Bilgisayar Yönetimi, Servisler, RDP ve yönetim paylaşımlarına geçin.</p></article>
+    <article class="card"><span class="num">02</span><h2>Salt okunur inceleme</h2><p>Windows envanterini, servisleri ve seçili teşhis bilgilerini görüntüleyin. Sonuç, kullanılan protokol ve erişim iznine bağlıdır.</p></article>
+    <article class="card"><span class="num">03</span><h2>Yerel sağlık betiği</h2><p>Uygulamayı açmadan disk, bellek ve Windows Update, ConfigMgr, BigFix servis durumlarını okuyun.</p></article>
+  </section>
+  <aside class="note"><h2>Yönetim ilkeleri değişmez</h2><p>BerAdmin parola saklamaz ve güvenlik duvarı kurallarını açmaz. Kurulum, ağ gereksinimleri ve doğrulama durumu GitHub proje deposundadır.</p></aside>
+</main>
+<footer><div class="wrap"><p>BerAdmin · Türkçe / English · Açık ve koyu tema</p></div></footer>
+</html>

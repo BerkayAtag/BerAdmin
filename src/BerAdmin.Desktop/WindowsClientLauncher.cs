@@ -1,0 +1,32 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using BerAdmin.Core;
+
+namespace BerAdmin.Desktop;
+
+internal sealed class WindowsClientLauncher : IClientLauncher
+{
+    public void Start(HandoffKind kind, string argument)
+    {
+        var executable = kind switch
+        {
+            HandoffKind.ShareC or HandoffKind.ShareD =>
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
+            HandoffKind.Rdp => Path.Combine(Environment.SystemDirectory, "mstsc.exe"),
+            HandoffKind.ComputerManagement or HandoffKind.ServiceConsole => Path.Combine(Environment.SystemDirectory, "mmc.exe"),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+        var console = kind switch
+        {
+            HandoffKind.ComputerManagement => "compmgmt.msc",
+            HandoffKind.ServiceConsole => "services.msc",
+            _ => null
+        };
+        // Let Windows present its normal UAC prompt for the built-in snap-ins.
+        var start = new ProcessStartInfo(executable) { UseShellExecute = console is not null };
+        if (console is not null) start.ArgumentList.Add(Path.Combine(Environment.SystemDirectory, console));
+        start.ArgumentList.Add(argument);
+        using var process = Process.Start(start) ?? throw new IOException("Windows client startup failed.");
+    }
+}
