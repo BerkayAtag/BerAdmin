@@ -44,8 +44,11 @@ try {
     Invoke-UiButton $themeName
     foreach ($page in 'Overview','Ready commands','Windows tools','Session log') { Select-Page $page }
     Write-Output 'PASS WPF startup, Turkish to English, disabled native console controls, theme action, page navigation'
+    $p.CloseMainWindow() | Out-Null
+    if (!$p.WaitForExit(20000)) { throw 'The app kept running after its window was closed.' }
+    Write-Output 'PASS closing the window ends the app'
 } finally {
     $p.Refresh()
-    if (!$p.HasExited -and $p.MainWindowHandle) { $p.CloseMainWindow() | Out-Null; $p.WaitForExit(5000) | Out-Null }
+    if (!$p.HasExited) { $p.Kill() }
     $p.Dispose()
 }

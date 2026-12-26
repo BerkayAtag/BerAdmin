@@ -27,8 +27,14 @@ foreach ($scope in @(
     & $smoke -Exe $exe
     $remove = Start-Process (Join-Path $scope.Folder 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
     Assert-Package ($remove.ExitCode -eq 0) "uninstall $($scope.Switch)"
-    for ($i = 0; $i -lt 40 -and (Test-Path $scope.Folder); $i++) { Start-Sleep -Milliseconds 500 }
-    Assert-Package (!(Test-Path $scope.Folder) -and !(Test-Path (Join-Path $scope.Menu 'BerAdmin.lnk'))) 'nothing left behind'
+    $traces = $scope.Folder, (Join-Path $scope.Menu 'BerAdmin.lnk'), (Join-Path $scope.Desktop 'BerAdmin.lnk')
+    for ($i = 0; $i -lt 40 -and (Test-Path $traces) -contains $true; $i++) { Start-Sleep -Milliseconds 500 }
+    $left = @($traces | Where-Object { Test-Path $_ })
+    if ($left) {
+        Get-ChildItem $left -Recurse -Force | Select-Object -First 20 -ExpandProperty FullName
+        Get-Process | Where-Object { $_.Path -like "$($scope.Folder)*" -or $_.Name -match '^(_iu|unins)' } | ForEach-Object { "running: $($_.Name) $($_.Path)" }
+    }
+    Assert-Package (!$left) "nothing left behind: $($left -join ', ')"
 }
 
 $portable = Join-Path $env:RUNNER_TEMP 'portable'

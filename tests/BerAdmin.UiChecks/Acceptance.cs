@@ -21,6 +21,8 @@ internal static class Acceptance
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
             throw new InvalidOperationException("Acceptance changes settings and closes windows. Disposable CI machines only.");
         check = report;
+        // The app registers the console code pages in its own start-up.
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(App).TypeHandle);
         // Settings first: a Winsock reset at the end is the only step that wants a restart.
         Inventory(target);
         Consoles(target);
@@ -132,15 +134,29 @@ internal static class Acceptance
     private static bool Names(HandoffKind kind, IntPtr window, string name)
     {
         var title = Title(window);
-        bool Has(string text) => text.Contains(name, StringComparison.OrdinalIgnoreCase);
         if (kind is HandoffKind.ShareC or HandoffKind.ShareD) return title.Contains(kind == HandoffKind.ShareC ? "C$" : "D$", StringComparison.OrdinalIgnoreCase);
-        if (Has(title)) return true;
+        return Labels(window).Prepend(title).Any(text => text.Contains(name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A console's own tree, or every text of a plain dialog. Reading the lists of a console takes minutes.</summary>
+    private static string[] Labels(IntPtr window)
+    {
+        var trees = new List<IntPtr>();
+        EnumChildWindows(window, (child, _) =>
+        {
+            var type = new StringBuilder(64);
+            _ = GetClassName(child, type, type.Capacity);
+            if (type.ToString() == "SysTreeView32") trees.Add(child);
+            return true;
+        }, IntPtr.Zero);
         try
         {
-            return AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, Condition.TrueCondition)
-                .Cast<AutomationElement>().Any(e => { try { return Has(e.Current.Name); } catch (ElementNotAvailableException) { return false; } });
+            return (trees.Count > 0 ? trees : [window]).SelectMany(w => AutomationElement.FromHandle(w).FindAll(TreeScope.Descendants,
+                    trees.Count > 0 ? new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TreeItem) : Condition.TrueCondition)
+                .Cast<AutomationElement>()).Take(40).Select(e => { try { return e.Current.Name ?? ""; } catch (ElementNotAvailableException) { return ""; } })
+                .Where(text => text.Length > 0).ToArray();
         }
-        catch (Exception e) when (e is ElementNotAvailableException or COMException or InvalidOperationException) { return false; }
+        catch (Exception e) when (e is ElementNotAvailableException or COMException or InvalidOperationException) { return []; }
     }
 
     // ---- Tools on this computer ----
@@ -228,6 +244,11 @@ internal static class Acceptance
         }
         seen = failure.Length > 0 ? failure
             : $"{(found ? "ok" : "no match")} after {clock.Elapsed.TotalSeconds:N0} s [{string.Join("; ", fresh.Select(Title))}]";
+        if (!found)
+        {
+            foreach (var window in fresh) seen += $"{Environment.NewLine}    '{Title(window)}' shows: {string.Join(" / ", Labels(window))}";
+            seen += $"{Environment.NewLine}    new processes: {string.Join(", ", Process.GetProcesses().Where(p => !running.Contains(p.Id)).Select(p => p.ProcessName))}";
+        }
 
         foreach (var window in Windows().Except(before)) PostMessage(window, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
         Thread.Sleep(700);
@@ -259,6 +280,8 @@ internal static class Acceptance
     private delegate bool WindowVisitor(IntPtr window, IntPtr data);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowVisitor visitor, IntPtr data);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, WindowVisitor visitor, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 }
