@@ -24,6 +24,8 @@ internal static class Acceptance
         check = report;
         // The app registers the console code pages in its own start-up.
         System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(App).TypeHandle);
+        // The step runs in PowerShell 7. Its module path would follow into every Windows PowerShell window opened from here.
+        Environment.SetEnvironmentVariable("PSModulePath", null);
         // Settings first: a Winsock reset at the end is the only step that wants a restart.
         Inventory(target);
         Consoles(target);
@@ -243,7 +245,7 @@ internal static class Acceptance
     private static void StaysRemote(int window, string label)
     {
         var told = Until(60, () => Screen(window).Contains(Closed));
-        if (!told || label.EndsWith("missing computer")) Console.WriteLine($"  {label} shows:{Environment.NewLine}{Screen(window)}");
+        if (!told || label.EndsWith("missing computer") || label.EndsWith("test over 5986")) Console.WriteLine($"  {label} shows:{Environment.NewLine}{Screen(window)}");
         check("says that there is no session: " + label, told);
         var file = Path.Combine(Path.GetTempPath(), $"beradmin-local-{Guid.NewGuid():N}.txt");
         Type(window, $"Set-Content '{file}' local");

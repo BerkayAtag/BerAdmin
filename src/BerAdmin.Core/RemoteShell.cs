@@ -22,7 +22,7 @@ public static class RemoteShell
             // This computer's own prompt appears only without a remote session. It must never take a command meant for the
             // target, so it says what happened, waits for Enter and closes the window.
             "function prompt { [Console]::TreatControlCAsInput = $true; Write-Host; Write-Host " + Quote(closed) +
-                " -ForegroundColor Yellow; [void][Console]::ReadLine(); [Environment]::Exit(0) }",
+                " -ForegroundColor Yellow; while ([Console]::ReadKey($true).Key -ne 'Enter') { }; [Environment]::Exit(0) }",
             // The same order as the inventory: HTTPS when something listens there, otherwise Windows' default listener.
             "$probe = [Net.Sockets.TcpClient]::new()",
             "try { $https = $probe.ConnectAsync($name, 5986).Wait(2000) } catch { $https = $false } finally { $probe.Dispose() }",

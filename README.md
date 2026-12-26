@@ -4,7 +4,7 @@
 
 ### [⬇ BerAdmin'i indir (Windows 11, x64)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe)
 
-[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.0.0.md)
+[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.1.0.md)
 
 ![Genel bakış](docs/images/genel-bakis.png)
 
@@ -24,7 +24,7 @@
 
 1. **Uzak bilgisayar** sayfasını açın.
 2. Bilgisayarın kısa adını (`PC-0142`), tam adını (`pc-0142.kurum.local`) veya özel IP adresini yazın ve yetki kutusunu işaretleyin.
-3. Konsolu, hızlı testi veya envanter bölümünü seçin.
+3. Konsolu, PowerShell veya CMD penceresini, hızlı testi ya da envanter bölümünü seçin.
 
 BerAdmin, onu açan Windows hesabının yetkilerini kullanır ve parola sormaz. Ayrı bir yönetici hesabınız varsa BerAdmin simgesine **Shift + sağ tık** yapıp **Farklı kullanıcı olarak çalıştır**'ı seçin.
 
@@ -35,6 +35,7 @@ Hedef, bulunduğunuz yerel ağda veya VPN üzerinden erişilen bir özel ağda o
 | Uzak Masaüstü | Uzak Masaüstü açık, hesabınızın oturum açma izni var; TCP 3389 |
 | C$ / D$ | Yönetim paylaşımları açık, hesabınız yerel yönetici; TCP 445 |
 | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi | Hesabınız yerel yönetici; [Remote Event Log Management ve Remote Service Management](https://learn.microsoft.com/windows-server/administration/server-core/server-core-manage#managing-with-microsoft-management-console) güvenlik duvarı kural grupları açık |
+| PowerShell, CMD | WinRM açık (Windows Server'da açık gelir; Windows 11'de `Enable-PSRemoting` veya Grup İlkesi ile açılır), hesabınız yerel yönetici; TCP 5986 (HTTPS) veya 5985. Hedefi IP yerine adıyla yazın. |
 | Uzaktan Yardım | "Uzaktan Yardım Sun" grup ilkesi ve yardımcı listesinde hesabınız |
 | Salt okunur envanter | Etki alanı üyesi bilgisayar, WinRM açık; TCP 5986 (HTTPS) veya 5985. Hedefi tam adıyla yazın. |
 
@@ -45,7 +46,7 @@ Envanter önce 5986'yı dener. Orada dinleyen yoksa Windows'un varsayılan yöne
 | Sayfa | İçerik |
 |---|---|
 | Genel bakış | Bu bilgisayarın sürümü, çalışma süresi, bellek, disk ve bekleyen yeniden başlatma uyarıları |
-| Uzak bilgisayar | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım; ping, rota, DNS, port ve oturum testleri; 13 bölümlü salt okunur envanter |
+| Uzak bilgisayar | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım; hedefte istediğiniz komutu yazabileceğiniz PowerShell ve CMD penceresi; ping, rota, DNS, port ve oturum testleri; 13 bölümlü salt okunur envanter |
 | Hazır komutlar | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune komutları; 6 sık sorun akışı (uzak testlerle birlikte 37 komut) |
 | Windows araçları | 18 yerleşik yönetim aracı |
 | Oturum kaydı | Çalıştırılanların destek kaydına eklenebilecek metin raporu |
@@ -60,7 +61,8 @@ Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 
 ## Güvenlik yaklaşımı
 
-- **Serbest komut kutusu yoktur.** Yalnız [katalogdaki](src/BerAdmin.Core/Toolbox.cs) sabit komutlar, System32 içindeki tam yoluyla çalışır. İçlerine yalnız doğrulanmış hedef adı veya adresi yazılır.
+- **BerAdmin'in kendisi yalnız sabit komut çalıştırır.** [Katalogdaki](src/BerAdmin.Core/Toolbox.cs) komutlar System32 içindeki tam yoluyla çalışır; içlerine yalnız doğrulanmış hedef adı veya adresi yazılır.
+- **Serbest komut ayrı pencerededir.** PowerShell ve CMD düğmeleri Windows'un kendi uzak oturumunu (`Enter-PSSession`, `winrs`) açar. Yazdıklarınız hedefte sizin yetkinizle çalışır; BerAdmin bunları görmez ve kaydetmez. Bağlantı yoksa pencere bunu söyler ve kapanır, komutunuz yanlışlıkla kendi bilgisayarınızda çalışmaz.
 - **Önce onay ister.** Ayar değiştiren veya yönetici isteyen komutlar sorar. Yönetici yetkisi Windows UAC ile alınır ve sonuç ayrı yönetici penceresinde görünür.
 - **Uzak işlemler özel ağla sınırlıdır.** Girilen ad tek bir özel adrese çözülmezse hiçbir şey çalışmaz.
 - **Parola saklanmaz.** Güvenlik duvarı kuralı açılmaz, kurumun PowerShell ilkesi aşılmaz.
@@ -68,7 +70,7 @@ Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 
 ## Bu sürümün sınırları
 
-Aynı anda tek hedefle çalışır. Toplu dağıtım, uzaktan serbest komut veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.0.0.md) yazar.
+Aynı anda tek hedefle çalışır. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.1.0.md) yazar.
 
 ## Geliştirme
 

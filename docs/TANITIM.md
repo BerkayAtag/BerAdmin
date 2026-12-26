@@ -24,7 +24,7 @@ Komutları aramanız ya da ezberlemeniz gerekmez.
 | **37 hazır komut** | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Çıktı uygulamada görünür, tek tıkla kopyalanır. |
 | **6 hazır çözüm akışı** | Ağ yok, bilgisayar yavaş, yazıcı kuyruğu, grup ilkesi, bozuk Windows dosyaları, yönetim istemcisi. |
 | **18 Windows aracı** | Olay Görüntüleyicisi, Aygıt ve Disk Yönetimi, Hizmetler, Kayıt Defteri ve diğerleri. |
-| **Uzak bilgisayar** | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım ve ping, rota, DNS, port testleri. Kısa ad, tam ad ya da özel IP yazmanız yeter. |
+| **Uzak bilgisayar** | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım, **uzak PowerShell ve CMD**; ping, rota, DNS, port testleri. Kısa ad, tam ad ya da özel IP yazmanız yeter. |
 | **Salt okunur envanter** | 13 bölüm: donanım, servisler, süreçler, uygulamalar, oturumlar, olaylar, BitLocker, güncellemeler, görevler, GPO. |
 | **Genel bakış ve rapor** | Disk, bellek ve bekleyen yeniden başlatma uyarıları. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür. |
 
@@ -46,7 +46,7 @@ Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alı
 
 ## Yönetim ilkeleriniz değişmez
 
-- **Serbest komut yok:** Yalnız uygulamayla gelen sabit komutlar çalışır. İçlerine sadece doğrulanmış hedef adı ya da adresi yazılır.
+- **Serbest komut ayrı pencerede:** BerAdmin'in kendisi yalnız sabit komut çalıştırır. İstediğiniz komutu, hedefe bağlı PowerShell ya da CMD penceresine yazarsınız; BerAdmin onu görmez ve kaydetmez.
 - **Önce onay:** Ayar değiştiren ya da yönetici isteyen komutlar sorar. Yönetici yetkisi Windows'un UAC penceresinden alınır.
 - **Parola saklanmaz:** Mevcut Windows kimliğiniz kullanılır. Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.
 
@@ -54,7 +54,7 @@ Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alı
 
 1. [**BerAdmin-Setup.exe**](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe) dosyasını indirip çalıştırın. .NET kurmanız gerekmez.
 2. Başlat menüsünden **BerAdmin**'i açın.
-3. **Uzak bilgisayar** sayfasında bilgisayarın adını yazın, yetki kutusunu işaretleyin ve açmak istediğiniz konsolu seçin.
+3. **Uzak bilgisayar** sayfasında bilgisayarın adını yazın, yetki kutusunu işaretleyin ve açmak istediğiniz konsolu ya da komut penceresini seçin.
 
 Kurulum istemiyorsanız [taşınabilir paketi](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) kullanın.
 
@@ -65,6 +65,6 @@ Kurulum istemiyorsanız [taşınabilir paketi](https://github.com/BerkayAtag/Ber
 
 <div align="center">
 
-BerAdmin 1.0.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
+BerAdmin 1.1.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
 
 </div>

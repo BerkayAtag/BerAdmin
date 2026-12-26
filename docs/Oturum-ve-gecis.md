@@ -17,6 +17,17 @@ WinRM (TCP 5986 veya 5985), Kerberos, doğrulanmış FQDN, HTTPS’te geçerli s
 
 İstemcinin başlatılması, hedefin paylaşımı açtığını veya RDP oturumunun kurulduğunu doğrulamaz. BerAdmin parola sağlamaz ve istemcideki oturumu izlemez. İstemci teslimden sonra adı yeniden çözebilir. Kullanıcı onayında görülen IP ile son uzak soketin aynı olup olmadığı Windows labında ve kurumun ağ sınırlarında doğrulanmalıdır.
 
+## PowerShell ve CMD
+
+**PowerShell** düğmesi `Enter-PSSession`, **CMD** düğmesi `winrs` ile hedefe bağlı ayrı bir pencere açar. Hedef, diğer geçişlerdeki gibi doğrulanır ve onayınız alınır. Yazdığınız komutlar hedefte, geçerli Windows kimliğinizin yetkisiyle çalışır. BerAdmin bunları görmez ve oturum kaydına yazmaz; kayda yalnız pencerenin açıldığı eklenir.
+
+- Hedefte WinRM açık, hesabınız yerel yönetici olmalıdır. Envanterdeki gibi önce 5986 (HTTPS) denenir; orada dinleyen yoksa 5985 kullanılır.
+- Kimlik doğrulamayı Windows seçer: etki alanında Kerberos. Etki alanı dışında veya IP adresiyle bağlanmak için Windows, hedefin sizin tarafınızdan `TrustedHosts` listesine eklenmesini ister. BerAdmin bu listeyi değiştirmez.
+- 5986'daki sertifika tam adı taşıyorsa hedefi tam adıyla yazın.
+- İstemde hedefin adı görünür: PowerShell'de `[pc-0142]: PS C:\>`, CMD'de `[PC-0142] C:\>`.
+- Oturum kurulamazsa veya kapanırsa pencere bunu yazar ve Enter ile kapanır. Yerel bir komut satırına dönmez; böylece hedef için yazdığınız komut kendi bilgisayarınızda çalışmaz.
+- `winrs` satır satır çalışan komutlar içindir. Ekranı kendisi yöneten programlar için Uzak Masaüstü'nü kullanın.
+
 ## Açık Windows kabulü
 
 Tek yetkili lab hedefinde sınırlı kullanıcıyla boş liste/erişim reddi, yerel ve RDP logon türleri, hesap ilişkisi bulunmaması, D$ yokluğu, RDP NLA reddi, istemcinin eksik olması, değişen DNS ve varsayılan Hayır onayı sınanmalı. TR/EN, iki tema, DPI ve pencere kapatılırken iptal denenmeli. Otomatik testler gerçek DNS, CIM, Explorer veya mstsc çağırmaz.
