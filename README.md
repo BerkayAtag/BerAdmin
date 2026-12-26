@@ -2,7 +2,7 @@
 
 **Windows yöneticileri ve destek ekipleri için masaüstü uygulaması.** Hazır komutlar, yerleşik Windows araçları ve uzak bilgisayar desteği tek pencerede. Hedef bilgisayara ajan kurulmaz.
 
-[Tanıtım sayfası](docs/index.html) · [Doğrulama durumu](docs/0.2.0.md) · [Sürümler](https://github.com/BerkayAtag/BerAdmin/releases)
+[Tanıtım sayfası](docs/index.html) ([görüntüsü](docs/images/tanitim-sayfasi.png)) · [Doğrulama durumu](docs/0.2.0.md) · [Sürümler](https://github.com/BerkayAtag/BerAdmin/releases)
 
 ![Genel bakış](docs/images/genel-bakis.png)
 
@@ -44,6 +44,7 @@ Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 | SMB bağlantı denetimi, C$ / D$ | TCP 445; paylaşımın açık ve hesabın yetkili olması gerekir. TCP sonucu paylaşım iznini doğrulamaz. |
 | RDP | Varsayılan TCP 3389, yapılandırmaya göre UDP 3389; hedefte RDP ve oturum açma izni gerekiyor. |
 | Bilgisayar Yönetimi / Servisler | Hedefteki MMC eklentisine göre RPC ve ilgili güvenlik duvarı kuralları: TCP 135 + atanmış dinamik RPC portları, bazı iş yüklerinde SMB 445. Tüm port aralığını açmak yerine kapsamı yönetim kaynaklarına ve ilgili servis kurallarına dar tutun. |
+| Uzaktan Yardım teklifi | Hedefte "Uzaktan Yardım Sun" grup ilkesi, yardımcı listesinde hesabınız ve ilgili güvenlik duvarı istisnaları. |
 | Envanter | TCP 5986; WinRM HTTPS, güvenilen ve adla eşleşen sertifika, Kerberos ve ilgili CIM/RSoP izinleri. |
 
 [Ağ ve izinler (Microsoft)](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements) · [Envanter önkoşulları](docs/Envanter-onkosullari.md) · [Test ve dağıtım durumu](docs/0.1.0-preview.1.md)

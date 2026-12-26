@@ -144,6 +144,15 @@ internal static class Program
             process.WaitForExit();
             Check("elevated script parses " + command.Id, count == "0");
         }
+        // The runner is already an administrator: run one read-only repair check the way the elevated window would.
+        var dism = new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe")) { UseShellExecute = false, RedirectStandardOutput = true };
+        foreach (var a in new[] { "-NoLogo", "-NoProfile", "-Command", CommandRunner.ElevatedScript(Toolbox.Command("DismCheck").Plan()) })
+            dism.ArgumentList.Add(a);
+        using var check = Process.Start(dism)!;
+        var printed = check.StandardOutput.ReadToEnd();
+        check.WaitForExit();
+        Console.WriteLine($"  DismCheck (elevated form): exit {check.ExitCode}");
+        Check("elevated form runs DismCheck", check.ExitCode == 0 && printed.Contains("Deployment Image"));
     }
 
     private static void Pages(MainWindow window, string folder)

@@ -12,6 +12,7 @@ namespace BerAdmin.Desktop.Views;
 public partial class OutputPanel : UserControl
 {
     private CancellationTokenSource? active;
+    private int shown;
 
     public OutputPanel() => InitializeComponent();
 
@@ -32,6 +33,7 @@ public partial class OutputPanel : UserControl
             return;
 
         Stop();
+        var current = ++shown;
         Heading.Text = name;
         Body.Text = "> " + plan.Display;
         CopyButton.Visibility = Visibility.Collapsed;
@@ -60,8 +62,8 @@ public partial class OutputPanel : UserControl
         catch (OperationCanceledException) when (run.IsCancellationRequested)
         {
             App.Log.Add(new(DateTimeOffset.Now, name, plan.Display, App.Text("OutcomeCanceled"), ""));
-            // A newer run owns the panel when this one was replaced.
-            if (active is null) Show("Canceled");
+            // A newer command owns the panel when this one was replaced.
+            if (current == shown) Show("Canceled");
         }
         catch (TimeoutException) { if (active == run) Finish("Timeout", plan, name, ""); }
         catch (Win32Exception e) { if (active == run) Finish("Failed", plan, name, e.Message); }

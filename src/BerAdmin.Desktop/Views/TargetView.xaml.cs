@@ -101,6 +101,7 @@ public partial class TargetView : UserControl
     {
         bool canceled = active is not null;
         InvalidateCheck();
+        if (Consent.IsChecked != true) RemoteOutput?.Stop();
         Refresh();
         if (canceled) Status("Canceled");
     }

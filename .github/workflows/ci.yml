@@ -4,7 +4,7 @@ on:
     branches: [main, 'beradmin-**']
   pull_request:
 permissions:
-  contents: write
+  contents: read
 jobs:
   windows:
     runs-on: windows-latest
@@ -48,26 +48,3 @@ jobs:
           name: screenshots
           path: screenshots
           if-no-files-found: ignore
-      # Temporary: put the pictures into the branch for review. Removed in the next commit.
-      - name: Commit screenshots
-        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[screenshots]')
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force docs/images | Out-Null
-          Copy-Item screenshots/*.png docs/images/
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add docs/images
-          git commit -m 'docs: screenshots from the Windows runner [skip ci]'
-          git push origin HEAD:${{ github.ref_name }}
-      - name: Picture of the introduction page
-        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[screenshots]')
-        shell: pwsh
-        run: |
-          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-          $page = ([Uri](Resolve-Path docs/index.html).Path).AbsoluteUri
-          $out = Join-Path (Resolve-Path docs/images) 'tanitim-sayfasi.png'
-          Start-Process $edge -Wait -ArgumentList '--headless','--disable-gpu','--hide-scrollbars','--window-size=1280,3400',"--screenshot=`"$out`"",$page
-          git add docs/images
-          git commit -m 'docs: picture of the introduction page [skip ci]'
-          git push origin HEAD:${{ github.ref_name }}
