@@ -1,0 +1,30 @@
+name: Windows CI
+on:
+  push:
+    branches: [main, 'beradmin-**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build
+        run: dotnet build BerAdmin.slnx -c Release -warnaserror
+      - name: Unit checks
+        run: dotnet run --project tests/BerAdmin.Tests -c Release --no-build
+      - name: PowerShell checks
+        shell: pwsh
+        run: |
+          $failed = @()
+          foreach ($test in 'Test-DesktopResources','Test-InventoryPolicy','Test-ListProjection','Test-ExtendedInventoryRoutes','Test-ReleaseArtifacts','Test-EndpointHealth') {
+            Write-Output "== $test"
+            pwsh -NoProfile -NonInteractive -File "tests/$test.ps1"
+            if ($LASTEXITCODE -ne 0) { $failed += $test }
+          }
+          if ($failed) { throw "Failed: $($failed -join ', ')" }
