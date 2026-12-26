@@ -123,6 +123,8 @@ internal static class Acceptance
                     if (input == target) Console.WriteLine("  Remote Assistance is not part of this Windows edition");
                     continue;
                 }
+                // Remote Assistance allows one session at a time, and the last one can outlive its window.
+                foreach (var last in Process.GetProcessesByName("msra")) { last.Kill(); last.WaitForExit(10_000); }
                 InventoryEndpoint? shown = null;
                 var windows = Opened(() => Wait(Task.Run(() => Handoff.RunAsync(input, true, kind, e => { shown = e; return true; },
                     new WindowsClientLauncher(), CancellationToken.None))), window => Names(kind, window, shown!.Fqdn), out var seen);
@@ -142,6 +144,10 @@ internal static class Acceptance
             HandoffKind.ShareD => title.Contains("D$", StringComparison.OrdinalIgnoreCase),
             // Event Viewer finds out that the target is this very machine. Misdirected() shows that it does follow a name.
             HandoffKind.EventViewer => Labels(window).Any(text => Has(text) || text == "Event Viewer (Local)"),
+            // Windows 11 refuses a desktop session to the machine it runs on. Misdirected() shows that the name is followed.
+            HandoffKind.Rdp => Has(title) || Labels(window).Any(text => Has(text) || text.Contains("already have a console session in progress")),
+            // It never shows the name. An offer that was sent and refused is as far as a machine without the Offer Remote Assistance policy goes.
+            HandoffKind.RemoteAssistance => Labels(window).Contains("Your offer to help could not be sent"),
             _ => Has(title) || Labels(window).Any(Has)
         };
     }
@@ -150,7 +156,7 @@ internal static class Acceptance
     private static void Misdirected()
     {
         const string nobody = "no-such-machine.lab.test";
-        foreach (var kind in new[] { HandoffKind.ComputerManagement, HandoffKind.ServiceConsole, HandoffKind.EventViewer })
+        foreach (var kind in new[] { HandoffKind.ComputerManagement, HandoffKind.ServiceConsole, HandoffKind.EventViewer, HandoffKind.Rdp })
         {
             var follows = Opened(() => new WindowsClientLauncher().Start(kind, Handoff.Argument(kind, nobody)),
                 window => Labels(window).Any(text => text.Contains(nobody, StringComparison.OrdinalIgnoreCase)), out var seen);

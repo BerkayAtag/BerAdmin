@@ -2,6 +2,7 @@ name: Windows CI
 on:
   push:
     branches: [main, 'beradmin-**']
+  pull_request:
 permissions:
   contents: read
 concurrency:
@@ -67,8 +68,10 @@ jobs:
         shell: pwsh
         run: tests/Test-Package.ps1 -Release release
 
-  # A real Windows Server and a real Windows 11 client, each acting as its own remote target.
+  # A real Windows Server and a real Windows 11 client, each acting as its own remote target. The repair commands make
+  # this the long part, so it runs before merging and not once more on the same code afterwards.
   acceptance:
+    if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -95,7 +98,7 @@ jobs:
   # Merging a new version number into main publishes it. A version that is already out is left alone.
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [windows, windows-11, acceptance]
+    needs: [windows, windows-11]
     runs-on: ubuntu-latest
     permissions:
       contents: write
