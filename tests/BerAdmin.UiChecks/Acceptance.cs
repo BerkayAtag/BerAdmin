@@ -146,8 +146,10 @@ internal static class Acceptance
             HandoffKind.EventViewer => Labels(window).Any(text => Has(text) || text == "Event Viewer (Local)"),
             // Windows 11 refuses a desktop session to the machine it runs on. Misdirected() shows that the name is followed.
             HandoffKind.Rdp => Has(title) || Labels(window).Any(text => Has(text) || text.Contains("already have a console session in progress")),
-            // It never shows the name. An offer that was sent and refused is as far as a machine without the Offer Remote Assistance policy goes.
-            HandoffKind.RemoteAssistance => Labels(window).Contains("Your offer to help could not be sent"),
+            // It never shows the name. By address the offer is accepted: the target opens its own side, and because that is this
+            // machine, Windows then says a session is open already. By name this machine refuses its own sign-in.
+            HandoffKind.RemoteAssistance => Labels(window).Any(text =>
+                text is "Your offer to help could not be sent" or "You already have a Remote Assistance session open"),
             _ => Has(title) || Labels(window).Any(Has)
         };
     }
