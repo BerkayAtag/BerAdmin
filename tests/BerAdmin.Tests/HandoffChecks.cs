@@ -34,6 +34,13 @@ internal static class HandoffChecks
                 script.IndexOf("function prompt { ", StringComparison.Ordinal) is > 0 and var guard && guard < script.IndexOf(client, StringComparison.Ordinal) &&
                 script.Contains("[Environment]::Exit(0) }"));
         }
+        foreach (var (kind, command) in new[] { (HandoffKind.PowerShell, "powershell.exe -NoLogo -NoProfile -NoExit"), (HandoffKind.CommandPrompt, "cmd.exe /k 'prompt [%COMPUTERNAME%] $P$G'") })
+        {
+            var script = RemoteShell.Script(kind, "pc-07", "closed", @"C:\Users\O'Neil\PsExec64.exe");
+            check("remote window through PsExec " + kind, script.Contains(@"& 'C:\Users\O''Neil\PsExec64.exe' -accepteula -nobanner ""\\$name"" " + command) &&
+                !script.Contains("5986") && !script.Contains(" -s ") && !script.Contains(" -i ") &&
+                script.IndexOf("function prompt { [Console]", StringComparison.Ordinal) is > 0 and var guard && guard < script.IndexOf("PsExec64", StringComparison.Ordinal));
+        }
         await Expect<ArgumentOutOfRangeException>("only the two shells have a script", check, () => Task.FromResult(RemoteShell.Script(HandoffKind.Rdp, "pc-07", "")));
 
         // Consoles take what an administrator types on site: a short name, or an address without a reverse record.

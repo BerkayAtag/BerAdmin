@@ -43,6 +43,12 @@ public static class InventoryReader
             cancellation, timeout ?? TimeSpan.FromSeconds(kind == ListKind.Applications ? 120 : 25), dns);
     }
 
+    /// <summary>The complete list, read through the administrative share; like the consoles it also takes a short name.</summary>
+    public static Task<InstalledApps> ReadApplicationsAsync(string input, bool authorized,
+        Func<string, CancellationToken, Task<InstalledApps>> read, CancellationToken cancellation, IInventoryDns? dns = null)
+        => ReadAuthorizedAsync(input, authorized, (endpoint, token) => read(endpoint.Fqdn, token), cancellation,
+            TimeSpan.FromSeconds(120), dns, forConsole: true);
+
     internal static async Task<T> ReadAuthorizedAsync<T>(string input, bool authorized,
         Func<InventoryEndpoint, CancellationToken, Task<T>> read, CancellationToken cancellation,
         TimeSpan? timeout, IInventoryDns? dns, bool forConsole = false)

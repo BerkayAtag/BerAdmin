@@ -181,21 +181,77 @@ internal static class Program
         Check("elevated form runs DismCheck", check.ExitCode == 0 && printed.Contains("Deployment Image"));
     }
 
+    internal static void Shot(Window window, string folder, string name)
+    {
+        Pump(600);
+        var root = (FrameworkElement)window.Content;
+        // Twice the size on screen, so text stays sharp on GitHub.
+        var bitmap = new RenderTargetBitmap((int)root.ActualWidth * 2, (int)root.ActualHeight * 2, 192, 192, PixelFormats.Pbgra32);
+        bitmap.Render(root);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(Path.Combine(folder, name + ".png"));
+        encoder.Save(file);
+        Console.WriteLine($"  screenshot {name} {bitmap.PixelWidth}x{bitmap.PixelHeight}");
+    }
+
+    /// <summary>What the list does with an answer. Acceptance reads a real one from a target.</summary>
+    private static void Applications(TargetView target)
+    {
+        static string App(string name, string version, string publisher, string installed, int size, string scope, string uninstall, bool hidden = false) =>
+            System.Text.Json.JsonSerializer.Serialize(new { Name = name, Version = version, Publisher = publisher, Installed = installed,
+                Size = size.ToString(), Scope = scope, Uninstall = uninstall, Hidden = hidden });
+        string[] apps =
+        [
+            App("Google Chrome", "143.0.7499.110", "Google LLC", "20261218", 0, "64 bit", "MsiExec.exe /X{2D0C6C1F-0B6B-3E0B-9E1D-8A5B1C2D3E4F}"),
+            App("7-Zip 26.01 (x64)", "26.01", "Igor Pavlov", "20261103", 5938, "64 bit", "\"C:\\Program Files\\7-Zip\\Uninstall.exe\""),
+            App("Adobe Acrobat (64-bit)", "25.001.20997", "Adobe", "20261209", 1289216, "64 bit", "MsiExec.exe /I{AC76BA86-1033-FF00-7760-BC15014EA700}"),
+            App("Microsoft Edge", "143.0.3650.96", "Microsoft Corporation", "20261220", 0, "32 bit", "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\143.0.3650.96\\Installer\\setup.exe\" --uninstall --system-level"),
+            App("Microsoft Visual C++ 2015-2022 Redistributable (x64)", "14.44.35211", "Microsoft Corporation", "20260914", 21094, "32 bit", "\"C:\\ProgramData\\Package Cache\\{d8bbe9f9}\\VC_redist.x64.exe\" /uninstall"),
+            App("Notepad++ (64-bit x64)", "8.9.1", "Notepad++ Team", "20261027", 16384, "64 bit", "\"C:\\Program Files\\Notepad++\\uninstall.exe\""),
+            App("Visual Studio Code (User)", "1.107.1", "Microsoft Corporation", "20261215", 430080, "ATOLYE\\ayse", "\"C:\\Users\\ayse\\AppData\\Local\\Programs\\Microsoft VS Code\\unins000.exe\""),
+            App("Microsoft Visual C++ 2022 X64 Minimum Runtime", "14.44.35211", "Microsoft Corporation", "20260914", 2048, "64 bit", "MsiExec.exe /I{86AB2CC9}", hidden: true)
+        ];
+        target.Show(InstalledApps.Parse($$"""{"Machine":"PC-07","Apps":[{{string.Join(",", apps)}}]}"""));
+        Pump(300);
+        string[] Names() => target.ListGrid.Items.Cast<InstalledApp>().Select(a => a.Name).ToArray();
+        Check("application list is sorted and leaves hidden entries out", Names() is { Length: 7 } names && names[0].StartsWith("7-Zip"));
+        Check("application list says which computer it is", target.InventoryResultText.Text.StartsWith("PC-07"));
+        target.AppHidden.IsChecked = true;
+        Check("hidden entries can be shown", Names().Length == 8);
+        target.AppSearch.Text = "microsoft code";
+        Check("search narrows the list", Names() is ["Visual Studio Code (User)"]);
+        Press(target.AppCopy);
+        var copied = Clipboard.GetText().Split(Environment.NewLine);
+        Check("copied list has a header and the shown rows", copied.Length == 2 && copied.All(line => line.Split('\t').Length == 7) && copied[1].Contains("\t420,0\t"));
+        Language(target);
+        target.AppSearch.Text = "";
+        target.AppHidden.IsChecked = false;
+    }
+
+    private static void Language(TargetView target)
+    {
+        App.SetLanguage(true);
+        Check("application list follows the language", (string)target.ListGrid.Columns[2].Header == "Publisher" && target.ListGrid.Items.Count == 1);
+        App.SetLanguage(false);
+    }
+
+    /// <summary>The first-use window without a network: it must name the folder and take a file that was put there by hand.</summary>
+    private static void PsExecDialog(MainWindow owner, string folder)
+    {
+        PsExec.Folder = Path.Combine(Path.GetTempPath(), "BerAdmin-" + Guid.NewGuid().ToString("N"));
+        var dialog = new PsExecWindow { Owner = owner };
+        dialog.Show();
+        Shot(dialog, folder, "psexec");
+        Check("first-use window names the folder and the download", dialog.FolderPath.Text == PsExec.Folder &&
+            (string)dialog.PackageLink.Tag == PsExec.Package && (string)dialog.LicenseLink.Tag == PsExec.License);
+        dialog.Close();
+        Check("nothing is written before consent", !Directory.Exists(PsExec.Folder));
+    }
+
     private static void Pages(MainWindow window, string folder)
     {
-        void Shot(string name)
-        {
-            Pump(600);
-            var root = (FrameworkElement)window.Content;
-            // Twice the size on screen, so text stays sharp on GitHub.
-            var bitmap = new RenderTargetBitmap((int)root.ActualWidth * 2, (int)root.ActualHeight * 2, 192, 192, PixelFormats.Pbgra32);
-            bitmap.Render(root);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var file = File.Create(Path.Combine(folder, name + ".png"));
-            encoder.Save(file);
-            Console.WriteLine($"  screenshot {name} {bitmap.PixelWidth}x{bitmap.PixelHeight}");
-        }
+        void Shot(string name) => Program.Shot(window, folder, name);
 
         window.Navigate(AppPage.Overview);
         Pump(1500);
@@ -254,7 +310,15 @@ internal static class Program
         target.Host.Text = "PC-07";
         target.Consent.IsChecked = true;
         Check("short name unlocks consoles", target.Clients.IsEnabled && !target.Inventory.IsEnabled);
-        Check("remote PowerShell and CMD are offered", target.RemotePowerShell.IsEnabled && target.RemoteCmd.IsEnabled);
+        Check("remote PowerShell, CMD and the application list are offered",
+            target.RemotePowerShell.IsEnabled && target.RemoteCmd.IsEnabled && target.InstalledAppsButton.IsEnabled);
+        target.Sections.SelectedIndex = 3;
+        Check("a short name is enough for the application list", target.Inventory.IsEnabled);
+        Applications(target);
+        Shot("uygulama-listesi");
+        target.Sections.SelectedIndex = 0;
+        Check("another section takes the list away", target.ListGrid.Items.Count == 0 && target.AppTools.Visibility == Visibility.Collapsed);
+        PsExecDialog(window, folder);
 
         // A name that does not lead to one private address gets no command at all.
         target.Host.Text = "dns.google";
@@ -286,7 +350,7 @@ internal static class Program
         App.SetTheme(false);
     }
 
-    private static IEnumerable<T> Find<T>(DependencyObject root) where T : DependencyObject
+    internal static IEnumerable<T> Find<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
@@ -296,9 +360,9 @@ internal static class Program
         }
     }
 
-    private static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    internal static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
-    private static void Pump(int milliseconds)
+    internal static void Pump(int milliseconds)
     {
         var frame = new DispatcherFrame();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
@@ -307,7 +371,7 @@ internal static class Program
         Dispatcher.PushFrame(frame);
     }
 
-    private static void Until(Func<bool> done, int seconds)
+    internal static void Until(Func<bool> done, int seconds)
     {
         var clock = Stopwatch.StartNew();
         while (!done() && clock.Elapsed < TimeSpan.FromSeconds(seconds)) Pump(200);

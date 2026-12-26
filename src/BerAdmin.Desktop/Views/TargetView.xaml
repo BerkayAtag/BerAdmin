@@ -32,6 +32,7 @@
             <Button x:Name="Assist" Content="{DynamicResource AssistLabel}" Click="ClientClick" Margin="0,0,8,8"/>
             <Button x:Name="RemotePowerShell" Content="PowerShell" ToolTip="{DynamicResource ShellHelp}" Click="ClientClick" Margin="0,0,8,8"/>
             <Button x:Name="RemoteCmd" Content="CMD" ToolTip="{DynamicResource ShellHelp}" Click="ClientClick" Margin="0,0,8,8"/>
+            <Button x:Name="InstalledAppsButton" Content="{DynamicResource Applications}" ToolTip="{DynamicResource ApplicationsHelp}" Click="ApplicationsClick" Margin="0,0,8,8"/>
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -54,6 +55,11 @@
           <Button x:Name="Inventory" Content="{DynamicResource InventoryAction}" Click="InventoryClick" IsEnabled="False" HorizontalAlignment="Left" Style="{StaticResource Primary}"/>
           <TextBlock x:Name="InventoryResultText" FontWeight="SemiBold" Margin="0,12,0,4" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           <TextBlock x:Name="Details" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          <DockPanel x:Name="AppTools" Visibility="Collapsed" Margin="0,8,0,10">
+            <Button x:Name="AppCopy" DockPanel.Dock="Right" Content="{DynamicResource CopyList}" Click="AppCopyClick" Margin="10,0,0,0"/>
+            <CheckBox x:Name="AppHidden" DockPanel.Dock="Right" Content="{DynamicResource ShowHiddenApps}" Checked="AppFilterChanged" Unchecked="AppFilterChanged" VerticalAlignment="Center" Margin="12,0,0,0"/>
+            <TextBox x:Name="AppSearch" TextChanged="AppSearchChanged" AutomationProperties.Name="{DynamicResource Search}" ToolTip="{DynamicResource Search}"/>
+          </DockPanel>
           <DataGrid x:Name="ListGrid" Visibility="Collapsed" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" MaxHeight="320" HeadersVisibility="Column"/>
         </StackPanel>
       </Border>

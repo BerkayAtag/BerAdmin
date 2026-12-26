@@ -6,7 +6,8 @@ using BerAdmin.Core;
 namespace BerAdmin.Desktop;
 
 /// <param name="shellClosed">What a remote command window says once it has no session.</param>
-internal sealed class WindowsClientLauncher(string shellClosed) : IClientLauncher
+/// <param name="psExec">What opens the remote command windows; without it they go through WinRM.</param>
+internal sealed class WindowsClientLauncher(string shellClosed, string? psExec = null) : IClientLauncher
 {
     public void Start(HandoffKind kind, string argument)
     {
@@ -37,7 +38,7 @@ internal sealed class WindowsClientLauncher(string shellClosed) : IClientLaunche
         if (kind is HandoffKind.PowerShell or HandoffKind.CommandPrompt)
         {
             foreach (var option in new[] { "-NoLogo", "-NoProfile", "-NoExit", "-Command" }) start.ArgumentList.Add(option);
-            argument = RemoteShell.Script(kind, argument, shellClosed);
+            argument = RemoteShell.Script(kind, argument, shellClosed, psExec);
         }
         start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new IOException("Windows client startup failed.");
