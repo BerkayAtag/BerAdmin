@@ -277,6 +277,6 @@
   <s:String x:Key="Tool_Registry">Kayıt Defteri</s:String>
   <s:String x:Key="Tool_ProgramsAndFeatures">Programlar ve Özellikler</s:String>
   <s:String x:Key="Tool_NetworkConnections">Ağ Bağlantıları</s:String>
-  <s:String x:Key="Tool_SystemProperties">Sistem Özellikleri</s:String>
+  <s:String x:Key="Tool_SystemProperties">Sistem (Hakkında)</s:String>
   <s:String x:Key="Tool_DiskCleanup">Disk Temizleme</s:String>
 </ResourceDictionary>

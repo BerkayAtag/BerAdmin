@@ -98,7 +98,7 @@ internal static class Program
         {
             var program = Path.Combine(tool.Program == "regedit.exe"
                 ? Environment.GetFolderPath(Environment.SpecialFolder.Windows) : system, tool.Program);
-            var argument = tool.Argument is null ? null : Path.Combine(system, tool.Argument);
+            var argument = Path.HasExtension(tool.Argument) ? Path.Combine(system, tool.Argument!) : null;
             // gpedit.msc is absent on Home editions; the app reports that when it is opened.
             Check("tool present " + tool.Id, File.Exists(program) && (argument is null || File.Exists(argument)));
         }

@@ -277,6 +277,6 @@
   <s:String x:Key="Tool_Registry">Registry Editor</s:String>
   <s:String x:Key="Tool_ProgramsAndFeatures">Programs and Features</s:String>
   <s:String x:Key="Tool_NetworkConnections">Network Connections</s:String>
-  <s:String x:Key="Tool_SystemProperties">System Properties</s:String>
+  <s:String x:Key="Tool_SystemProperties">System (About)</s:String>
   <s:String x:Key="Tool_DiskCleanup">Disk Cleanup</s:String>
 </ResourceDictionary>

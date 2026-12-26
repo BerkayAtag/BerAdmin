@@ -73,10 +73,11 @@ function Invoke-CimMethod($ClassName,$Namespace,$CimSession,$OperationTimeoutSec
         return @{ ReturnValue=0; LockStatus=1 }
     }
     if ($ClassName -ne 'StdRegProv' -or $Arguments.hDefKey -ne 2147483650) { throw 'Wrong registry scope' }
-    if ($MethodName -eq 'EnumKey') { return @{ ReturnValue = 0; sNames = @('fixture') } }
+    if ($MethodName -eq 'EnumKey') { return @{ ReturnValue = 0; sNames = @('AddressBook', 'fixture') } }
     if ($MethodName -ne 'GetStringValue') { throw 'Unexpected registry method' }
-    if ($Arguments.sValueName -eq 'DisplayVersion') { return @{ ReturnValue = 2 } }
-    if ($Arguments.sValueName -ne 'DisplayName') { throw 'Unexpected registry value' }
+    if ($Arguments.sValueName -notin 'DisplayName', 'DisplayVersion') { throw 'Unexpected registry value' }
+    # Real Windows answers 1 for a value that is not there. AddressBook has no name on every Windows.
+    if ($Arguments.sValueName -eq 'DisplayVersion' -or $Arguments.sSubKeyName -like '*\AddressBook') { return @{ ReturnValue = 1 } }
     return @{ ReturnValue = 0; sValue = 'sample' }
 }
 $query = @{}
