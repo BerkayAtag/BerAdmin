@@ -13,7 +13,7 @@ try {
     $probe = [System.Net.Sockets.TcpClient]::new($ExpectedAddress.AddressFamily)
     try { $https = $probe.ConnectAsync($ExpectedAddress, 5986).Wait(2000) } catch { $https = $false } finally { $probe.Dispose() }
     $session = if ($https) {
-        $options = New-CimSessionOption -Protocol Wsman -UseSsl
+        $options = New-CimSessionOption -UseSsl
         New-CimSession -ComputerName $Name -Port 5986 -SessionOption $options -Authentication Kerberos -OperationTimeoutSec 10
     } else {
         $options = New-CimSessionOption -Protocol Wsman

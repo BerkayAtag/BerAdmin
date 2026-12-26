@@ -12,7 +12,7 @@ function Assert-Commands($name, [string[]]$expected) {
     Write-Output "PASS $name"
 }
 # HTTPS, then the default listener; Kerberos on both, and encryption is never switched off.
-Assert-Commands 'New-CimSessionOption' @('New-CimSessionOption -Protocol Wsman -UseSsl', 'New-CimSessionOption -Protocol Wsman')
+Assert-Commands 'New-CimSessionOption' @('New-CimSessionOption -UseSsl', 'New-CimSessionOption -Protocol Wsman')
 Assert-Commands 'New-CimSession' @(5986, 5985 | ForEach-Object {
     'New-CimSession -ComputerName $Name -Port {0} -SessionOption $options -Authentication Kerberos -OperationTimeoutSec 10' -f $_ })
 $allowedMethods = @('EnumKey', 'GetStringValue', 'GetLockStatus')
