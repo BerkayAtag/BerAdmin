@@ -46,6 +46,6 @@ try {
     Write-Output 'PASS WPF startup, Turkish to English, disabled native console controls, theme action, page navigation'
 } finally {
     $p.Refresh()
-    if (!$p.HasExited -and $p.MainWindowHandle) { $p.CloseMainWindow() | Out-Null }
+    if (!$p.HasExited -and $p.MainWindowHandle) { $p.CloseMainWindow() | Out-Null; $p.WaitForExit(5000) | Out-Null }
     $p.Dispose()
 }
