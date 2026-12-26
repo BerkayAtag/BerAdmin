@@ -28,3 +28,23 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $failed += $test }
           }
           if ($failed) { throw "Failed: $($failed -join ', ')" }
+      - name: Window checks and screenshots
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- screenshots
+      - name: Start the built app and drive it
+        shell: pwsh
+        run: tests/Test-DesktopSmoke.ps1 -Exe src/BerAdmin.Desktop/bin/Release/net10.0-windows/BerAdmin.Desktop.exe
+      - name: Publish portable x64 build
+        run: dotnet publish src/BerAdmin.Desktop -c Release -r win-x64 --self-contained true -o out/BerAdmin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BerAdmin-0.2.0-win-x64-unsigned
+          path: out/BerAdmin
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore

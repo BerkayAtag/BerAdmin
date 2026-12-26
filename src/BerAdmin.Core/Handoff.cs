@@ -1,6 +1,6 @@
 namespace BerAdmin.Core;
 
-public enum HandoffKind { ShareC, ShareD, Rdp, ComputerManagement, ServiceConsole }
+public enum HandoffKind { ShareC, ShareD, Rdp, ComputerManagement, ServiceConsole, EventViewer, RemoteAssistance }
 
 public interface IClientLauncher
 {
@@ -28,7 +28,8 @@ public static class Handoff
             HandoffKind.ShareC => @"\\" + current.Fqdn + @"\C$",
             HandoffKind.ShareD => @"\\" + current.Fqdn + @"\D$",
             HandoffKind.Rdp => "/v:" + current.Fqdn,
-            HandoffKind.ComputerManagement or HandoffKind.ServiceConsole => "/computer=" + current.Fqdn,
+            HandoffKind.ComputerManagement or HandoffKind.ServiceConsole or HandoffKind.EventViewer => "/computer=" + current.Fqdn,
+            HandoffKind.RemoteAssistance => current.Fqdn,
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         cancellation.ThrowIfCancellationRequested();

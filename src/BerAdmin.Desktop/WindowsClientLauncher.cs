@@ -14,18 +14,23 @@ internal sealed class WindowsClientLauncher : IClientLauncher
             HandoffKind.ShareC or HandoffKind.ShareD =>
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
             HandoffKind.Rdp => Path.Combine(Environment.SystemDirectory, "mstsc.exe"),
-            HandoffKind.ComputerManagement or HandoffKind.ServiceConsole => Path.Combine(Environment.SystemDirectory, "mmc.exe"),
+            HandoffKind.ComputerManagement or HandoffKind.ServiceConsole or HandoffKind.EventViewer =>
+                Path.Combine(Environment.SystemDirectory, "mmc.exe"),
+            HandoffKind.RemoteAssistance => Path.Combine(Environment.SystemDirectory, "msra.exe"),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         var console = kind switch
         {
             HandoffKind.ComputerManagement => "compmgmt.msc",
             HandoffKind.ServiceConsole => "services.msc",
+            HandoffKind.EventViewer => "eventvwr.msc",
             _ => null
         };
         // Let Windows present its normal UAC prompt for the built-in snap-ins.
         var start = new ProcessStartInfo(executable) { UseShellExecute = console is not null };
         if (console is not null) start.ArgumentList.Add(Path.Combine(Environment.SystemDirectory, console));
+        // Remote Assistance takes the offer switch first and then the computer name.
+        if (kind == HandoffKind.RemoteAssistance) start.ArgumentList.Add("/offerra");
         start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new IOException("Windows client startup failed.");
     }

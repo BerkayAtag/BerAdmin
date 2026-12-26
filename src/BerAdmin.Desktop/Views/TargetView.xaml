@@ -1,0 +1,60 @@
+<UserControl x:Class="BerAdmin.Desktop.Views.TargetView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:BerAdmin.Desktop.Views">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="0,0,10,0">
+      <TextBlock Text="{DynamicResource NavTarget}" Style="{StaticResource Title}"/>
+      <TextBlock Text="{DynamicResource TargetHelp}" Style="{StaticResource Subtitle}"/>
+      <Border Style="{StaticResource Panel}">
+        <StackPanel>
+          <TextBlock Text="{DynamicResource ConnectionLabel}" Style="{StaticResource CardTitle}"/>
+          <TextBlock Text="{DynamicResource Help}" Style="{StaticResource Caption}" Margin="0,0,0,8"/>
+          <Label Target="{Binding ElementName=Host}" Content="{DynamicResource Address}" Foreground="{DynamicResource Text}" Padding="0,0,0,4"/>
+          <DockPanel>
+            <Button x:Name="Probe" DockPanel.Dock="Right" Content="{DynamicResource Action}" Click="CheckClick" IsEnabled="False" Margin="10,0,0,0" Style="{StaticResource Primary}"/>
+            <TextBox x:Name="Host" MaxLength="254" TextChanged="InputChanged"/>
+          </DockPanel>
+          <CheckBox x:Name="Consent" Margin="0,12,0,0" Checked="ConsentChanged" Unchecked="ConsentChanged">
+            <TextBlock Text="{DynamicResource ConsentText}" TextWrapping="Wrap"/>
+          </CheckBox>
+          <TextBlock x:Name="Result" Text="{DynamicResource Idle}" FontWeight="SemiBold" Margin="0,10,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}">
+        <StackPanel>
+          <TextBlock Text="{DynamicResource ConsolesLabel}" Style="{StaticResource CardTitle}"/>
+          <WrapPanel x:Name="Clients" IsEnabled="False">
+            <Button x:Name="ComputerManagement" Content="{DynamicResource ComputerManagementLabel}" Click="ClientClick" Margin="0,0,8,8"/>
+            <Button x:Name="ServiceConsole" Content="{DynamicResource ServiceConsoleLabel}" Click="ClientClick" Margin="0,0,8,8"/>
+            <Button x:Name="EventViewer" Content="{DynamicResource EventViewerLabel}" Click="ClientClick" Margin="0,0,8,8"/>
+            <Button x:Name="ShareC" Content="Explorer · C$" Click="ClientClick" Margin="0,0,8,8"/>
+            <Button x:Name="ShareD" Content="Explorer · D$" Click="ClientClick" Margin="0,0,8,8"/>
+            <Button x:Name="Rdp" Content="{DynamicResource RdpClient}" Click="ClientClick" Margin="0,0,8,8"/>
+            <Button x:Name="Assist" Content="{DynamicResource AssistLabel}" Click="ClientClick" Margin="0,0,8,8"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}">
+        <StackPanel>
+          <TextBlock Text="{DynamicResource Cat_RemoteTarget}" Style="{StaticResource CardTitle}"/>
+          <WrapPanel x:Name="RemoteCommands" IsEnabled="False"/>
+          <v:OutputPanel x:Name="RemoteOutput" Height="260" Margin="0,6,0,0"/>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}">
+        <StackPanel>
+          <TextBlock Text="{DynamicResource InventoryLabel}" Style="{StaticResource CardTitle}"/>
+          <TabControl x:Name="Sections" SelectionChanged="SectionChanged">
+            <TabItem Header="{DynamicResource Overview}"/><TabItem Header="{DynamicResource Services}"/><TabItem Header="{DynamicResource Processes}"/><TabItem Header="{DynamicResource Applications}"/><TabItem Header="{DynamicResource Sessions}"/>
+            <TabItem Header="{DynamicResource SystemEvents}"/><TabItem Header="{DynamicResource ApplicationEvents}"/><TabItem Header="{DynamicResource ConfigMgr}"/><TabItem Header="{DynamicResource BigFix}"/><TabItem Header="{DynamicResource BitLocker}"/>
+            <TabItem Header="{DynamicResource Updates}"/><TabItem Header="{DynamicResource ScheduledTasks}"/><TabItem Header="{DynamicResource ComputerPolicy}"/>
+          </TabControl>
+          <TextBlock x:Name="SectionHelp" Text="{DynamicResource InventoryHelp}" Style="{StaticResource Caption}" Margin="0,4,0,10"/>
+          <Button x:Name="Inventory" Content="{DynamicResource InventoryAction}" Click="InventoryClick" IsEnabled="False" HorizontalAlignment="Left" Style="{StaticResource Primary}"/>
+          <TextBlock x:Name="InventoryResultText" FontWeight="SemiBold" Margin="0,12,0,4" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock x:Name="Details" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          <DataGrid x:Name="ListGrid" Visibility="Collapsed" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" MaxHeight="320" HeadersVisibility="Column"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
