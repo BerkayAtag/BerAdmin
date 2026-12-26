@@ -13,7 +13,7 @@
   <s:String x:Key="TimedOut">TCP bağlantı süresi doldu.</s:String>
   <s:String x:Key="Unreachable">Ağa veya hedefe ulaşılamadı.</s:String>
   <s:String x:Key="Failed">TCP bağlantısı kurulamadı.</s:String>
-  <s:String x:Key="Hostname">TCP denetimi için ad geçerli. Envanter için tam kurum adını girin.</s:String>
+  <s:String x:Key="Hostname">Bilgisayar adı geçerli. Envanter için tam alan adını (FQDN) girin.</s:String>
   <s:String x:Key="Fqdn">Tam alan adı geçerli.</s:String>
   <s:String x:Key="IPv4">Özel IPv4 adresi geçerli.</s:String>
   <s:String x:Key="IPv6">Yerel IPv6 (ULA) adresi geçerli.</s:String>

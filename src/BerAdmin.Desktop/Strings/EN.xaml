@@ -13,7 +13,7 @@
   <s:String x:Key="TimedOut">TCP connection timed out.</s:String>
   <s:String x:Key="Unreachable">Network or host unreachable.</s:String>
   <s:String x:Key="Failed">TCP connection failed.</s:String>
-  <s:String x:Key="Hostname">Valid hostname for TCP checks. Enter the corporate FQDN for inventory.</s:String>
+  <s:String x:Key="Hostname">Valid computer name. Enter the full domain name (FQDN) for inventory.</s:String>
   <s:String x:Key="Fqdn">Valid fully qualified domain name.</s:String>
   <s:String x:Key="IPv4">Valid private IPv4 address.</s:String>
   <s:String x:Key="IPv6">Valid unique local IPv6 address.</s:String>

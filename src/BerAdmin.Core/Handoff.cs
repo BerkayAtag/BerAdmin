@@ -15,7 +15,7 @@ public static class Handoff
     {
         if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
         Task<InventoryEndpoint> Resolve() => InventoryReader.ReadAuthorizedAsync(input, authorized,
-            (endpoint, _) => Task.FromResult(endpoint), cancellation, TimeSpan.FromSeconds(10), dns);
+            (endpoint, _) => Task.FromResult(endpoint), cancellation, TimeSpan.FromSeconds(10), dns, forConsole: true);
 
         var selected = await Resolve();
         cancellation.ThrowIfCancellationRequested();

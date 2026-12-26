@@ -45,17 +45,22 @@ public static class InventoryReader
 
     internal static async Task<T> ReadAuthorizedAsync<T>(string input, bool authorized,
         Func<InventoryEndpoint, CancellationToken, Task<T>> read, CancellationToken cancellation,
-        TimeSpan? timeout, IInventoryDns? dns)
+        TimeSpan? timeout, IInventoryDns? dns, bool forConsole = false)
     {
-        if (!authorized || LabAccess.Select(input) is not {} target || target.Kind == TargetKind.Hostname)
-            throw new ArgumentException("Inventory requires an authorized FQDN or private IP.");
+        if (!authorized || LabAccess.Select(input) is not {} target || (target.Kind == TargetKind.Hostname && !forConsole))
+            throw new ArgumentException("An authorized FQDN or private IP is required; only consoles take a short name.");
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         budget.CancelAfter(timeout ?? TimeSpan.FromSeconds(25));
         try
         {
             budget.Token.ThrowIfCancellationRequested();
             InventoryEndpoint endpoint;
-            try { endpoint = await InventoryIdentity.Resolve(target, dns ?? new WindowsInventoryDns(), budget.Token).WaitAsync(budget.Token); }
+            dns ??= new WindowsInventoryDns();
+            try
+            {
+                endpoint = await (forConsole ? InventoryIdentity.ResolveForConsole(target, dns, budget.Token)
+                    : InventoryIdentity.Resolve(target, dns, budget.Token)).WaitAsync(budget.Token);
+            }
             catch (System.Net.Sockets.SocketException) { throw new InventoryNameException("InventoryDns"); }
             budget.Token.ThrowIfCancellationRequested();
             var result = await read(endpoint, budget.Token).WaitAsync(budget.Token);

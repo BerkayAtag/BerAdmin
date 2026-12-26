@@ -75,11 +75,36 @@ internal static class InventoryIdentity
             name = names[0]!.Host;
         }
         token.ThrowIfCancellationRequested();
-        var answers = (await dns.ForwardAsync(name + ".", token)).Distinct().Take(2).ToArray();
-        if (answers.Length != 1) throw new InventoryNameException("InventoryDns");
-        var actual = answers[0];
-        if (LabAccess.Select(actual.ToString())?.Address is null) throw new InventoryNameException("InvOutside");
+        var actual = await Forward(name + ".", dns, token);
         if (target.Address is {} expected && !expected.Equals(actual)) throw new InventoryNameException("PtrMismatch");
         return new(name, actual);
+    }
+
+    /// <summary>
+    /// For the built-in consoles, which also accept a short name or a bare IPv4 address. A name must still lead to
+    /// exactly one private address, and an address keeps its name when the reverse record can be confirmed.
+    /// </summary>
+    internal static async Task<InventoryEndpoint> ResolveForConsole(Target target, IInventoryDns dns, CancellationToken token)
+    {
+        if (target.Kind == TargetKind.Hostname) return new(target.Host, await Forward(target.Host, dns, token));
+        if (target.Kind != TargetKind.IPv4) return await Resolve(target, dns, token);
+
+        // Many sites have no reverse zone, and asking for one can take longer than the whole budget.
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+        wait.CancelAfter(TimeSpan.FromSeconds(3));
+        try { return await Resolve(target, dns, wait.Token).WaitAsync(wait.Token); }
+        catch (Exception e) when (!token.IsCancellationRequested &&
+            e is InventoryNameException or SocketException or OperationCanceledException)
+        {
+            return new(target.Host, target.Address!);
+        }
+    }
+
+    private static async Task<IPAddress> Forward(string name, IInventoryDns dns, CancellationToken token)
+    {
+        var answers = LabAccess.Distinct(await dns.ForwardAsync(name, token));
+        if (answers.Length != 1) throw new InventoryNameException("InventoryDns");
+        if (LabAccess.Select(answers[0].ToString())?.Address is null) throw new InventoryNameException("InvOutside");
+        return answers[0];
     }
 }
