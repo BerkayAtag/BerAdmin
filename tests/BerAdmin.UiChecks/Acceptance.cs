@@ -26,6 +26,7 @@ internal static class Acceptance
         // Settings first: a Winsock reset at the end is the only step that wants a restart.
         Inventory(target);
         Consoles(target);
+        Misdirected();
         Tools();
         ChangingCommands();
     }
@@ -134,29 +135,51 @@ internal static class Acceptance
     private static bool Names(HandoffKind kind, IntPtr window, string name)
     {
         var title = Title(window);
-        if (kind is HandoffKind.ShareC or HandoffKind.ShareD) return title.Contains(kind == HandoffKind.ShareC ? "C$" : "D$", StringComparison.OrdinalIgnoreCase);
-        return Labels(window).Prepend(title).Any(text => text.Contains(name, StringComparison.OrdinalIgnoreCase));
+        bool Has(string text) => text.Contains(name, StringComparison.OrdinalIgnoreCase);
+        return kind switch
+        {
+            HandoffKind.ShareC => title.Contains("C$", StringComparison.OrdinalIgnoreCase),
+            HandoffKind.ShareD => title.Contains("D$", StringComparison.OrdinalIgnoreCase),
+            // Event Viewer finds out that the target is this very machine. Misdirected() shows that it does follow a name.
+            HandoffKind.EventViewer => Labels(window).Any(text => Has(text) || text == "Event Viewer (Local)"),
+            _ => Has(title) || Labels(window).Any(Has)
+        };
     }
 
-    /// <summary>A console's own tree, or every text of a plain dialog. Reading the lists of a console takes minutes.</summary>
+    /// <summary>A name that does not exist must reach the console. One that ignores it would show this computer instead.</summary>
+    private static void Misdirected()
+    {
+        const string nobody = "no-such-machine.lab.test";
+        foreach (var kind in new[] { HandoffKind.ComputerManagement, HandoffKind.ServiceConsole, HandoffKind.EventViewer })
+        {
+            var follows = Opened(() => new WindowsClientLauncher().Start(kind, Handoff.Argument(kind, nobody)),
+                window => Labels(window).Any(text => text.Contains(nobody, StringComparison.OrdinalIgnoreCase)), out var seen);
+            Console.WriteLine($"  {kind} on a missing computer: {seen}");
+            check($"console {kind} never shows this computer instead", follows);
+        }
+    }
+
+    /// <summary>The texts of a window. A console's lists are left out of UI Automation, which takes minutes to read them.</summary>
     private static string[] Labels(IntPtr window)
     {
-        var trees = new List<IntPtr>();
+        var texts = new List<string>();
         EnumChildWindows(window, (child, _) =>
         {
-            var type = new StringBuilder(64);
-            _ = GetClassName(child, type, type.Capacity);
-            if (type.ToString() == "SysTreeView32") trees.Add(child);
+            var text = new StringBuilder(256);
+            if (SendMessageTimeout(child, 0x000D /* WM_GETTEXT */, text.Capacity, text, 2 /* SMTO_ABORTIFHUNG */, 500, out _) != IntPtr.Zero && text.Length > 0)
+                texts.Add(text.ToString());
             return true;
         }, IntPtr.Zero);
+        var type = new StringBuilder(64);
+        _ = GetClassName(window, type, type.Capacity);
+        if (type.ToString() == "MMCMainFrame") return texts.ToArray();
         try
         {
-            return (trees.Count > 0 ? trees : [window]).SelectMany(w => AutomationElement.FromHandle(w).FindAll(TreeScope.Descendants,
-                    trees.Count > 0 ? new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TreeItem) : Condition.TrueCondition)
-                .Cast<AutomationElement>()).Take(40).Select(e => { try { return e.Current.Name ?? ""; } catch (ElementNotAvailableException) { return ""; } })
-                .Where(text => text.Length > 0).ToArray();
+            foreach (AutomationElement element in AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, Condition.TrueCondition))
+                try { if (element.Current.Name is { Length: > 0 } name) texts.Add(name); } catch (ElementNotAvailableException) { }
         }
-        catch (Exception e) when (e is ElementNotAvailableException or COMException or InvalidOperationException) { return []; }
+        catch (Exception e) when (e is ElementNotAvailableException or COMException or InvalidOperationException) { }
+        return texts.ToArray();
     }
 
     // ---- Tools on this computer ----
@@ -246,7 +269,7 @@ internal static class Acceptance
             : $"{(found ? "ok" : "no match")} after {clock.Elapsed.TotalSeconds:N0} s [{string.Join("; ", fresh.Select(Title))}]";
         if (!found)
         {
-            foreach (var window in fresh) seen += $"{Environment.NewLine}    '{Title(window)}' shows: {string.Join(" / ", Labels(window))}";
+            foreach (var window in fresh) seen += $"{Environment.NewLine}    '{Title(window)}' shows: {string.Join(" / ", Labels(window).Distinct().Take(30))}";
             seen += $"{Environment.NewLine}    new processes: {string.Join(", ", Process.GetProcesses().Where(p => !running.Contains(p.Id)).Select(p => p.ProcessName))}";
         }
 
@@ -264,7 +287,8 @@ internal static class Acceptance
         var windows = new HashSet<IntPtr>();
         EnumWindows((window, _) =>
         {
-            if (IsWindowVisible(window) && Title(window).Length > 0) windows.Add(window);
+            // The Windows 11 machines keep opening a window that updates WSL.
+            if (IsWindowVisible(window) && Title(window) is { Length: > 0 } title && !title.EndsWith("wsl.exe")) windows.Add(window);
             return true;
         }, IntPtr.Zero);
         return windows;
@@ -281,6 +305,7 @@ internal static class Acceptance
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowVisitor visitor, IntPtr data);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, WindowVisitor visitor, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr size, StringBuilder text, uint flags, uint milliseconds, out IntPtr result);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);

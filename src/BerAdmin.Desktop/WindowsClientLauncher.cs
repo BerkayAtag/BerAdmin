@@ -26,8 +26,9 @@ internal sealed class WindowsClientLauncher : IClientLauncher
             HandoffKind.EventViewer => "eventvwr.msc",
             _ => null
         };
-        // Let Windows present its normal UAC prompt for the built-in snap-ins.
-        var start = new ProcessStartInfo(executable) { UseShellExecute = console is not null };
+        // Through the shell, so Windows can show its own UAC prompt. The snap-ins and, on Windows 11, Remote Assistance ask
+        // for elevation and do not start without it.
+        var start = new ProcessStartInfo(executable) { UseShellExecute = true };
         if (console is not null) start.ArgumentList.Add(Path.Combine(Environment.SystemDirectory, console));
         // Remote Assistance takes the offer switch first and then the computer name.
         if (kind == HandoffKind.RemoteAssistance) start.ArgumentList.Add("/offerra");

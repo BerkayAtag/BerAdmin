@@ -47,6 +47,14 @@ foreach ($scope in @(
     }
     Assert-Package ((Get-ChildItem (Join-Path $scope.Folder 'licenses') -Recurse -File).Count -ge 3) 'licences installed'
     & $smoke -Exe $exe
+    # Windows may still scan or, on ARM, translate the libraries of an app that has just ended.
+    for ($i = 0; $i -lt 60; $i++) {
+        $busy = @(Get-ChildItem $scope.Folder -Filter *.dll | Where-Object {
+            try { [IO.File]::Open($_.FullName, 'Open', 'ReadWrite', 'None').Dispose(); $false } catch { $true } })
+        if (!$busy) { break }
+        if ($i -in 0, 5, 30) { "still open after $i s: $($busy.Count) libraries, $($busy[0].Name) by $([LockHolders]::Of($busy[0].FullName) -join ', ')" }
+        Start-Sleep 1
+    }
     $remove = Start-Process (Join-Path $scope.Folder 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
     Assert-Package ($remove.ExitCode -eq 0) "uninstall $($scope.Switch)"
     $traces = $scope.Folder, (Join-Path $scope.Menu 'BerAdmin.lnk'), (Join-Path $scope.Desktop 'BerAdmin.lnk')

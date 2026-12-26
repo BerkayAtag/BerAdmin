@@ -11,7 +11,7 @@ internal static class HandoffChecks
         foreach (var (kind, argument) in new[] {
             (HandoffKind.ShareC, @"\\qa.example.test\C$"), (HandoffKind.ShareD, @"\\qa.example.test\D$"),
             (HandoffKind.Rdp, "/v:qa.example.test"), (HandoffKind.ComputerManagement, "/computer=qa.example.test"), (HandoffKind.ServiceConsole, "/computer=qa.example.test"),
-            (HandoffKind.EventViewer, "/computer=qa.example.test"), (HandoffKind.RemoteAssistance, "qa.example.test") })
+            (HandoffKind.EventViewer, "/computer:qa.example.test"), (HandoffKind.RemoteAssistance, "qa.example.test") })
         {
             var dns = new FakeDns();
             var launcher = new FakeLauncher();
