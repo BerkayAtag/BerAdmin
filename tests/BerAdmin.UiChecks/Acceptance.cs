@@ -330,21 +330,27 @@ internal static class Acceptance
         check($"application list on {name} is complete", read.Machine == Environment.MachineName && got.Length == expected.Count && missing.Length == 0);
     }
 
-    /// <summary>The cross in the corner ends a session too.</summary>
+    /// <summary>
+    /// The cross in the corner gives PsExec no time to tidy up. The shell on the target must end all the same, and the
+    /// service that stays behind must go with the next use.
+    /// </summary>
     private static void ClosedWithTheMouse(string name, string tool)
     {
         var before = Windows();
+        var shells = Ids("cmd");
         new WindowsClientLauncher(Closed, tool, "Trying again").Start(HandoffKind.CommandPrompt, name);
-        var open = Until(40, () => Ids("PSEXESVC").Count > 0);
-        Thread.Sleep(4000);
-        // PsExec gives the window a title of its own, which names the target too.
+        var open = Until(40, () => Ids("cmd").Except(shells).Any());
+        Thread.Sleep(3000);
         var window = Windows().Except(before).FirstOrDefault(w => Title(w).Contains(name));
         var title = Title(window);
         PostMessage(window, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
         var clock = Stopwatch.StartNew();
-        var ended = Until(40, () => Ids("PSEXESVC").Count == 0 && Ids("PsExec64").Count == 0);
-        Console.WriteLine($"  closing the window '{title}': session {(ended ? "ended" : "still there")} after {clock.Elapsed.TotalSeconds:N0} s");
-        check("closing the window ends the session on the target", open && window != IntPtr.Zero && ended);
+        var ended = Until(40, () => !Ids("cmd").Except(shells).Any());
+        Console.WriteLine($"  closing the window '{title}': shell {(ended ? "ended" : "still there")} after {clock.Elapsed.TotalSeconds:N0} s; " +
+            $"here {Ids("PsExec64").Count} PsExec, on the target {Ids("PSEXESVC").Count} service");
+        check("closing the window ends the shell on the target", open && window != IntPtr.Zero && ended);
+        Wait(PsExec.ReadApplicationsAsync(tool, name, CancellationToken.None));
+        check("the next use leaves no service behind", Until(20, () => Ids("PSEXESVC").Count == 0 && !File.Exists(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\PSEXESVC.exe"))));
     }
 
     /// <summary>Opens a remote PowerShell and CMD window the way the app does, types a command and reads what it wrote.</summary>

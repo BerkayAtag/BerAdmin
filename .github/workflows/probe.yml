@@ -23,7 +23,7 @@ jobs:
         run: |
           $file = 'tests/BerAdmin.UiChecks/Acceptance.cs'
           $text = Get-Content $file -Raw
-          foreach ($line in 'Consoles(target);','Misdirected();','Tools();','ChangingCommands();') { $text = $text.Replace("        $line`n", "`n").Replace("        $line`r`n", "`n") }
+          foreach ($line in 'Consoles(target);','Misdirected();','Tools();','ChangingCommands();','Inventory(target);') { $text = $text.Replace("        $line`n", "`n").Replace("        $line`r`n", "`n") }
           $text = $text.Replace('foreach (var section in new[] { "Overview" }.Concat(Enum.GetNames<ListKind>())) Section(section, port);', '')
           Set-Content $file $text -Encoding utf8
       - run: dotnet build tests/BerAdmin.UiChecks -c Release

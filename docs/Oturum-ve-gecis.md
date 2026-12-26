@@ -21,11 +21,16 @@ WinRM (TCP 5986 veya 5985), Kerberos, doğrulanmış FQDN, HTTPS’te geçerli s
 
 **PowerShell** ve **CMD** düğmeleri, hedefe Microsoft'un PsExec aracıyla bağlı ayrı bir pencere açar. Hedef, diğer geçişlerdeki gibi doğrulanır ve onayınız alınır. Yazdığınız komutlar hedefte, geçerli Windows kimliğinizin yetkisiyle çalışır. BerAdmin bunları görmez ve oturum kaydına yazmaz; kayda yalnız pencerenin açıldığı eklenir.
 
+PsExec BerAdmin paketinde yer almaz; ilk kullanımda onayınızla Microsoft'tan iner ve `%LOCALAPPDATA%\BerAdmin` klasöründe durur. İndirme çalışmazsa aynı pencere, dosyayı koyacağınız klasörün tam yolunu gösterir:
+
+![PsExec'in ilk kullanım penceresi: lisans bağlantısı, klasör yolu ve indirme adresi](images/psexec.png)
+
 - Hedefte TCP 445 ve `ADMIN$` paylaşımı açık, hesabınız yerel yönetici olmalıdır. WinRM, PowerShell uzaktan yönetimi veya önceden kurulmuş bir program gerekmez. Kısa ad, tam ad ve IP ile çalışır.
 - Etki alanı dışında yerel bir hesapla bağlanıyorsanız Windows, uzaktan gelen yerel yöneticilerin yetkisini [UAC uzak kısıtlamalarıyla](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/user-account-control-and-remote-restriction) düşürür ve "Access is denied" görürsünüz.
 - İstemde hedefin adı görünür: `[PC-0142] PS C:\>` ve `[PC-0142] C:\>`.
 - Oturumu `exit` yazarak bitirin. PsExec hedefteki geçici `PSEXESVC` hizmetini oturum sonunda kaldırır.
 - Oturum kurulamazsa veya kapanırsa pencere bunu yazar ve Enter ile kapanır. Yerel bir komut satırına dönmez; böylece hedef için yazdığınız komut kendi bilgisayarınızda çalışmaz.
+- Aynı bilgisayara birkaç saniye içinde iki farklı adla (örneğin önce adı, sonra IP'siyle) bağlanırsanız PsExec ilk denemede "The data is invalid" der. BerAdmin 15 saniye sonra kendiliğinden bir kez daha dener.
 - Pencereden hedefin eriştiği ağ paylaşımlarına ulaşamazsınız: PsExec kimliğinizi ikinci bir bilgisayara taşımaz.
 - Ctrl+C çalışan komutu değil oturumu bitirir. Ekranı kendisi yöneten programlar için Uzak Masaüstü'nü kullanın.
 - Defender'ın [PsExec ve WMI kaynaklı işlemleri engelleyen kuralı](https://learn.microsoft.com/defender-endpoint/attack-surface-reduction-rules-reference#block-process-creations-originating-from-psexec-and-wmi-commands) açıksa oturum açılmaz. BerAdmin bunu aşmaz.
