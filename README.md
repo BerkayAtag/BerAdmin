@@ -2,7 +2,7 @@
 
 **Windows yöneticileri ve destek ekipleri için masaüstü uygulaması.** Hazır komutlar, yerleşik Windows araçları ve uzak bilgisayar desteği tek pencerede. Hedef bilgisayara ajan kurulmaz.
 
-[Tanıtım sayfası](docs/index.html) ([görüntüsü](docs/images/tanitim-sayfasi.png)) · [Doğrulama durumu](docs/0.2.0.md) · [Sürümler](https://github.com/BerkayAtag/BerAdmin/releases)
+[Tanıtım sayfası](docs/TANITIM.md) · [Doğrulama durumu](docs/0.2.0.md) · [Sürümler](https://github.com/BerkayAtag/BerAdmin/releases)
 
 ![Genel bakış](docs/images/genel-bakis.png)
 
