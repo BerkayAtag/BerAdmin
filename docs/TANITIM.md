@@ -11,10 +11,7 @@ Hedef bilgisayara ajan kurulmaz.
 
 [**Özellikler**](#neler-hazır-geliyor) · [**Ekranlar**](#ekranlar) · [**Güvenlik**](#yönetim-ilkeleriniz-değişmez) · [**Kurulum**](#kurulum)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/genel-bakis-koyu.png">
-  <img src="images/genel-bakis.png" alt="BerAdmin genel bakış ekranı: bilgisayar bilgisi, uyarılar, diskler ve sık sorun kısayolları" width="900">
-</picture>
+![BerAdmin genel bakış ekranı: bilgisayar bilgisi, uyarılar, diskler ve sık sorun kısayolları](images/genel-bakis.png)
 
 </div>
 
@@ -68,6 +65,6 @@ Kurulum istemiyorsanız [taşınabilir paketi](https://github.com/BerkayAtag/Ber
 
 <div align="center">
 
-BerAdmin 1.0.0 · Berkay Atağ · [Proje sayfasına dön](../README.md)
+BerAdmin 1.0.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
 
 </div>

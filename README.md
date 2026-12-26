@@ -78,3 +78,7 @@ Aynı anda tek hedefle çalışır. Toplu dağıtım, uzaktan serbest komut veya
     pwsh -NoProfile -File tools/Build-Release.ps1                                       # Windows ve Inno Setup 6
 
 GitHub Actions her değişiklikte derlemeyi, testleri ve kurulum paketini Windows Server ile Windows 11 üzerinde dener. `BerAdmin.Desktop.csproj` içindeki sürüm numarası artırılıp `main` dalına birleştirildiğinde yeni sürüm kendiliğinden yayımlanır; notları `docs/<sürüm>.md` dosyasından gelir.
+
+## Lisans
+
+BerAdmin [MIT lisansıyla](LICENSE) dağıtılır. Paketle gelen .NET çalışma zamanının lisansları kurulum klasöründeki `licenses` dizinindedir.

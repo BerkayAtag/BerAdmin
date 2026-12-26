@@ -45,7 +45,7 @@ foreach ($scope in @(
     foreach ($link in (Join-Path $scope.Menu 'BerAdmin.lnk'), (Join-Path $scope.Desktop 'BerAdmin.lnk')) {
         Assert-Package ((Test-Path $link) -and ((New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath -eq $exe)) "shortcut $link"
     }
-    Assert-Package ((Get-ChildItem (Join-Path $scope.Folder 'licenses') -Recurse -File).Count -ge 3) 'licences installed'
+    Assert-Package ((Get-ChildItem (Join-Path $scope.Folder 'licenses') -Recurse -File).Count -ge 3 -and (Test-Path (Join-Path $scope.Folder 'LICENSE.txt'))) 'licences installed'
     & $smoke -Exe $exe
     # Windows may still scan or, on ARM, translate the libraries of an app that has just ended.
     for ($i = 0; $i -lt 60; $i++) {

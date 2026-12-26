@@ -15,6 +15,7 @@ New-Item -ItemType Directory $release -Force | Out-Null
 dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=none -o $app
 if ($LASTEXITCODE) { throw 'Publish failed.' }
 
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $app 'LICENSE.txt')
 # The runtime travels with the app, so its licence and notices do too.
 $packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
 foreach ($pack in 'microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdesktop.app.runtime.win-x64') {
