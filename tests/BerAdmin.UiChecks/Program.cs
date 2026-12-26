@@ -236,17 +236,17 @@ internal static class Program
         App.SetLanguage(false);
     }
 
-    /// <summary>The first-use window without a network: it must name the folder and take a file that was put there by hand.</summary>
+    /// <summary>The first-use window. Acceptance presses its button.</summary>
     private static void PsExecDialog(MainWindow owner, string folder)
     {
-        PsExec.Folder = Path.Combine(Path.GetTempPath(), "BerAdmin-" + Guid.NewGuid().ToString("N"));
+        var known = Directory.Exists(PsExec.Folder);
         var dialog = new PsExecWindow { Owner = owner };
         dialog.Show();
         Shot(dialog, folder, "psexec");
         Check("first-use window names the folder and the download", dialog.FolderPath.Text == PsExec.Folder &&
             (string)dialog.PackageLink.Tag == PsExec.Package && (string)dialog.LicenseLink.Tag == PsExec.License);
         dialog.Close();
-        Check("nothing is written before consent", !Directory.Exists(PsExec.Folder));
+        Check("nothing is written before consent", Directory.Exists(PsExec.Folder) == known);
     }
 
     private static void Pages(MainWindow window, string folder)

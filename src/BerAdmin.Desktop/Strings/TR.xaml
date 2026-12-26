@@ -297,7 +297,7 @@
   <s:String x:Key="PsExecTerms">Devam ederek Microsoft'un lisans koşullarını kabul etmiş olursunuz:</s:String>
   <s:String x:Key="PsExecTermsLink">Sysinternals lisans koşulları</s:String>
   <s:String x:Key="PsExecManualTitle">İndirme çalışmazsa</s:String>
-  <s:String x:Key="PsExecManual">PSTools.zip dosyasını aşağıdaki bağlantıdan indirin, içindeki PsExec64.exe dosyasını bu klasöre koyun ve düğmeye yeniden basın:</s:String>
+  <s:String x:Key="PsExecManual">PSTools.zip dosyasını bağlantıdan indirin, içindeki PsExec64.exe dosyasını bu klasöre koyun, sonra en alttaki düğmeye basın:</s:String>
   <s:String x:Key="PsExecOpenFolder">Klasörü aç</s:String>
   <s:String x:Key="PsExecAccept">Kabul et ve devam et</s:String>
   <s:String x:Key="PsExecRetry">Yeniden dene</s:String>

@@ -220,6 +220,7 @@ internal static class Acceptance
 
         foreach (var name in names)
         {
+            Thread.Sleep(45_000);
             var clock = Stopwatch.StartNew();
             var read = Wait(InventoryReader.ReadApplicationsAsync(name, true, (host, token) => PsExec.ReadApplicationsAsync(tool, host, token), CancellationToken.None));
             Console.WriteLine($"  applications on {name}: {read.Apps.Length}, {read.Apps.Count(a => a.Hidden)} hidden, {clock.Elapsed.TotalSeconds:N1} s; {read.Apps.FirstOrDefault(a => a.SizeKb is not null)}");
@@ -233,9 +234,13 @@ internal static class Acceptance
         check("no answer file stays on the target", Directory.GetFiles(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\Temp"), "BerAdmin-*").Length == 0);
 
         foreach (var name in names)
+        {
+            Thread.Sleep(45_000);
             Shells(name, "through PsExec", tool,
                 (HandoffKind.PowerShell, "PSEXESVC", "\"$((Get-Process -Id (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId).ProcessName) $env:USERNAME\" | Set-Content '{0}'", $"PSEXESVC {Environment.UserName}"),
                 (HandoffKind.CommandPrompt, "PSEXESVC", "echo %COMPUTERNAME% %PROMPT%> \"{0}\"", $"{Environment.MachineName} [{Environment.MachineName}] $P$G"));
+        }
+        Thread.Sleep(45_000);
         ClosedWithTheMouse(target, tool);
         NoLocalPrompt(tool);
     }

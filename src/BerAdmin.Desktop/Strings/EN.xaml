@@ -297,7 +297,7 @@
   <s:String x:Key="PsExecTerms">By continuing you accept Microsoft's licence terms:</s:String>
   <s:String x:Key="PsExecTermsLink">Sysinternals licence terms</s:String>
   <s:String x:Key="PsExecManualTitle">If the download does not work</s:String>
-  <s:String x:Key="PsExecManual">Download PSTools.zip from the link below, put the PsExec64.exe inside it into this folder and press the button again:</s:String>
+  <s:String x:Key="PsExecManual">Download PSTools.zip from the link, put the PsExec64.exe inside it into this folder, then press the button at the bottom:</s:String>
   <s:String x:Key="PsExecOpenFolder">Open folder</s:String>
   <s:String x:Key="PsExecAccept">Accept and continue</s:String>
   <s:String x:Key="PsExecRetry">Try again</s:String>

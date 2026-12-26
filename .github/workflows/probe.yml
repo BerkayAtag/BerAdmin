@@ -1,0 +1,33 @@
+# Temporary: removed again before this branch is merged.
+name: Probe
+on:
+  push:
+    branches: ['claude/project-thread-8f46bd']
+permissions:
+  contents: read
+jobs:
+  shells:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Keep only the remote command windows and the application list
+        shell: pwsh
+        run: |
+          $file = 'tests/BerAdmin.UiChecks/Acceptance.cs'
+          $text = Get-Content $file -Raw
+          foreach ($line in 'Consoles(target);','Misdirected();','Tools();','ChangingCommands();') { $text = $text.Replace("        $line`n", "`n").Replace("        $line`r`n", "`n") }
+          $text = $text.Replace('foreach (var section in new[] { "Overview" }.Concat(Enum.GetNames<ListKind>())) Section(section, port);', '')
+          Set-Content $file $text -Encoding utf8
+      - run: dotnet build tests/BerAdmin.UiChecks -c Release
+      - shell: pwsh
+        run: tests/Initialize-AcceptanceTarget.ps1 -Name beradmin-target.lab.test
+      - shell: pwsh
+        run: dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- acceptance beradmin-target.lab.test
