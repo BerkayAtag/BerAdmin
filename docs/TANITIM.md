@@ -24,7 +24,7 @@ Komutları aramanız ya da ezberlemeniz gerekmez.
 | **37 hazır komut** | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Çıktı uygulamada görünür, tek tıkla kopyalanır. |
 | **6 hazır çözüm akışı** | Ağ yok, bilgisayar yavaş, yazıcı kuyruğu, grup ilkesi, bozuk Windows dosyaları, yönetim istemcisi. |
 | **18 Windows aracı** | Olay Görüntüleyicisi, Aygıt ve Disk Yönetimi, Hizmetler, Kayıt Defteri ve diğerleri. |
-| **Uzak bilgisayar** | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım, **uzak PowerShell ve CMD**; ping, rota, DNS, port testleri. Kısa ad, tam ad ya da özel IP yazmanız yeter. |
+| **Uzak bilgisayar** | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım, **uzak PowerShell ve CMD**, hedefteki **kurulu uygulamaların listesi**; ping, rota, DNS, port testleri. Kısa ad, tam ad ya da özel IP yazmanız yeter. |
 | **Salt okunur envanter** | 13 bölüm: donanım, servisler, süreçler, uygulamalar, oturumlar, olaylar, BitLocker, güncellemeler, görevler, GPO. |
 | **Genel bakış ve rapor** | Disk, bellek ve bekleyen yeniden başlatma uyarıları. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür. |
 
@@ -36,17 +36,18 @@ Bir sorun seçin, adımlar sırayla gelsin.
 
 ## Ekranlar
 
-Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alındı.
+Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alındı. Uygulama listesindeki kayıtlar örnektir.
 
 | Hazır komutlar | Uzak bilgisayar |
 |:---:|:---:|
 | ![Hazır komutlar ve komut çıktısı](images/hazir-komutlar.png) | ![Uzak bilgisayar ekranı: hedef, konsollar ve hızlı testler](images/uzak-bilgisayar.png) |
-| **Windows araçları** | **Koyu tema** |
-| ![Windows araçları ekranı](images/windows-araclari.png) | ![Koyu temada hazır komutlar](images/hazir-komutlar-koyu.png) |
+| **Hedefteki kurulu uygulamalar** | **Windows araçları** |
+| ![Hedefteki kurulu uygulamalar: ad, sürüm, yayımcı, kurulum tarihi, boyut](images/uygulama-listesi.png) | ![Windows araçları ekranı](images/windows-araclari.png) |
 
 ## Yönetim ilkeleriniz değişmez
 
 - **Serbest komut ayrı pencerede:** BerAdmin'in kendisi yalnız sabit komut çalıştırır. İstediğiniz komutu, hedefe bağlı PowerShell ya da CMD penceresine yazarsınız; BerAdmin onu görmez ve kaydetmez.
+- **PsExec Microsoft'tan gelir:** Uzak komut pencereleri ve uygulama listesi Microsoft'un PsExec aracını kullanır. BerAdmin onu ilk kullanımda onayınızla indirir ve her seferinde Microsoft imzasını denetler.
 - **Önce onay:** Ayar değiştiren ya da yönetici isteyen komutlar sorar. Yönetici yetkisi Windows'un UAC penceresinden alınır.
 - **Parola saklanmaz:** Mevcut Windows kimliğiniz kullanılır. Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.
 

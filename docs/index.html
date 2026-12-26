@@ -62,7 +62,7 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
       <article class="card"><h3>37 hazır komut</h3><p>Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Çıktı uygulamada görünür, tek tıkla kopyalanır.</p></article>
       <article class="card"><h3>6 hazır çözüm akışı</h3><p>Ağ yok, bilgisayar yavaş, yazıcı kuyruğu, grup ilkesi, bozuk Windows dosyaları, yönetim istemcisi.</p></article>
       <article class="card"><h3>18 Windows aracı</h3><p>Olay Görüntüleyicisi, Aygıt ve Disk Yönetimi, Hizmetler, Kayıt Defteri ve diğerleri.</p></article>
-      <article class="card"><h3>Uzak bilgisayar</h3><p>Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım, uzak PowerShell ve CMD; ping, rota, DNS, port testleri.</p></article>
+      <article class="card"><h3>Uzak bilgisayar</h3><p>Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım, uzak PowerShell ve CMD, kurulu uygulamaların listesi; ping, rota, DNS, port testleri.</p></article>
       <article class="card"><h3>Salt okunur envanter</h3><p>13 bölüm: donanım, servisler, süreçler, uygulamalar, oturumlar, olaylar, BitLocker, güncellemeler, görevler, GPO.</p></article>
       <article class="card"><h3>Genel bakış ve rapor</h3><p>Disk, bellek ve bekleyen yeniden başlatma uyarıları. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür.</p></article>
     </div>
@@ -76,12 +76,12 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
 
   <section id="ekranlar">
     <h2>Ekranlar</h2>
-    <p class="sub">Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alındı.</p>
+    <p class="sub">Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alındı. Uygulama listesindeki kayıtlar örnektir.</p>
     <div class="pair">
       <figure><img class="shot" src="images/hazir-komutlar.png" alt="Hazır komutlar ve komut çıktısı"><figcaption>Hazır komutlar</figcaption></figure>
       <figure><img class="shot" src="images/uzak-bilgisayar.png" alt="Uzak bilgisayar ekranı: hedef, konsollar ve hızlı testler"><figcaption>Uzak bilgisayar</figcaption></figure>
+      <figure><img class="shot" src="images/uygulama-listesi.png" alt="Hedefteki kurulu uygulamalar: ad, sürüm, yayımcı, kurulum tarihi, boyut"><figcaption>Hedefteki kurulu uygulamalar</figcaption></figure>
       <figure><img class="shot" src="images/windows-araclari.png" alt="Windows araçları ekranı"><figcaption>Windows araçları</figcaption></figure>
-      <figure><img class="shot" src="images/hazir-komutlar-koyu.png" alt="Koyu temada hazır komutlar"><figcaption>Koyu tema</figcaption></figure>
     </div>
   </section>
 
@@ -89,6 +89,7 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
     <h2>Yönetim ilkeleriniz değişmez</h2>
     <div class="grid">
       <article class="card"><h3>Serbest komut ayrı pencerede</h3><p>BerAdmin'in kendisi yalnız sabit komut çalıştırır. İstediğiniz komutu, hedefe bağlı PowerShell ya da CMD penceresine yazarsınız.</p></article>
+      <article class="card"><h3>PsExec Microsoft'tan gelir</h3><p>Uzak komut pencereleri ve uygulama listesi Microsoft'un PsExec aracını kullanır. BerAdmin onu ilk kullanımda onayınızla indirir ve her seferinde Microsoft imzasını denetler.</p></article>
       <article class="card"><h3>Önce onay</h3><p>Ayar değiştiren ya da yönetici isteyen komutlar sorar. Yönetici yetkisi Windows'un UAC penceresinden alınır.</p></article>
       <article class="card"><h3>Parola saklanmaz</h3><p>Mevcut Windows kimliğiniz kullanılır. Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.</p></article>
     </div>

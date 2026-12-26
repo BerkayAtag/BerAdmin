@@ -1,0 +1,17 @@
+# Temporary: removed again before this branch is merged.
+name: Rest
+on:
+  push:
+    branches: ['claude/project-thread-8f46bd']
+permissions:
+  contents: read
+jobs:
+  rest:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: tests/Initialize-AcceptanceTarget.ps1 -Name beradmin-target.lab.test
+      - shell: pwsh
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Probe.ps1
