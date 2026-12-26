@@ -22,4 +22,5 @@ await LabAccessChecks.RunAsync(Check);
 await InventoryChecks.RunAsync(Check);
 await ListChecks.RunAsync(Check);
 await HandoffChecks.RunAsync(Check);
+await ToolboxChecks.RunAsync(Check);
 Console.WriteLine($"{passed} checks passed.");

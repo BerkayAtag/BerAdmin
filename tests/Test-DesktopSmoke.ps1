@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([Parameter(Mandatory)][string]$Exe)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
@@ -24,6 +24,13 @@ try {
         $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Start-Sleep -Milliseconds 650
     }
+    function Select-Page([string]$name) {
+        $item = Find $name
+        if (!$item) { throw "Missing page: $name" }
+        $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Start-Sleep -Milliseconds 650
+    }
+    Select-Page 'Uzak bilgisayar'
     $console = Find 'Bilgisayar Yönetimi'
     if (!$console -or $console.Current.IsEnabled) { throw 'TR console missing or enabled without consent.' }
     Invoke-UiButton 'TR / EN'
@@ -35,7 +42,8 @@ try {
     Invoke-UiButton $themeName
     if (!(Find 'Computer Management')) { throw 'Console missing after theme switch.' }
     Invoke-UiButton $themeName
-    Write-Output 'PASS WPF startup, Turkish to English, disabled native console controls, theme action'
+    foreach ($page in 'Overview','Ready commands','Windows tools','Session log') { Select-Page $page }
+    Write-Output 'PASS WPF startup, Turkish to English, disabled native console controls, theme action, page navigation'
 } finally {
     $p.Refresh()
     if (!$p.HasExited -and $p.MainWindowHandle) { $p.CloseMainWindow() | Out-Null }

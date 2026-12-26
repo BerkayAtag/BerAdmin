@@ -4,8 +4,12 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationIcon>BerAdmin.ico</ApplicationIcon>
+    <Version>0.2.0</Version>
+    <Product>BerAdmin</Product>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup><InternalsVisibleTo Include="BerAdmin.UiChecks"/></ItemGroup>
   <ItemGroup><ProjectReference Include="../BerAdmin.Core/BerAdmin.Core.csproj"/></ItemGroup>
   <ItemGroup><EmbeddedResource Include="ReadInventory.ps1" LogicalName="BerAdmin.FixedInventory"/>
     <None Update="ReadInventory.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/></ItemGroup>

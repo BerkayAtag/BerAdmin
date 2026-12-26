@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $desktop = Join-Path $root 'src/BerAdmin.Desktop'
 $view = [xml]::new()
-$view.Load((Join-Path $desktop 'MainWindow.xaml'))
-$code = [IO.File]::ReadAllText((Join-Path $desktop 'MainWindow.xaml.cs'))
+$view.Load((Join-Path $desktop 'Views/TargetView.xaml'))
+$code = [IO.File]::ReadAllText((Join-Path $desktop 'Views/TargetView.xaml.cs'))
 $script = Join-Path $desktop 'ReadInventory.ps1'
 $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($script,[ref]$null,[ref]$parseErrors)

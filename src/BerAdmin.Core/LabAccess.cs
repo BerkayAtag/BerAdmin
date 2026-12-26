@@ -45,6 +45,49 @@ public static class LabAccess
         return target?.Address is {} ip && !InLab(ip) ? null : target;
     }
 
+    /// <summary>
+    /// The private address behind a target, for tools that are given a destination. Nothing is connected here.
+    /// </summary>
+    public static async Task<(IPAddress? Address, ProbeState State)> ResolveAsync(string input, bool authorized,
+        CancellationToken cancellation, ILabTransport? transport = null)
+    {
+        if (!authorized || Select(input) is not {} target)
+            throw new ArgumentException("An authorized lab target is required.");
+        if (target.Address is {} literal) return (literal, ProbeState.Connected);
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        budget.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            budget.Token.ThrowIfCancellationRequested();
+            var (address, refusal) = await LookupAsync(input, target, transport ?? new LabTransport(), budget.Token)
+                .WaitAsync(budget.Token);
+            return (address, refusal ?? ProbeState.Connected);
+        }
+        catch (OperationCanceledException)
+        {
+            return (null, cancellation.IsCancellationRequested ? ProbeState.Canceled : ProbeState.DnsTimedOut);
+        }
+        catch (SocketException error)
+        {
+            return (null, error.SocketErrorCode == SocketError.TimedOut ? ProbeState.DnsTimedOut : ProbeState.DnsFailed);
+        }
+    }
+
+    private static async Task<(IPAddress? Address, ProbeState? Refusal)> LookupAsync(string input, Target target,
+        ILabTransport transport, CancellationToken token)
+    {
+        // Qualify dotted names to avoid appending a DNS search suffix.
+        var name = target.Kind == TargetKind.Fqdn || input.TrimEnd().EndsWith('.')
+            ? target.Host + "." : target.Host;
+        var answers = await transport.ResolveAsync(name, token);
+        token.ThrowIfCancellationRequested();
+        var distinct = answers.Distinct().Take(2).ToArray();
+        if (distinct.Length == 0) return (null, ProbeState.DnsFailed);
+        if (distinct.Length > 1) return (null, ProbeState.Ambiguous);
+        return InLab(distinct[0]) ? (distinct[0], null) : (null, ProbeState.OutsideLab);
+    }
+
     public static async Task<ProbeState> CheckAsync(string input, bool authorized,
         CancellationToken cancellation, ILabTransport? transport = null)
     {
@@ -61,16 +104,9 @@ public static class LabAccess
             budget.Token.ThrowIfCancellationRequested();
             if (resolving)
             {
-                // Qualify dotted names to avoid appending a DNS search suffix.
-                var name = target.Kind == TargetKind.Fqdn || input.TrimEnd().EndsWith('.')
-                    ? target.Host + "." : target.Host;
-                var answers = await transport.ResolveAsync(name, budget.Token);
-                budget.Token.ThrowIfCancellationRequested();
-                var distinct = answers.Distinct().Take(2).ToArray();
-                if (distinct.Length == 0) return ProbeState.DnsFailed;
-                if (distinct.Length > 1) return ProbeState.Ambiguous;
-                address = distinct[0];
-                if (!InLab(address)) return ProbeState.OutsideLab;
+                var (found, refusal) = await LookupAsync(input, target, transport, budget.Token);
+                if (refusal is {} state) return state;
+                address = found;
             }
 
             resolving = false;

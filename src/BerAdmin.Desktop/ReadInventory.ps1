@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][ipaddress]$ExpectedAddress,
+﻿param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][ipaddress]$ExpectedAddress,
       [ValidateSet('Overview','Services','Processes','Applications','Sessions','SystemEvents','ApplicationEvents','ConfigMgr','BigFix','BitLocker','Updates','ScheduledTasks','ComputerPolicy')][string]$Section = 'Overview')
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)

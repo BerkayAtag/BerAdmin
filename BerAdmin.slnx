@@ -2,4 +2,5 @@
   <Project Path="src/BerAdmin.Core/BerAdmin.Core.csproj" />
   <Project Path="src/BerAdmin.Desktop/BerAdmin.Desktop.csproj" />
   <Project Path="tests/BerAdmin.Tests/BerAdmin.Tests.csproj" />
+  <Project Path="tests/BerAdmin.UiChecks/BerAdmin.UiChecks.csproj" />
 </Solution>
