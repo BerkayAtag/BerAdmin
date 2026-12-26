@@ -7,7 +7,8 @@ namespace BerAdmin.Desktop;
 
 /// <param name="shellClosed">What a remote command window says once it has no session.</param>
 /// <param name="psExec">What opens the remote command windows; without it they go through WinRM.</param>
-internal sealed class WindowsClientLauncher(string shellClosed, string? psExec = null) : IClientLauncher
+/// <param name="shellRetry">What such a window says before its second attempt.</param>
+internal sealed class WindowsClientLauncher(string shellClosed, string? psExec = null, string shellRetry = "") : IClientLauncher
 {
     public void Start(HandoffKind kind, string argument)
     {
@@ -38,7 +39,7 @@ internal sealed class WindowsClientLauncher(string shellClosed, string? psExec =
         if (kind is HandoffKind.PowerShell or HandoffKind.CommandPrompt)
         {
             foreach (var option in new[] { "-NoLogo", "-NoProfile", "-NoExit", "-Command" }) start.ArgumentList.Add(option);
-            argument = RemoteShell.Script(kind, argument, shellClosed, psExec);
+            argument = RemoteShell.Script(kind, argument, shellClosed, psExec, shellRetry);
         }
         start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new IOException("Windows client startup failed.");

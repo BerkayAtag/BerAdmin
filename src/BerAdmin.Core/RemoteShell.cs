@@ -14,7 +14,8 @@ public static class RemoteShell
 
     /// <param name="closed">Shown when the session has ended or never opened.</param>
     /// <param name="psExec">Where PsExec is; without it the window goes through WinRM.</param>
-    public static string Script(HandoffKind kind, string name, string closed, string? psExec = null)
+    /// <param name="retry">Shown before PsExec's second attempt.</param>
+    public static string Script(HandoffKind kind, string name, string closed, string? psExec = null, string retry = "")
     {
         static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
         var (label, command, winRm) = kind switch
@@ -27,9 +28,9 @@ public static class RemoteShell
             // The same order as the inventory: HTTPS when something listens there, otherwise Windows' default listener.
             ? "$probe = [Net.Sockets.TcpClient]::new(); " +
               "try { $https = $probe.ConnectAsync($name, 5986).Wait(2000) } catch { $https = $false } finally { $probe.Dispose() }; " + winRm
-            // PsExec answers 13 at once when the target was reached under another name within the last ten seconds, for
-            // which Windows remembers files on a share. One more try after that time gets through.
-            : "foreach ($wait in 0, 11) { Start-Sleep $wait; $began = Get-Date; & " + Quote(psExec) + " -accepteula -nobanner \"\\\\$name\" " + command +
+            // PsExec answers 13 at once when the same computer was reached under another of its names moments ago. That
+            // passes within some ten seconds, so one more try after a pause gets through.
+            : "foreach ($wait in 0, 15) { if ($wait) { Write-Host " + Quote(retry) + " -ForegroundColor Yellow; Start-Sleep $wait }; $began = Get-Date; & " + Quote(psExec) + " -accepteula -nobanner \"\\\\$name\" " + command +
               "; if ($LASTEXITCODE -ne 13 -or ((Get-Date) - $began).TotalSeconds -gt 5) { break } }";
         return string.Join("; ",
             "$name = " + Quote(name),

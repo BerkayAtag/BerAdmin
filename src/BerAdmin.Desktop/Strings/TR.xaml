@@ -284,6 +284,7 @@
   <s:String x:Key="ApplicationsHelp">Hedefin kayıt defterindeki kurulu programlar PsExec ile okunur (TCP 445, hedefte yönetici yetkisi). Kısa ad ve IP de yazabilirsiniz. Yalnız listeler, hiçbir şeyi kaldırmaz. Microsoft Store uygulamaları ve o anda oturumu açık olmayan kullanıcıların kendine kurdukları listede yer almaz.</s:String>
   <s:String x:Key="ApplicationsUnread">Hedef eksik veya okunamayan bir liste gönderdi. Yeniden deneyin.</s:String>
   <s:String x:Key="ApplicationsNoRoute">Hedefin TCP 445 kapısına ulaşılamadı; WinRM de yanıt vermedi. Hedefin açık olduğunu ve güvenlik duvarında Dosya ve Yazıcı Paylaşımı kuralını denetleyin.</s:String>
+  <s:String x:Key="ShellRetry">Bağlantı 15 saniye sonra bir kez daha denenecek…</s:String>
   <s:String x:Key="AppCount">{0}: {2} kayıttan {1} tanesi gösteriliyor.</s:String>
   <s:String x:Key="ShowHiddenApps">Windows'un gizlediği bileşenleri de göster</s:String>
   <s:String x:Key="CopyList">Listeyi kopyala</s:String>

@@ -284,6 +284,7 @@
   <s:String x:Key="ApplicationsHelp">Reads the programs registered on the target through PsExec (TCP 445, administrator rights there). A short name or an IP address works too. It only lists and removes nothing. Microsoft Store apps, and programs that users who are not signed in installed for themselves, are not listed.</s:String>
   <s:String x:Key="ApplicationsUnread">The target sent an incomplete or unreadable list. Try again.</s:String>
   <s:String x:Key="ApplicationsNoRoute">TCP 445 on the target could not be reached, and WinRM did not answer either. Check that the target is on and that its firewall allows File and Printer Sharing.</s:String>
+  <s:String x:Key="ShellRetry">The connection will be tried once more in 15 seconds…</s:String>
   <s:String x:Key="AppCount">{0}: showing {1} of {2} entries.</s:String>
   <s:String x:Key="ShowHiddenApps">Also show components that Windows hides</s:String>
   <s:String x:Key="CopyList">Copy list</s:String>

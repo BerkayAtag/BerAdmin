@@ -101,7 +101,7 @@ internal static class PsExec
             // The target was reached under another name a moment ago; see RemoteShell.
             if (code == 13)
             {
-                await Task.Delay(TimeSpan.FromSeconds(11), cancellation);
+                await Task.Delay(TimeSpan.FromSeconds(15), cancellation);
                 (code, message) = await RunAsync(path, arguments, cancellation);
             }
             if (code != 0) throw new PsExecFailure(code, message);

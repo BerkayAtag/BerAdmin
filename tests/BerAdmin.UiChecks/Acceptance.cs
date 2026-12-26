@@ -220,7 +220,6 @@ internal static class Acceptance
 
         foreach (var name in names)
         {
-            Thread.Sleep(45_000);
             var clock = Stopwatch.StartNew();
             var read = Wait(InventoryReader.ReadApplicationsAsync(name, true, (host, token) => PsExec.ReadApplicationsAsync(tool, host, token), CancellationToken.None));
             Console.WriteLine($"  applications on {name}: {read.Apps.Length}, {read.Apps.Count(a => a.Hidden)} hidden, {clock.Elapsed.TotalSeconds:N1} s; {read.Apps.FirstOrDefault(a => a.SizeKb is not null)}");
@@ -234,13 +233,9 @@ internal static class Acceptance
         check("no answer file stays on the target", Directory.GetFiles(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\Temp"), "BerAdmin-*").Length == 0);
 
         foreach (var name in names)
-        {
-            Thread.Sleep(45_000);
             Shells(name, "through PsExec", tool,
-                (HandoffKind.PowerShell, "PSEXESVC", "\"$((Get-Process -Id (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId).ProcessName) $env:USERNAME\" | Set-Content '{0}'", $"PSEXESVC {Environment.UserName}"),
-                (HandoffKind.CommandPrompt, "PSEXESVC", "echo %COMPUTERNAME% %PROMPT%> \"{0}\"", $"{Environment.MachineName} [{Environment.MachineName}] $P$G"));
-        }
-        Thread.Sleep(45_000);
+                (HandoffKind.PowerShell, "powershell", "\"$((Get-Process -Id (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId).ProcessName) $env:USERNAME\" | Set-Content '{0}'", $"PSEXESVC {Environment.UserName}"),
+                (HandoffKind.CommandPrompt, "cmd", "echo %COMPUTERNAME% %PROMPT%> \"{0}\"", $"{Environment.MachineName} [{Environment.MachineName}] $P$G"));
         ClosedWithTheMouse(target, tool);
         NoLocalPrompt(tool);
     }
@@ -339,14 +334,16 @@ internal static class Acceptance
     private static void ClosedWithTheMouse(string name, string tool)
     {
         var before = Windows();
-        new WindowsClientLauncher(Closed, tool).Start(HandoffKind.CommandPrompt, name);
+        new WindowsClientLauncher(Closed, tool, "Trying again").Start(HandoffKind.CommandPrompt, name);
         var open = Until(40, () => Ids("PSEXESVC").Count > 0);
         Thread.Sleep(4000);
-        var window = Windows().Except(before).FirstOrDefault(w => Title(w).Contains("CMD · " + name));
+        // PsExec gives the window a title of its own, which names the target too.
+        var window = Windows().Except(before).FirstOrDefault(w => Title(w).Contains(name));
+        var title = Title(window);
         PostMessage(window, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
         var clock = Stopwatch.StartNew();
         var ended = Until(40, () => Ids("PSEXESVC").Count == 0 && Ids("PsExec64").Count == 0);
-        Console.WriteLine($"  closing the window (found {window != IntPtr.Zero}): session {(ended ? "ended" : "still there")} after {clock.Elapsed.TotalSeconds:N0} s");
+        Console.WriteLine($"  closing the window '{title}': session {(ended ? "ended" : "still there")} after {clock.Elapsed.TotalSeconds:N0} s");
         check("closing the window ends the session on the target", open && window != IntPtr.Zero && ended);
     }
 
@@ -359,9 +356,12 @@ internal static class Acceptance
             var file = Path.Combine(Path.GetTempPath(), $"beradmin-{Guid.NewGuid():N}.txt");
             var hosts = Ids(host);
             var windows = Ids("powershell");
-            check("opens " + label, Wait(Task.Run(() => Handoff.RunAsync(name, true, kind, _ => true, new WindowsClientLauncher(Closed, psExec), CancellationToken.None))));
-            var connected = Until(40, () => Ids(host).Except(hosts).Any());
-            var window = Newest(windows);
+            check("opens " + label, Wait(Task.Run(() => Handoff.RunAsync(name, true, kind, _ => true, new WindowsClientLauncher(Closed, psExec, "Trying again"), CancellationToken.None))));
+            var window = 0;
+            Until(20, () => (window = Newest(windows)) != 0);
+            // The other end of the session, which runs on this machine too.
+            bool Session() => Ids(host).Except(hosts).Any(id => id != window);
+            var connected = Until(40, Session);
             Thread.Sleep(5000);
             Type(window, string.Format(command, file));
             var written = Until(20, () => File.Exists(file) && new FileInfo(file).Length > 0) ? File.ReadAllText(file).Trim() : "nothing";
@@ -372,7 +372,7 @@ internal static class Acceptance
             Console.WriteLine(Screen(window));
 
             Type(window, "exit");
-            check("exit ends the session: " + label, Until(20, () => !Ids(host).Except(hosts).Any()));
+            check("exit ends the session: " + label, Until(20, () => !Session()));
             StaysRemote(window, label);
         }
     }
@@ -383,7 +383,7 @@ internal static class Acceptance
         foreach (var kind in new[] { HandoffKind.PowerShell, HandoffKind.CommandPrompt })
         {
             var windows = Ids("powershell");
-            new WindowsClientLauncher(Closed, psExec).Start(kind, "no-such-machine.lab.test");
+            new WindowsClientLauncher(Closed, psExec, "Trying again").Start(kind, "no-such-machine.lab.test");
             Until(20, () => Ids("powershell").Except(windows).Any());
             StaysRemote(Newest(windows), $"{kind}{(psExec is null ? "" : " through PsExec")} on a missing computer");
         }

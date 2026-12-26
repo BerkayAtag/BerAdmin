@@ -189,7 +189,7 @@ public partial class TargetView : UserControl
                 }
             }
             bool launched = await Handoff.RunAsync(Host.Text, Consent.IsChecked == true, kind, Confirm,
-                new WindowsClientLauncher(App.Text("ShellClosed"), psExec), run.Token);
+                new WindowsClientLauncher(App.Text("ShellClosed"), psExec, App.Text("ShellRetry")), run.Token);
             if (active == run) Status(launched ? "ClientStarted" : "Canceled");
             if (launched) App.Log.Add(new(DateTimeOffset.Now, (string)((Button)sender).Content, Host.Text.Trim(), App.Text("ClientStarted"), ""));
         }
