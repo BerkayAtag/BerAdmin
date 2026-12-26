@@ -6,6 +6,28 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Refusing to run outside a disposabl
 $Release = (Resolve-Path $Release).Path
 $setup = Join-Path $Release 'BerAdmin-Setup.exe'
 $smoke = Join-Path $PSScriptRoot 'Test-DesktopSmoke.ps1'
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class LockHolders {
+    [StructLayout(LayoutKind.Sequential)] struct Unique { public int Id; public long Started; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Info {
+        public Unique Process; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string App;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Service; public int Type; public uint Status; public uint Session; public bool Restartable; }
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint handle, int flags, StringBuilder key);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint handle, uint files, string[] names, uint apps, IntPtr a, uint services, IntPtr s);
+    [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint handle, out uint needed, ref uint count, [In, Out] Info[] list, ref uint reasons);
+    [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint handle);
+    public static string[] Of(string file) {
+        uint handle, needed, count = 16, reasons = 0; var found = new List<string>(); var list = new Info[16];
+        if (RmStartSession(out handle, 0, new StringBuilder(64)) != 0) return new[] { "unknown" };
+        try {
+            if (RmRegisterResources(handle, 1, new[] { file }, 0, IntPtr.Zero, 0, IntPtr.Zero) == 0 && RmGetList(handle, out needed, ref count, list, ref reasons) == 0)
+                for (var i = 0; i < count; i++) found.Add(list[i].App + " (" + list[i].Service + ")");
+        } finally { RmEndSession(handle); }
+        return found.ToArray();
+    }
+}
+'@
 function Assert-Package($ok, $label) { if (!$ok) { throw "FAIL $label" }; Write-Output "PASS $label" }
 
 foreach ($line in Get-Content (Join-Path $Release 'SHA256SUMS.txt')) {
@@ -32,7 +54,7 @@ foreach ($scope in @(
     $left = @($traces | Where-Object { Test-Path $_ })
     if ($left) {
         Get-ChildItem $left -Recurse -Force | Select-Object -First 20 -ExpandProperty FullName
-        Get-Process | Where-Object { $_.Path -like "$($scope.Folder)*" -or $_.Name -match '^(_iu|unins)' } | ForEach-Object { "running: $($_.Name) $($_.Path)" }
+        foreach ($file in Get-ChildItem $left -Recurse -File -Force | Select-Object -First 3 -ExpandProperty FullName) { "held by $([LockHolders]::Of($file) -join ', '): $file" }
     }
     Assert-Package (!$left) "nothing left behind: $($left -join ', ')"
 }

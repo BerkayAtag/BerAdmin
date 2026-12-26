@@ -5,7 +5,6 @@ permissions:
   contents: read
 jobs:
   probe:
-    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -14,8 +13,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - shell: pwsh
-        run: tests/Initialize-AcceptanceTarget.ps1 -Name beradmin-target.lab.test
       - shell: pwsh
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Probe.ps1
   build:
