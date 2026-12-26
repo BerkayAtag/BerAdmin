@@ -187,7 +187,8 @@ internal static class Program
         {
             Pump(600);
             var root = (FrameworkElement)window.Content;
-            var bitmap = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            // Twice the size on screen, so text stays sharp on GitHub.
+            var bitmap = new RenderTargetBitmap((int)root.ActualWidth * 2, (int)root.ActualHeight * 2, 192, 192, PixelFormats.Pbgra32);
             bitmap.Render(root);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -248,6 +249,11 @@ internal static class Program
         Until(() => App.Log.Entries.Count > before, 30);
         Check("remote quick test runs", target.RemoteOutput.Body.Text.Contains("> ping -n 4 " + address));
         Shot("uzak-bilgisayar");
+
+        // Consoles are open to a short name too; only inventory asks for the full one.
+        target.Host.Text = "PC-07";
+        target.Consent.IsChecked = true;
+        Check("short name unlocks consoles", target.Clients.IsEnabled && !target.Inventory.IsEnabled);
 
         // A name that does not lead to one private address gets no command at all.
         target.Host.Text = "dns.google";

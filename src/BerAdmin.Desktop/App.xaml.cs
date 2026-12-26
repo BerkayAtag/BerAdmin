@@ -14,6 +14,18 @@ public partial class App : Application
     public static bool English { get; private set; }
     public static bool Dark { get; private set; }
 
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        // One failed action should not take the window, its session log and any running command with it.
+        DispatcherUnhandledException += (_, error) =>
+        {
+            error.Handled = true;
+            MessageBox.Show(Text("UnexpectedError") + Environment.NewLine + Environment.NewLine + error.Exception.Message,
+                "BerAdmin", MessageBoxButton.OK, MessageBoxImage.Warning);
+        };
+        base.OnStartup(e);
+    }
+
     /// <summary>Raised after the language changes so views can redraw text they build in code.</summary>
     public static event Action? LanguageChanged;
 
