@@ -1,35 +1,48 @@
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Refusing to run outside a disposable CI machine.' }
-$reg = @{ Namespace = 'root/default'; ClassName = 'StdRegProv' }
-$hklm = [uint32]2147483650
-New-Item 'HKLM:\SOFTWARE\Probe' -Force | Out-Null
-New-ItemProperty 'HKLM:\SOFTWARE\Probe' -Name Text -Value 'text' -PropertyType String -Force | Out-Null
-New-ItemProperty 'HKLM:\SOFTWARE\Probe' -Name Expand -Value '%windir%\x' -PropertyType ExpandString -Force | Out-Null
-New-ItemProperty 'HKLM:\SOFTWARE\Probe' -Name Number -Value 7 -PropertyType DWord -Force | Out-Null
-New-ItemProperty 'HKLM:\SOFTWARE\Probe' -Name Empty -Value '' -PropertyType String -Force | Out-Null
-foreach ($case in @(@('SOFTWARE\Probe','Text'),@('SOFTWARE\Probe','Expand'),@('SOFTWARE\Probe','Number'),@('SOFTWARE\Probe','Empty'),@('SOFTWARE\Probe','Missing'),@('SOFTWARE\NoSuchKey','Missing'))) {
-    $r = Invoke-CimMethod @reg -MethodName GetStringValue -Arguments @{ hDefKey = $hklm; sSubKeyName = $case[0]; sValueName = $case[1] }
-    "GetStringValue $($case -join ' : ') -> ReturnValue $($r.ReturnValue), value '$($r.sValue)'"
-}
-foreach ($key in 'SOFTWARE\NoSuchKey','SOFTWARE\Probe') {
-    $r = Invoke-CimMethod @reg -MethodName EnumKey -Arguments @{ hDefKey = $hklm; sSubKeyName = $key }
-    "EnumKey $key -> ReturnValue $($r.ReturnValue), $(@($r.sNames).Count) names"
-}
-foreach ($view in 'SOFTWARE\Microsoft','SOFTWARE\WOW6432Node\Microsoft') {
-    foreach ($key in Get-ChildItem "HKLM:\$view\Windows\CurrentVersion\Uninstall") {
-        foreach ($name in 'DisplayName','DisplayVersion') {
-            $r = Invoke-CimMethod @reg -MethodName GetStringValue -Arguments @{ hDefKey = $hklm; sSubKeyName = $key.Name.Substring(19); sValueName = $name }
-            if ($r.ReturnValue -ne 0) { "$($r.ReturnValue) $name $($key.PSChildName) kind: $(if ($key.GetValueNames() -contains $name) { $key.GetValueKind($name) } else { 'absent' })" }
-        }
+Add-Type -ReferencedAssemblies Accessibility -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; using Accessibility;
+public static class Look {
+    delegate bool Visit(IntPtr w, IntPtr d);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Visit v, IntPtr d);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Visit v, IntPtr d);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint id);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder t, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr w, uint m, IntPtr a, StringBuilder t, uint f, uint ms, out IntPtr r);
+    [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr w, uint id, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IAccessible o);
+    static string Class(IntPtr w) { var t = new StringBuilder(100); GetClassName(w, t, 100); return t.ToString(); }
+    static string Text(IntPtr w) { var t = new StringBuilder(300); IntPtr r; SendMessageTimeout(w, 13, (IntPtr)300, t, 2, 500, out r); return t.ToString(); }
+    public static string[] At(uint process) {
+        var found = new List<string>();
+        EnumWindows((w, d) => { uint id; GetWindowThreadProcessId(w, out id); if (id == process) {
+            found.Add("window '" + Text(w) + "' [" + Class(w) + "] visible=" + IsWindowVisible(w));
+            EnumChildWindows(w, (c, e) => { var k = Class(c); if (k == "SysTreeView32") found.Add("  tree: " + Tree(c)); else if (IsWindowVisible(c) && Text(c).Length > 0) found.Add("  [" + k + "] " + Text(c)); return true; }, IntPtr.Zero); }
+            return true; }, IntPtr.Zero);
+        return found.ToArray();
+    }
+    static string Tree(IntPtr w) {
+        try { var iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"); IAccessible o; if (AccessibleObjectFromWindow(w, 0xFFFFFFFC, ref iid, out o) != 0) return "none";
+            var names = new List<string>(); for (var i = 1; i <= Math.Min(o.accChildCount, 12); i++) names.Add(o.get_accName(i)); return o.accChildCount + " items: " + string.Join(" / ", names.ToArray()); }
+        catch (Exception e) { return e.Message; }
     }
 }
+'@
 $s = "$env:SystemRoot\System32"
-Get-Item "$s\sysdm.cpl", "$s\SystemProperties*.exe" | ForEach-Object { "$($_.Name) $($_.Length)" }
-foreach ($try in @("$s\control.exe","$s\sysdm.cpl"), @("$s\control.exe",'sysdm.cpl'), @("$s\SystemPropertiesComputerName.exe",''), @("$s\SystemPropertiesAdvanced.exe",'')) {
+$known = 'beradmin-target.lab.test'; $unknown = 'no-such-machine.lab.test'
+function Try-It($seconds, $file, $arguments) {
+    "=== $file $arguments"
     $running = @(Get-Process | ForEach-Object Id)
-    if ($try[1]) { Start-Process $try[0] -ArgumentList $try[1] } else { Start-Process $try[0] }
-    Start-Sleep 5
-    "== $($try -join ' ')"
-    Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -notin $running } | ForEach-Object { "  $($_.Name) <$($_.CommandLine)> title '$((Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowTitle)'" }
-    Get-Process | Where-Object { $_.Id -notin $running -and $_.Name -match '^(rundll32|control|SystemProperties|SystemSettings)' } | Stop-Process -Force -ErrorAction SilentlyContinue
+    if ($arguments) { Start-Process $file -ArgumentList $arguments } else { Start-Process $file }
+    Start-Sleep $seconds
+    foreach ($p in Get-Process | Where-Object { $_.Id -notin $running -and $_.Name -match '^(mmc|SystemProp|rundll32|control)' }) {
+        "$($p.Name)"; [Look]::At($p.Id) | Select-Object -First 25
+        $p.Kill()
+    }
 }
+foreach ($console in 'eventvwr.msc','services.msc','compmgmt.msc') {
+    foreach ($a in "/computer=$known","/computer=$unknown","/computer:$known","/computer:$unknown") { Try-It 6 "$s\mmc.exe" "$s\$console $a" }
+}
+Try-It 5 "$s\SystemPropertiesComputerName.exe"
+Try-It 60 "$s\SystemPropertiesComputerName.exe"
+Try-It 5 "$s\SystemPropertiesAdvanced.exe"
 exit 0
