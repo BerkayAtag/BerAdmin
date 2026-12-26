@@ -2,7 +2,7 @@
   <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
   <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
 
-  <Style x:Key="Title" TargetType="TextBlock">
+  <Style x:Key="PageTitle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="24"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>

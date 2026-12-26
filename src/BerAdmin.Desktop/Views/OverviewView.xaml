@@ -5,7 +5,7 @@
         <Button DockPanel.Dock="Right" Content="{DynamicResource Refresh}" Click="RefreshClick" VerticalAlignment="Top"/>
         <Button x:Name="CopySummary" DockPanel.Dock="Right" Content="{DynamicResource CopySummary}" Click="CopyClick" VerticalAlignment="Top" Margin="0,0,8,0"/>
         <StackPanel>
-          <TextBlock Text="{DynamicResource NavOverview}" Style="{StaticResource Title}"/>
+          <TextBlock Text="{DynamicResource NavOverview}" Style="{StaticResource PageTitle}"/>
           <TextBlock Text="{DynamicResource OverviewHelp}" Style="{StaticResource Subtitle}"/>
         </StackPanel>
       </DockPanel>

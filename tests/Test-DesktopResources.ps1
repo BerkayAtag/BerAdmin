@@ -67,6 +67,9 @@ foreach ($file in Get-ChildItem $desktop -Recurse -Filter *.xaml | Where-Object 
     }
 }
 Assert-Ui $true 'Every view resource resolves'
+# A string with the same key as a style or brush replaces it at run time and stops the window from loading.
+$clash = @($known.Keys | Where-Object { $keys.TR.ContainsKey($_) })
+Assert-Ui ($clash.Count -eq 0) "No string key hides a style or brush $($clash -join ', ')"
 foreach ($mode in @('CheckClick','InventoryClick')) {
     $element = $view.SelectSingleNode("//*[@Click='$mode']")
     Assert-Ui ($element.IsEnabled -eq 'False') "Disabled until authorized: $mode"

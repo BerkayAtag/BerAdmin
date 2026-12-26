@@ -2,7 +2,7 @@
              xmlns:v="clr-namespace:BerAdmin.Desktop.Views">
   <DockPanel>
     <StackPanel DockPanel.Dock="Top">
-      <TextBlock Text="{DynamicResource NavCommands}" Style="{StaticResource Title}"/>
+      <TextBlock Text="{DynamicResource NavCommands}" Style="{StaticResource PageTitle}"/>
       <TextBlock Text="{DynamicResource CommandsHelp}" Style="{StaticResource Subtitle}"/>
       <DockPanel Margin="0,0,0,10">
         <TextBlock DockPanel.Dock="Left" Text="{DynamicResource Search}" VerticalAlignment="Center" Margin="0,0,10,0" x:Name="SearchLabel"/>
