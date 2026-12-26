@@ -69,7 +69,7 @@ public static class Toolbox
         Ps("StoppedServices", CommandCategory.System,
             "Get-CimInstance Win32_Service -Filter \"StartMode='Auto' AND State<>'Running'\" | Select-Object Name,DisplayName,State | Format-Table -AutoSize | Out-String -Width 160"),
         Ps("RecentErrors", CommandCategory.System,
-            "Get-WinEvent -FilterHashtable @{LogName='System';Level=1,2;StartTime=(Get-Date).AddDays(-1)} -MaxEvents 40 -ErrorAction SilentlyContinue | Select-Object TimeCreated,Id,ProviderName | Format-Table -AutoSize | Out-String -Width 160"),
+            "$found = @(Get-WinEvent -FilterHashtable @{LogName='System';Level=1,2;StartTime=(Get-Date).AddDays(-1)} -MaxEvents 40 -ErrorAction SilentlyContinue); if ($found) { $found | Select-Object TimeCreated,Id,ProviderName | Format-Table -AutoSize | Out-String -Width 160 } else { 'No critical or error events in the System log in the last 24 hours.' }; exit 0"),
         Ps("Updates", CommandCategory.System,
             "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 25 HotFixID,Description,InstalledOn | Format-Table -AutoSize | Out-String -Width 160"),
 
@@ -94,7 +94,7 @@ public static class Toolbox
             "Get-LocalGroupMember -SID 'S-1-5-32-544' | Select-Object Name,ObjectClass,PrincipalSource | Format-Table -AutoSize | Out-String -Width 160"),
 
         Ps("ClientServices", CommandCategory.Management,
-            "Get-Service -Name CcmExec,BESClient,IntuneManagementExtension,wuauserv,BITS -ErrorAction SilentlyContinue | Select-Object Name,Status,StartType | Format-Table -AutoSize | Out-String"),
+            "Get-Service | Where-Object { 'CcmExec','BESClient','IntuneManagementExtension','wuauserv','BITS' -contains $_.Name } | Select-Object Name,Status,StartType | Format-Table -AutoSize | Out-String"),
         Ps("SccmMachinePolicy", CommandCategory.Management,
             "Invoke-CimMethod -Namespace 'root/ccm' -ClassName SMS_Client -MethodName TriggerSchedule -Arguments @{sScheduleID='{00000000-0000-0000-0000-000000000021}'}",
             admin: true, changes: true),

@@ -24,6 +24,8 @@ internal static class Program
     {
         var folder = Path.GetFullPath(args.Length > 0 ? args[0] : "screenshots");
         Directory.CreateDirectory(folder);
+        // Awaits started from this thread must come back to it, as they do inside the running app.
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var app = new App();
         app.InitializeComponent();
         app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -120,6 +122,9 @@ internal static class Program
                 var broken = new[] { "ParserError", "is not recognized as", "CommandNotFoundException", "ParameterBindingException" }
                     .Any(result.Output.Contains);
                 Check("command runs " + command.Id, !broken);
+                // These list what exists; a missing service or a quiet log is not a failure.
+                if (command.Id is "ClientServices" or "RecentErrors" or "StoppedServices" or "Volumes")
+                    Check("clean exit " + command.Id, result.ExitCode == 0);
             }
             catch (Exception e)
             {
