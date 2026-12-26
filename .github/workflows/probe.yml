@@ -1,0 +1,19 @@
+# Temporary: removed again before this branch is merged.
+name: Probe
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: tests/Initialize-AcceptanceTarget.ps1 -Name beradmin-target.lab.test
+      - shell: pwsh
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Probe.ps1
