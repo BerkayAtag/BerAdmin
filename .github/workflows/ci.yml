@@ -2,6 +2,7 @@ name: Windows CI
 on:
   push:
     branches: [main, 'beradmin-**']
+  pull_request:
 permissions:
   contents: read
 concurrency:
@@ -82,6 +83,9 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build
         run: dotnet build tests/BerAdmin.UiChecks -c Release -warnaserror
+      - name: Window checks and ready commands
+        shell: pwsh
+        run: dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- "$env:RUNNER_TEMP/screenshots"
       - name: Prepare this machine as the target
         shell: pwsh
         run: tests/Initialize-AcceptanceTarget.ps1 -Name beradmin-target.lab.test

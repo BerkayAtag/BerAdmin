@@ -1,48 +1,26 @@
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Refusing to run outside a disposable CI machine.' }
-Add-Type -ReferencedAssemblies Accessibility -TypeDefinition @'
-using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; using Accessibility;
-public static class Look {
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Seen {
     delegate bool Visit(IntPtr w, IntPtr d);
     [DllImport("user32.dll")] static extern bool EnumWindows(Visit v, IntPtr d);
-    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Visit v, IntPtr d);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint id);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder t, int n);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr w, uint m, IntPtr a, StringBuilder t, uint f, uint ms, out IntPtr r);
-    [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr w, uint id, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IAccessible o);
-    static string Class(IntPtr w) { var t = new StringBuilder(100); GetClassName(w, t, 100); return t.ToString(); }
-    static string Text(IntPtr w) { var t = new StringBuilder(300); IntPtr r; SendMessageTimeout(w, 13, (IntPtr)300, t, 2, 500, out r); return t.ToString(); }
-    public static string[] At(uint process) {
-        var found = new List<string>();
-        EnumWindows((w, d) => { uint id; GetWindowThreadProcessId(w, out id); if (id == process) {
-            found.Add("window '" + Text(w) + "' [" + Class(w) + "] visible=" + IsWindowVisible(w));
-            EnumChildWindows(w, (c, e) => { var k = Class(c); if (k == "SysTreeView32") found.Add("  tree: " + Tree(c)); else if (IsWindowVisible(c) && Text(c).Length > 0) found.Add("  [" + k + "] " + Text(c)); return true; }, IntPtr.Zero); }
-            return true; }, IntPtr.Zero);
-        return found.ToArray();
-    }
-    static string Tree(IntPtr w) {
-        try { var iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"); IAccessible o; if (AccessibleObjectFromWindow(w, 0xFFFFFFFC, ref iid, out o) != 0) return "none";
-            var names = new List<string>(); for (var i = 1; i <= Math.Min(o.accChildCount, 12); i++) names.Add(o.get_accName(i)); return o.accChildCount + " items: " + string.Join(" / ", names.ToArray()); }
-        catch (Exception e) { return e.Message; }
-    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder t, int n);
+    public static string[] Now() { var f = new List<string>(); EnumWindows((w, d) => { if (IsWindowVisible(w)) { uint id; GetWindowThreadProcessId(w, out id); var t = new StringBuilder(200); GetWindowText(w, t, 200); f.Add(id + " '" + t + "'"); } return true; }, IntPtr.Zero); return f.ToArray(); }
 }
 '@
+(Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List | Out-String).Trim()
+Get-Process | Where-Object Name -match 'SystemSettings|ApplicationFrameHost|explorer|StartMenu' | ForEach-Object { "$($_.Id) $($_.Name)" }
 $s = "$env:SystemRoot\System32"
-$known = 'beradmin-target.lab.test'; $unknown = 'no-such-machine.lab.test'
-function Try-It($seconds, $file, $arguments) {
-    "=== $file $arguments"
-    $running = @(Get-Process | ForEach-Object Id)
-    if ($arguments) { Start-Process $file -ArgumentList $arguments } else { Start-Process $file }
-    Start-Sleep $seconds
-    foreach ($p in Get-Process | Where-Object { $_.Id -notin $running -and $_.Name -match '^(mmc|SystemProp|rundll32|control)' }) {
-        "$($p.Name)"; [Look]::At($p.Id) | Select-Object -First 25
-        $p.Kill()
-    }
+$before = [Seen]::Now()
+foreach ($try in @("$s\SystemPropertiesComputerName.exe",''), @("$s\SystemPropertiesAdvanced.exe",''), @("$s\control.exe","$s\sysdm.cpl"), @("$s\rundll32.exe","shell32.dll,Control_RunDLL $s\sysdm.cpl"), @("$s\control.exe",'system'), @('ms-settings:about','')) {
+    "== $($try -join ' ')"
+    $p = if ($try[1]) { Start-Process $try[0] -ArgumentList $try[1] -PassThru } else { Start-Process $try[0] -PassThru }
+    $all = @()
+    for ($i = 0; $i -lt 24; $i++) { Start-Sleep -Milliseconds 250; $all += [Seen]::Now() | Where-Object { $_ -notin $before } }
+    "  exited: $($p.HasExited) code: $($p.ExitCode)"
+    $all | Sort-Object -Unique | ForEach-Object { "  saw $_ ($((Get-Process -Id ([int]($_ -split ' ')[0]) -ErrorAction SilentlyContinue).Name))" }
 }
-foreach ($console in 'eventvwr.msc','services.msc','compmgmt.msc') {
-    foreach ($a in "/computer=$known","/computer=$unknown","/computer:$known","/computer:$unknown") { Try-It 6 "$s\mmc.exe" "$s\$console $a" }
-}
-Try-It 5 "$s\SystemPropertiesComputerName.exe"
-Try-It 60 "$s\SystemPropertiesComputerName.exe"
-Try-It 5 "$s\SystemPropertiesAdvanced.exe"
+Get-WinEvent -LogName Application -MaxEvents 30 | Where-Object LevelDisplayName -in 'Error','Warning' | Select-Object -First 6 | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Message -replace '\s+',' ')".Substring(0,250) }
 exit 0

@@ -13,7 +13,7 @@ Olay mesajı, ekleme dizeleri, ikili veri ve Security kanalı istenmez. Ham olay
 
 ## Bağlantı ve yetki
 
-Bütün sorgular mevcut FQDN/Kerberos ve WinRM HTTPS/5986 yolunu kullanır. Hedefte geçerli sertifikalı dinleyici, ilgili firewall izni, WinRM, Winmgmt ve kurumca izinli sabit CIM okumaları gerekir. Olaylar için Windows Event Log, root/cimv2 sınıfları ve ilgili günlüklerin okuma ACL'leri gerekir. Hizmetler root/cimv2 içinden okunur; yönetim sunucusuna bağlantı kurulmaz. BitLocker için root/cimv2/Security/MicrosoftVolumeEncryption sağlayıcısı ve durum yöntemini çağırma yetkisi gerekir. Microsoft, bu yöntemler için yönetici yetkisi ve şifreli bağlantı belirtir. Uygulama yetki yükseltmez. [Microsoft sınıf belgesi](https://learn.microsoft.com/en-us/windows/win32/secprov/win32-encryptablevolume)
+Bütün sorgular mevcut FQDN/Kerberos ve WinRM (5986 veya 5985) yolunu kullanır. Hedefte WinRM dinleyicisi, HTTPS’te geçerli sertifika, ilgili firewall izni, WinRM, Winmgmt ve kurumca izinli sabit CIM okumaları gerekir. Olaylar için Windows Event Log, root/cimv2 sınıfları ve ilgili günlüklerin okuma ACL'leri gerekir. Hizmetler root/cimv2 içinden okunur; yönetim sunucusuna bağlantı kurulmaz. BitLocker için root/cimv2/Security/MicrosoftVolumeEncryption sağlayıcısı ve durum yöntemini çağırma yetkisi gerekir. Microsoft, bu yöntemler için yönetici yetkisi ve şifreli bağlantı belirtir. Uygulama yetki yükseltmez. [Microsoft sınıf belgesi](https://learn.microsoft.com/en-us/windows/win32/secprov/win32-encryptablevolume)
 
 ## Windows kabulü
 
