@@ -1,29 +1,108 @@
 <!doctype html>
 <html lang="tr">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="BerAdmin, Windows sistem yöneticileri için ajan gerektirmeyen tek hedefli bir çalışma alanı.">
-<title>BerAdmin | Windows yönetim araçları</title>
+<meta name="description" content="BerAdmin: Windows yöneticileri ve destek ekipleri için hazır komutlar, yönetim araçları ve uzak bilgisayar desteği.">
+<title>BerAdmin | Yönetici destek uygulaması</title>
 <style>
-:root{color-scheme:light dark;--b:#fbf7f7;--t:#241c22;--muted:#5f5059;--c:#fff;--line:#e5d8df;--accent:#a21c39}
-@media(prefers-color-scheme:dark){:root{--b:#17141a;--t:#fff6f7;--muted:#ccc0c9;--c:#211c25;--line:#493b48;--accent:#ff9db1}}
-*{box-sizing:border-box}body{margin:0;background:var(--b);color:var(--t);font:1rem/1.65 system-ui,sans-serif}
-.wrap{max-width:70rem;margin:auto;padding:0 clamp(1rem,5vw,4rem)}header{background:var(--c);border-bottom:1px solid var(--line)}nav{min-height:4rem;display:flex;gap:1rem;justify-content:space-between;align-items:center;flex-wrap:wrap}
-a{color:var(--accent);text-underline-offset:.2em}a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
-.hero{padding-top:clamp(2rem,8vw,6rem);padding-bottom:clamp(2rem,5vw,3rem);max-width:48rem}.tag{letter-spacing:.13rem;text-transform:uppercase;color:var(--accent);font-size:.82rem;font-weight:800}
-h1{font-size:clamp(2.35rem,7vw,5rem);line-height:1.06;letter-spacing:-.055em;margin:.5rem 0 1.2rem}h2{font-size:1.65rem;line-height:1.2}p{color:var(--muted)}.lead{font-size:clamp(1.08rem,2vw,1.3rem)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}.card{background:var(--c);border:1px solid var(--line);border-radius:1rem;padding:1.3rem}.card h2{font-size:1.18rem;margin:.3rem 0}.num{color:var(--accent);font-weight:800}.card p{margin-bottom:0}.note{border-inline-start:.25rem solid var(--accent);padding:.4rem 1rem;margin:2rem 0}.note h2{margin:.5rem 0}footer{border-top:1px solid var(--line);padding:1rem 0;margin-top:3rem}
+:root{--bg:#f5f6fa;--surface:#fff;--alt:#eef0f6;--text:#191c24;--muted:#5b6273;--line:#e1e4ec;--accent:#c22a41;--soft:#fbe9ec}
+@media (prefers-color-scheme:dark){:root{--bg:#111218;--surface:#1a1c25;--alt:#242734;--text:#eef0f6;--muted:#a3a9bb;--line:#2f3342;--accent:#f06278;--soft:#3a1e28}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 "Segoe UI",system-ui,sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+a{color:var(--accent)}a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+header{position:sticky;top:0;z-index:2;background:var(--surface);border-bottom:1px solid var(--line)}
+nav{display:flex;align-items:center;gap:24px;min-height:64px;flex-wrap:wrap}
+nav .brand{display:flex;align-items:center;gap:10px;font-weight:600;margin-right:auto}
+.mark{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--accent);color:#fff;font-weight:700}
+nav a{color:var(--muted);text-decoration:none}nav a:hover{color:var(--accent)}
+.hero{padding-top:72px;text-align:center}
+.tag{display:inline-block;background:var(--soft);color:var(--accent);border-radius:99px;padding:4px 14px;font-size:13px;font-weight:600}
+h1{font-size:clamp(34px,6vw,60px);line-height:1.1;letter-spacing:-.03em;margin:18px 0}
+.lead{color:var(--muted);font-size:19px;max-width:680px;margin:0 auto 28px}
+.cta{display:inline-block;padding:12px 22px;border-radius:10px;border:1px solid var(--line);background:var(--surface);text-decoration:none;font-weight:600;margin:0 6px 8px}
+.cta.main{background:var(--accent);border-color:var(--accent);color:#fff}
+.shot{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 18px 50px rgba(10,12,30,.14)}
+.hero .shot{margin-top:40px}
+section{padding-top:80px}
+h2{font-size:30px;line-height:1.2;margin:0 0 8px;letter-spacing:-.02em}
+.sub{color:var(--muted);margin:0 0 28px;max-width:720px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card h3{margin:0 0 6px;font-size:17px}.card p{margin:0;color:var(--muted)}
+.pair{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+figure{margin:0}figcaption{color:var(--muted);font-size:14px;margin-top:8px;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0;list-style:none}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:5px 14px;font-size:14px}
+code{font-family:"Cascadia Mono",Consolas,monospace;background:var(--alt);border-radius:6px;padding:1px 6px;font-size:.92em}
+footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var(--muted);font-size:14px}
 </style>
-<header><nav class="wrap" aria-label="BerAdmin"><strong>BerAdmin</strong><a href="https://github.com/BerkayAtag/BerAdmin">GitHub proje deposu</a></nav></header>
+</head>
+<body>
+<header><nav class="wrap" aria-label="Ana menü">
+  <span class="brand"><span class="mark" aria-hidden="true">B</span>BerAdmin</span>
+  <a href="#ozellikler">Özellikler</a><a href="#ekranlar">Ekranlar</a><a href="#guvenlik">Güvenlik</a><a href="#kurulum">Kurulum</a>
+  <a href="https://github.com/BerkayAtag/BerAdmin">GitHub</a>
+</nav></header>
 <main class="wrap">
-  <section class="hero"><p class="tag">Windows 11 · On-premises</p><h1>Hedefi seç.<br>Doğru aracı aç.</h1><p class="lead">Bilgisayar Yönetimi, Servisler ve tanılama aynı çalışma alanında. Hedefte ek BerAdmin ajanı gerekmez.</p></section>
-  <section class="grid" aria-label="Özellikler">
-    <article class="card"><span class="num">01</span><h2>Windows konsolları</h2><p>Yetkili hedef için Bilgisayar Yönetimi, Servisler, RDP ve yönetim paylaşımlarına geçin.</p></article>
-    <article class="card"><span class="num">02</span><h2>Salt okunur inceleme</h2><p>Windows envanterini, servisleri ve seçili teşhis bilgilerini görüntüleyin. Sonuç, kullanılan protokol ve erişim iznine bağlıdır.</p></article>
-    <article class="card"><span class="num">03</span><h2>Yerel sağlık betiği</h2><p>Uygulamayı açmadan disk, bellek ve Windows Update, ConfigMgr, BigFix servis durumlarını okuyun.</p></article>
+  <section class="hero">
+    <span class="tag">Windows 11 · Ajansız · Türkçe / English</span>
+    <h1>Destek için gereken her şey<br>tek pencerede.</h1>
+    <p class="lead">BerAdmin, Windows yöneticilerine hazır komutlar, yerleşik yönetim araçları ve uzak bilgisayar desteğini bir arada sunar. Hedef bilgisayara ajan kurulmaz.</p>
+    <a class="cta main" href="#kurulum">Nasıl çalıştırılır</a><a class="cta" href="#ekranlar">Ekranları gör</a>
+    <img class="shot" src="images/genel-bakis.png" alt="BerAdmin genel bakış ekranı: bilgisayar bilgisi, uyarılar, diskler ve sık sorun kısayolları">
   </section>
-  <aside class="note"><h2>Yönetim ilkeleri değişmez</h2><p>BerAdmin parola saklamaz ve güvenlik duvarı kurallarını açmaz. Kurulum, ağ gereksinimleri ve doğrulama durumu GitHub proje deposundadır.</p></aside>
+
+  <section id="ozellikler">
+    <h2>Neler hazır geliyor</h2>
+    <p class="sub">Komutları aramanız ya da ezberlemeniz gerekmez.</p>
+    <div class="grid">
+      <article class="card"><h3>37 hazır komut</h3><p>Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Çıktı uygulamada görünür, tek tıkla kopyalanır.</p></article>
+      <article class="card"><h3>6 hazır çözüm akışı</h3><p>Ağ yok, bilgisayar yavaş, yazıcı kuyruğu, grup ilkesi, bozuk Windows dosyaları, yönetim istemcisi.</p></article>
+      <article class="card"><h3>18 Windows aracı</h3><p>Olay Görüntüleyicisi, Aygıt ve Disk Yönetimi, Hizmetler, Kayıt Defteri ve diğerleri.</p></article>
+      <article class="card"><h3>Uzak bilgisayar</h3><p>Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım ve ping, rota, DNS, port testleri.</p></article>
+      <article class="card"><h3>Salt okunur envanter</h3><p>13 bölüm: donanım, servisler, süreçler, uygulamalar, oturumlar, olaylar, BitLocker, güncellemeler, görevler, GPO.</p></article>
+      <article class="card"><h3>Genel bakış ve rapor</h3><p>Disk, bellek ve bekleyen yeniden başlatma uyarıları. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür.</p></article>
+    </div>
+  </section>
+
+  <section>
+    <h2>Sık karşılaşılan sorunlar</h2>
+    <p class="sub">Bir sorun seçin, adımlar sırayla gelsin.</p>
+    <ul class="chips"><li>Ağa erişemiyor</li><li>Bilgisayar yavaş</li><li>Yazıcı kuyruğu takıldı</li><li>Grup ilkesi uygulanmıyor</li><li>Windows dosyaları bozuk</li><li>SCCM / Intune istemcisi</li></ul>
+  </section>
+
+  <section id="ekranlar">
+    <h2>Ekranlar</h2>
+    <p class="sub">Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alındı.</p>
+    <div class="pair">
+      <figure><img class="shot" src="images/hazir-komutlar.png" alt="Hazır komutlar ve komut çıktısı"><figcaption>Hazır komutlar</figcaption></figure>
+      <figure><img class="shot" src="images/uzak-bilgisayar.png" alt="Uzak bilgisayar ekranı: hedef, konsollar ve hızlı testler"><figcaption>Uzak bilgisayar</figcaption></figure>
+      <figure><img class="shot" src="images/windows-araclari.png" alt="Windows araçları ekranı"><figcaption>Windows araçları</figcaption></figure>
+      <figure><img class="shot" src="images/hazir-komutlar-koyu.png" alt="Koyu temada hazır komutlar"><figcaption>Koyu tema</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="guvenlik">
+    <h2>Yönetim ilkeleriniz değişmez</h2>
+    <div class="grid">
+      <article class="card"><h3>Serbest komut yok</h3><p>Yalnız uygulamayla gelen sabit komutlar çalışır. İçlerine sadece doğrulanmış hedef adı yazılır.</p></article>
+      <article class="card"><h3>Önce onay</h3><p>Ayar değiştiren ya da yönetici isteyen komutlar sorar. Yönetici yetkisi Windows'un UAC penceresinden alınır.</p></article>
+      <article class="card"><h3>Parola saklanmaz</h3><p>Mevcut Windows kimliğiniz kullanılır. Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.</p></article>
+    </div>
+  </section>
+
+  <section id="kurulum">
+    <h2>Çalıştırma</h2>
+    <div class="grid">
+      <article class="card"><h3>1. Paketi indirin</h3><p>GitHub deposunda <strong>Actions</strong> sekmesinde son başarılı <code>Windows CI</code> çalışmasını açın, <code>BerAdmin-0.2.0-win-x64-unsigned</code> paketini indirin.</p></article>
+      <article class="card"><h3>2. Klasöre açın</h3><p>Dosyaların tamamını aynı klasörde tutun ve <code>BerAdmin.Desktop.exe</code> dosyasını çalıştırın. .NET kurulumu gerekmez.</p></article>
+      <article class="card"><h3>Not: paket imzasız</h3><p>Uygulama Denetimi (App Control) açık bilgisayarlar imzasız dosyayı engeller. İzinli bir test bilgisayarında deneyin.</p></article>
+    </div>
+  </section>
 </main>
-<footer><div class="wrap"><p>BerAdmin · Türkçe / English · Açık ve koyu tema</p></div></footer>
+<footer><div class="wrap">BerAdmin 0.2.0 ön sürüm · Berkay Atağ</div></footer>
+</body>
 </html>

@@ -1,31 +1,41 @@
 # BerAdmin
 
-[Tanıtım sayfası (HTML)](docs/index.html) · [Sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Doğrulama durumu](docs/0.1.0-preview.1.md)
+**Windows yöneticileri ve destek ekipleri için masaüstü uygulaması.** Hazır komutlar, yerleşik Windows araçları ve uzak bilgisayar desteği tek pencerede. Hedef bilgisayara ajan kurulmaz.
 
+[Tanıtım sayfası](docs/index.html) · [Doğrulama durumu](docs/0.2.0.md) · [Sürümler](https://github.com/BerkayAtag/BerAdmin/releases)
 
-**Windows sistem yönetimi için tek hedefli çalışma alanı.**  
-Yetkili olduğunuz cihaz için yerleşik Windows konsollarına geçin, bağlantıyı ayırt edin ve salt okunur envanteri tek yerden inceleyin. Hedefte BerAdmin ajanı gerekmez; işlemler Windows kimliğiniz ve kurum politikalarınızla sınırlandırılır.
+![Genel bakış](docs/images/genel-bakis.png)
 
-| Windows konsolları | Salt okunur teşhis | Yerel PowerShell |
-|---|---|---|
-| Bilgisayar Yönetimi, Servisler, C$/D$, RDP | TCP 445 kontrolü, donanım/işletim sistemi, servisler, süreçler, uygulamalar, oturumlar ve seçili tanılama görünümleri | İşletim sistemi, bellek, disk, Windows Update / ConfigMgr / BigFix servis durumlarını özetleyen bağımsız sağlık betiği |
+## Neler hazır geliyor
 
-## Başlayın
+| Sayfa | İçerik |
+|---|---|
+| Genel bakış | Bu bilgisayarın sürümü, çalışma süresi, bellek, disk ve bekleyen yeniden başlatma uyarıları |
+| Uzak bilgisayar | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$/D$, RDP, Uzaktan Yardım; ping, rota, DNS, port ve oturum testleri; 13 bölümlü salt okunur envanter |
+| Hazır komutlar | Ağ, sistem, kimlik/GPO, onarım, güvenlik ve SCCM/Intune komutları; 6 sık sorun akışı (uzak testlerle birlikte 37 komut) |
+| Windows araçları | 18 yerleşik yönetim aracı |
+| Oturum kaydı | Çalıştırılanların destek kaydına eklenebilecek metin raporu |
 
-1. Windows 11 x64 ve **.NET 10 Desktop Runtime** kullanın. Kaynaktan derlemek için .NET 10 SDK gerekir.
-2. Taşınabilir x64 ön sürümü yalnızca izinli test ortamında değerlendirin. ZIP, .NET Desktop Runtime içeren imzasız bir adaydır.
-3. Kendi yönetim kapsamınızdaki cihazın FQDN’ini girin. Okumalar ve konsol geçişlerinde IP girerseniz doğrulanabilir DNS adı gerekir. Hedef onayını verin.
-4. Bir Windows konsolu seçin ya da salt okunur envanteri isteyin. Konsolun açılması, hedef erişiminin başarılı olduğu anlamına gelmez.
+Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 
-**Windows PowerShell politikaları değişmez.** Yönetilen cihazınız betik veya uygulama çalıştırmayı engelliyorsa BT onaylı dağıtım/imza kanalını kullanın. BerAdmin ayrıcalık yükseltmez, parola saklamaz ve erişim kuralı açmaz.
+| Hazır komutlar | Uzak bilgisayar |
+|---|---|
+| ![Hazır komutlar](docs/images/hazir-komutlar.png) | ![Uzak bilgisayar](docs/images/uzak-bilgisayar.png) |
+| **Windows araçları** | **Koyu tema** |
+| ![Windows araçları](docs/images/windows-araclari.png) | ![Koyu tema](docs/images/hazir-komutlar-koyu.png) |
 
-### Yerel sağlık betiği
+## Çalıştırma
 
-Windows'ta kurum tarafından izin verilen PowerShell 7 oturumundan çalıştırın:
+1. **Actions** sekmesinde son başarılı `Windows CI` çalışmasından `BerAdmin-0.2.0-win-x64-unsigned` paketini indirin.
+2. Tüm dosyaları aynı klasöre açın ve `BerAdmin.Desktop.exe` dosyasını çalıştırın. Windows 11 x64 gerekir; .NET kurulumu gerekmez.
+3. Paket **imzasızdır**. Uygulama Denetimi (App Control) açık bilgisayarlar onu engeller; güvenlik ilkesini değiştirmeden, izinli bir test bilgisayarında deneyin.
 
-    pwsh -NoProfile -File scripts/Get-EndpointHealth.ps1 -AsJson
+## Güvenlik yaklaşımı
 
-Bu betik **çalıştığı cihazı** okur, bağlantı kurmaz ve ayar değiştirmez. Kapalı veya eksik bir servis tek başına arıza kanıtı değildir.
+- Serbest komut kutusu yoktur. Yalnız [katalogdaki](src/BerAdmin.Core/Toolbox.cs) sabit komutlar, System32 içindeki tam yoluyla çalışır. İçlerine yalnız doğrulanmış hedef adı yazılır.
+- Ayar değiştiren veya yönetici isteyen komutlar önce onay sorar; yönetici yetkisi Windows UAC ile alınır ve sonuç ayrı yönetici penceresinde görünür.
+- Uzak işlemler yetki onayı ister ve özel ağ adresleriyle sınırlıdır. Parola saklanmaz, güvenlik duvarı kuralı açılmaz.
+- Oturum kaydı yalnız bellekte tutulur; siz kaydetmedikçe diske yazılmaz. Rapor, komut çıktılarını içerir: paylaşmadan önce gözden geçirin.
 
 ## Ağ ve izin özeti
 
@@ -40,12 +50,13 @@ Bu betik **çalıştığı cihazı** okur, bağlantı kurmaz ve ayar değiştirm
 
 ## Bu sürümün sınırları
 
-Tek hedef, işletim sisteminin yerleşik araçları ve salt okunur betikler. Toplu dağıtım, uzaktan serbest komut yürütme veya otomatik onarım yok. WinRM/Kerberos ve MMC kabulü ayrıca yetkili bir hedefte doğrulanmalıdır.
+Tek hedef. Toplu dağıtım, uzaktan serbest komut veya otomatik onarım yok. WinRM/Kerberos envanteri ile uzak MMC, SMB, RDP ve Uzaktan Yardım kabulü yetkili bir alan hedefinde ayrıca doğrulanmalıdır.
 
 ## Geliştirme
 
     dotnet build BerAdmin.slnx -c Release
     dotnet run --project tests/BerAdmin.Tests -c Release --no-build
-    pwsh -NoProfile -File tests/Test-EndpointHealth.ps1
+    dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- screenshots   # yalnız Windows
+    pwsh -NoProfile -File tests/Test-DesktopResources.ps1
 
-Açık/koyu tema ve Türkçe/İngilizce seçenekleri oturum boyunca geçerlidir.
+GitHub Actions her gönderimde derlemeyi, testleri, pencere denetimlerini ve paketlemeyi Windows üzerinde çalıştırır.

@@ -100,7 +100,7 @@ public partial class OverviewView : UserControl
             header.Children.Add(new TextBlock { Text = disk.Name, FontWeight = FontWeights.SemiBold });
             Disks.Children.Add(header);
             var bar = new ProgressBar { Maximum = 100, Value = used, Margin = new Thickness(0, 0, 0, 8) };
-            if (used > 85) bar.SetResourceReference(ForegroundProperty, used > 95 ? "Bad" : "Warn");
+            bar.SetResourceReference(ForegroundProperty, used > 95 ? "Bad" : used > 85 ? "Warn" : "Good");
             System.Windows.Automation.AutomationProperties.SetName(bar, disk.Name);
             Disks.Children.Add(bar);
         }
