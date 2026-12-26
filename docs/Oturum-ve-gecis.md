@@ -4,11 +4,11 @@
 
 Yetkili hedefi seçin, onay kutusunu işaretleyin ve Oturumlar sekmesinde **Seçili listeyi oku** düğmesine basın. Kaynak, root/cimv2 altındaki Win32_LogonSession ve Win32_LoggedOnUser ile ilişkili Win32_Account kayıtlarıdır. Etkileşimli (2), uzak etkileşimli (10), önbellekli etkileşimli (11) ve önbellekli uzak etkileşimli (12) türleri okunur. Hesap, oturum açma kimliği ve sayısal tür ayrı sütunlardadır. Kimlik, WMI logon kimliğidir; RDP bağlantı durumu veya masaüstü oturum numarası bu sorgudan çıkarılamaz. Hesap ilişkisi dönmeyen kayıtta — gösterilir. Sıfır sonuç, yetki reddi ve sağlayıcı hatası ayrı gösterilir.
 
-Mevcut WinRM HTTPS dinleyicisi, TCP 5986, Kerberos, doğrulanmış FQDN, geçerli sertifika, Winmgmt ve ilgili sınıf/ilişki okuma izinleri gerekir. Liste en çok 100 satırdır. 25 saniyelik süre bütçesi ad doğrulaması ve sorguyu kapsar. Hedef, sekme ve onay değişimi eski isteği geçersiz kılar.
+WinRM (TCP 5986 veya 5985), Kerberos, doğrulanmış FQDN, HTTPS’te geçerli sertifika, Winmgmt ve ilgili sınıf/ilişki okuma izinleri gerekir. Liste en çok 100 satırdır. 25 saniyelik süre bütçesi ad doğrulaması ve sorguyu kapsar. Hedef, sekme ve onay değişimi eski isteği geçersiz kılar.
 
 ## Explorer ve Uzak Masaüstü
 
-Üç düğmeden yalnız açmak istediğiniz istemciyi seçin. BerAdmin hedefi doğrulayıp FQDN, özel IP ve eylemi gösterir. Onay verilirse DNS eşleştirmesini yeniden denetler. Hedef değişmişse istemci açılmaz. İşletim sisteminin kurulu explorer.exe veya mstsc.exe dosyasına tek bir argüman verilir. Windows'un kendi istemci kimlik doğrulama politikaları ve kullanıcı etkileşimi geçerlidir.
+Üç düğmeden yalnız açmak istediğiniz istemciyi seçin. Kısa ad, tam ad veya özel IP yazabilirsiniz; adı DNS’te bulunmayan bir IP adresi olduğu gibi kullanılır. BerAdmin hedefi doğrulayıp ad, özel IP ve eylemi gösterir. Onay verilirse DNS eşleştirmesini yeniden denetler. Hedef değişmişse istemci açılmaz. İşletim sisteminin kurulu explorer.exe veya mstsc.exe dosyasına tek bir argüman verilir. Windows'un kendi istemci kimlik doğrulama politikaları ve kullanıcı etkileşimi geçerlidir.
 
 | Geçiş | Hedef koşulları |
 |---|---|

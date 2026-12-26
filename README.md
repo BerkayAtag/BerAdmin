@@ -2,17 +2,51 @@
 
 **Windows yöneticileri ve destek ekipleri için masaüstü uygulaması.** Hazır komutlar, yerleşik Windows araçları ve uzak bilgisayar desteği tek pencerede. Hedef bilgisayara ajan kurulmaz.
 
-[Tanıtım sayfası](docs/TANITIM.md) · [Doğrulama durumu](docs/0.2.0.md) · [Sürümler](https://github.com/BerkayAtag/BerAdmin/releases)
+### [⬇ BerAdmin'i indir (Windows 11, x64)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe)
+
+[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.0.0.md)
 
 ![Genel bakış](docs/images/genel-bakis.png)
+
+## Kurulum
+
+1. `BerAdmin-Setup.exe` dosyasını indirip çalıştırın. .NET kurmanız gerekmez.
+2. "Tüm kullanıcılar için" kurulum yönetici izni ister. Yönetici izniniz yoksa "Yalnız benim için" seçeneğini kullanın.
+3. Başlat menüsünden **BerAdmin**'i açın.
+
+**Kurulum dosyası henüz dijital olarak imzalı değildir.**
+
+- Microsoft Defender SmartScreen "Windows kişisel bilgisayarınızı korudu" uyarısını gösterebilir. Dosyayı buradan indirdiğinizden eminseniz **Ek bilgi → Yine de çalıştır** ile devam edin. Dosyanın özetini sürüm sayfasındaki `SHA256SUMS.txt` ile karşılaştırabilirsiniz.
+- Akıllı Uygulama Denetimi veya kurumunuzun Uygulama Denetimi (App Control) açıksa Windows imzasız uygulamayı engeller. BerAdmin bunu aşmaz; güvenlik ayarınızı kapatmak yerine imzalı sürümü bekleyin.
+- Kurulumsuz paketi kullanacaksanız ZIP'i açmadan önce **Özellikler → Engellemeyi kaldır** seçeneğini işaretleyin. Yoksa Windows, envanterin PowerShell betiğini durdurur.
+
+## Uzak bilgisayara destek verme
+
+1. **Uzak bilgisayar** sayfasını açın.
+2. Bilgisayarın kısa adını (`PC-0142`), tam adını (`pc-0142.kurum.local`) veya özel IP adresini yazın ve yetki kutusunu işaretleyin.
+3. Konsolu, hızlı testi veya envanter bölümünü seçin.
+
+BerAdmin, onu açan Windows hesabının yetkilerini kullanır ve parola sormaz. Ayrı bir yönetici hesabınız varsa BerAdmin simgesine **Shift + sağ tık** yapıp **Farklı kullanıcı olarak çalıştır**'ı seçin.
+
+Hedef, bulunduğunuz yerel ağda veya VPN üzerinden erişilen bir özel ağda olmalıdır. İnternetteki genel IP adresleri kabul edilmez.
+
+| Ne açmak istiyorsunuz | Hedef bilgisayarda gereken |
+|---|---|
+| Uzak Masaüstü | Uzak Masaüstü açık, hesabınızın oturum açma izni var; TCP 3389 |
+| C$ / D$ | Yönetim paylaşımları açık, hesabınız yerel yönetici; TCP 445 |
+| Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi | Hesabınız yerel yönetici; [Remote Event Log Management ve Remote Service Management](https://learn.microsoft.com/windows-server/administration/server-core/server-core-manage#managing-with-microsoft-management-console) güvenlik duvarı kural grupları açık |
+| Uzaktan Yardım | "Uzaktan Yardım Sun" grup ilkesi ve yardımcı listesinde hesabınız |
+| Salt okunur envanter | Etki alanı üyesi bilgisayar, WinRM açık; TCP 5986 (HTTPS) veya 5985. Hedefi tam adıyla yazın. |
+
+Envanter önce 5986'yı dener. Orada dinleyen yoksa Windows'un varsayılan yönetim portu 5985'i kullanır. İki portta da kimlik doğrulama ve trafik şifrelemesi Kerberos'ladır. Ayrıntılar [envanter önkoşullarında](docs/Envanter-onkosullari.md).
 
 ## Neler hazır geliyor
 
 | Sayfa | İçerik |
 |---|---|
 | Genel bakış | Bu bilgisayarın sürümü, çalışma süresi, bellek, disk ve bekleyen yeniden başlatma uyarıları |
-| Uzak bilgisayar | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$/D$, RDP, Uzaktan Yardım; ping, rota, DNS, port ve oturum testleri; 13 bölümlü salt okunur envanter |
-| Hazır komutlar | Ağ, sistem, kimlik/GPO, onarım, güvenlik ve SCCM/Intune komutları; 6 sık sorun akışı (uzak testlerle birlikte 37 komut) |
+| Uzak bilgisayar | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım; ping, rota, DNS, port ve oturum testleri; 13 bölümlü salt okunur envanter |
+| Hazır komutlar | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune komutları; 6 sık sorun akışı (uzak testlerle birlikte 37 komut) |
 | Windows araçları | 18 yerleşik yönetim aracı |
 | Oturum kaydı | Çalıştırılanların destek kaydına eklenebilecek metin raporu |
 
@@ -24,40 +58,27 @@ Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 | **Windows araçları** | **Koyu tema** |
 | ![Windows araçları](docs/images/windows-araclari.png) | ![Koyu tema](docs/images/hazir-komutlar-koyu.png) |
 
-## Çalıştırma
-
-1. **Actions** sekmesinde son başarılı `Windows CI` çalışmasından `BerAdmin-0.2.0-win-x64-unsigned` paketini indirin.
-2. Tüm dosyaları aynı klasöre açın ve `BerAdmin.Desktop.exe` dosyasını çalıştırın. Windows 11 x64 gerekir; .NET kurulumu gerekmez.
-3. Paket **imzasızdır**. Uygulama Denetimi (App Control) açık bilgisayarlar onu engeller; güvenlik ilkesini değiştirmeden, izinli bir test bilgisayarında deneyin.
-
 ## Güvenlik yaklaşımı
 
-- Serbest komut kutusu yoktur. Yalnız [katalogdaki](src/BerAdmin.Core/Toolbox.cs) sabit komutlar, System32 içindeki tam yoluyla çalışır. İçlerine yalnız doğrulanmış hedef adı yazılır.
-- Ayar değiştiren veya yönetici isteyen komutlar önce onay sorar; yönetici yetkisi Windows UAC ile alınır ve sonuç ayrı yönetici penceresinde görünür.
-- Uzak işlemler yetki onayı ister ve özel ağ adresleriyle sınırlıdır: girilen ad tek bir özel adrese çözülmezse hiçbir komut çalışmaz. Ping, rota ve port testleri doğrulanan adrese gider; DNS sorgusu, oturum listesi ve konsol geçişleri Windows kimlik doğrulaması için adı kullanır. Parola saklanmaz, güvenlik duvarı kuralı açılmaz.
-- Oturum kaydı yalnız bellekte tutulur; siz kaydetmedikçe diske yazılmaz. Rapor, komut çıktılarını içerir: paylaşmadan önce gözden geçirin.
-
-## Ağ ve izin özeti
-
-| Özellik | Gereksinim |
-|---|---|
-| SMB bağlantı denetimi, C$ / D$ | TCP 445; paylaşımın açık ve hesabın yetkili olması gerekir. TCP sonucu paylaşım iznini doğrulamaz. |
-| RDP | Varsayılan TCP 3389, yapılandırmaya göre UDP 3389; hedefte RDP ve oturum açma izni gerekiyor. |
-| Bilgisayar Yönetimi / Servisler | Hedefteki MMC eklentisine göre RPC ve ilgili güvenlik duvarı kuralları: TCP 135 + atanmış dinamik RPC portları, bazı iş yüklerinde SMB 445. Tüm port aralığını açmak yerine kapsamı yönetim kaynaklarına ve ilgili servis kurallarına dar tutun. |
-| Uzaktan Yardım teklifi | Hedefte "Uzaktan Yardım Sun" grup ilkesi, yardımcı listesinde hesabınız ve ilgili güvenlik duvarı istisnaları. |
-| Envanter | TCP 5986; WinRM HTTPS, güvenilen ve adla eşleşen sertifika, Kerberos ve ilgili CIM/RSoP izinleri. |
-
-[Ağ ve izinler (Microsoft)](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements) · [Envanter önkoşulları](docs/Envanter-onkosullari.md) · [Test ve dağıtım durumu](docs/0.1.0-preview.1.md)
+- **Serbest komut kutusu yoktur.** Yalnız [katalogdaki](src/BerAdmin.Core/Toolbox.cs) sabit komutlar, System32 içindeki tam yoluyla çalışır. İçlerine yalnız doğrulanmış hedef adı veya adresi yazılır.
+- **Önce onay ister.** Ayar değiştiren veya yönetici isteyen komutlar sorar. Yönetici yetkisi Windows UAC ile alınır ve sonuç ayrı yönetici penceresinde görünür.
+- **Uzak işlemler özel ağla sınırlıdır.** Girilen ad tek bir özel adrese çözülmezse hiçbir şey çalışmaz.
+- **Parola saklanmaz.** Güvenlik duvarı kuralı açılmaz, kurumun PowerShell ilkesi aşılmaz.
+- **Oturum kaydı yalnız bellekte tutulur.** Siz kaydetmedikçe diske yazılmaz. Rapor komut çıktılarını içerir; paylaşmadan önce gözden geçirin.
 
 ## Bu sürümün sınırları
 
-Tek hedef. Toplu dağıtım, uzaktan serbest komut veya otomatik onarım yok. WinRM/Kerberos envanteri ile uzak MMC, SMB, RDP ve Uzaktan Yardım kabulü yetkili bir alan hedefinde ayrıca doğrulanmalıdır.
+Aynı anda tek hedefle çalışır. Toplu dağıtım, uzaktan serbest komut veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.0.0.md) yazar.
 
 ## Geliştirme
 
     dotnet build BerAdmin.slnx -c Release
     dotnet run --project tests/BerAdmin.Tests -c Release --no-build
     dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- screenshots   # yalnız Windows
-    pwsh -NoProfile -File tests/Test-DesktopResources.ps1
+    pwsh -NoProfile -File tools/Build-Release.ps1                                       # Windows ve Inno Setup 6
 
-GitHub Actions her gönderimde derlemeyi, testleri, pencere denetimlerini ve paketlemeyi Windows üzerinde çalıştırır.
+GitHub Actions her değişiklikte derlemeyi, testleri ve kurulum paketini Windows Server ile Windows 11 üzerinde dener. `BerAdmin.Desktop.csproj` içindeki sürüm numarası artırılıp `main` dalına birleştirildiğinde yeni sürüm kendiliğinden yayımlanır; notları `docs/<sürüm>.md` dosyasından gelir.
+
+## Lisans
+
+BerAdmin [MIT lisansıyla](LICENSE) dağıtılır. Paketle gelen .NET çalışma zamanının lisansları kurulum klasöründeki `licenses` dizinindedir.

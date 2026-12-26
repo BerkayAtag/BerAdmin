@@ -99,7 +99,7 @@ public static class CommandRunner
         // The shell shows the normal UAC prompt for tools that need it.
         var start = new ProcessStartInfo(Path.Combine(folder, tool.Program)) { UseShellExecute = true };
         if (tool.Argument is not null)
-            start.ArgumentList.Add(Path.Combine(Environment.SystemDirectory, tool.Argument));
+            start.ArgumentList.Add(Path.HasExtension(tool.Argument) ? Path.Combine(Environment.SystemDirectory, tool.Argument) : tool.Argument);
         using var process = Process.Start(start);
     }
 

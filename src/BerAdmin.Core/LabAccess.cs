@@ -39,6 +39,15 @@ public static class LabAccess
             (b[0] == 192 && b[1] == 168);
     }
 
+    /// <summary>
+    /// Local name discovery adds a link-local IPv6 answer beside the real address; it is no second destination.
+    /// </summary>
+    internal static IPAddress[] Distinct(IPAddress[] answers)
+    {
+        var routable = answers.Where(a => !a.IsIPv6LinkLocal).ToArray();
+        return (routable.Length > 0 ? routable : answers).Distinct().Take(2).ToArray();
+    }
+
     public static Target? Select(string input)
     {
         var target = Target.Parse(input);
@@ -82,7 +91,7 @@ public static class LabAccess
             ? target.Host + "." : target.Host;
         var answers = await transport.ResolveAsync(name, token);
         token.ThrowIfCancellationRequested();
-        var distinct = answers.Distinct().Take(2).ToArray();
+        var distinct = Distinct(answers);
         if (distinct.Length == 0) return (null, ProbeState.DnsFailed);
         if (distinct.Length > 1) return (null, ProbeState.Ambiguous);
         return InLab(distinct[0]) ? (distinct[0], null) : (null, ProbeState.OutsideLab);

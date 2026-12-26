@@ -81,4 +81,4 @@ foreach ($name in 'ComputerManagement','ServiceConsole') {
 }
 
 $launcher = Get-Content (Join-Path $desktop 'WindowsClientLauncher.cs') -Raw
-Assert-Ui ($launcher -match 'UseShellExecute\s*=\s*console\s+is\s+not\s+null') 'MMC uses the Windows shell and standard UAC behavior'
+Assert-Ui ($launcher -match 'UseShellExecute\s*=\s*true' -and $launcher -notmatch 'UseShellExecute\s*=\s*(false|console)') 'every Windows client uses the Windows shell and standard UAC behavior'

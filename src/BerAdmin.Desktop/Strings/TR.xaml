@@ -1,4 +1,5 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="clr-namespace:System;assembly=mscorlib">
+  <s:String x:Key="UnexpectedError">Beklenmeyen bir hata oluştu. Uygulama açık kalıyor; oturum kaydınız duruyor.</s:String>
   <s:String x:Key="Theme">Tema</s:String>
   <s:String x:Key="Title">Hedef erişimi</s:String>
   <s:String x:Key="Help">Bir bilgisayar adı, FQDN veya özel IP girin ve yetkinizi onaylayın. Adlar tek bir özel IP’ye çözülmelidir.</s:String>
@@ -13,7 +14,7 @@
   <s:String x:Key="TimedOut">TCP bağlantı süresi doldu.</s:String>
   <s:String x:Key="Unreachable">Ağa veya hedefe ulaşılamadı.</s:String>
   <s:String x:Key="Failed">TCP bağlantısı kurulamadı.</s:String>
-  <s:String x:Key="Hostname">TCP denetimi için ad geçerli. Envanter için tam kurum adını girin.</s:String>
+  <s:String x:Key="Hostname">Bilgisayar adı geçerli. Envanter için tam alan adını (FQDN) girin.</s:String>
   <s:String x:Key="Fqdn">Tam alan adı geçerli.</s:String>
   <s:String x:Key="IPv4">Özel IPv4 adresi geçerli.</s:String>
   <s:String x:Key="IPv6">Yerel IPv6 (ULA) adresi geçerli.</s:String>
@@ -27,12 +28,12 @@
   <s:String x:Key="ProviderFailed">Sağlayıcı hata bildirdi.</s:String>
   <s:String x:Key="TcpBlocked">İşletim sistemi TCP bağlantısına izin vermedi. SMB oturumu açılmadı.</s:String>
   <s:String x:Key="InventoryAction">Windows envanterini oku</s:String>
-  <s:String x:Key="InventoryHelp">Envanter için kurum FQDN’ini veya özel IP adresini girin. IP girişi tek PTR adı ve eşleşen ileri DNS kaydı gerektirir. WinRM HTTPS 5986 mevcut Windows kimliğiyle Kerberos kullanır.</s:String>
+  <s:String x:Key="InventoryHelp">Envanter için kurum FQDN’ini veya özel IP adresini girin. IP girişi tek PTR adı ve eşleşen ileri DNS kaydı gerektirir. Bağlantı WinRM üzerinden kurulur (HTTPS 5986, dinleyen yoksa 5985) ve mevcut Windows kimliğinizle Kerberos kullanır.</s:String>
   <s:String x:Key="InventoryReading">Windows envanteri okunuyor…</s:String>
   <s:String x:Key="InventoryDone">Envanter okundu.</s:String>
   <s:String x:Key="InventoryTimeout">Envanter okumasının süresi doldu.</s:String>
   <s:String x:Key="InvPrereq">Yerel PowerShell, CIM betiği, yürütme ilkesi veya veri toplama önkoşullarını kontrol edin.</s:String>
-  <s:String x:Key="InvChannel">CIM sorgusu başarısız. WinRM HTTPS, sertifika, yetki ve WMI sağlayıcısını kontrol edin.</s:String>
+  <s:String x:Key="InvChannel">CIM sorgusu başarısız. Hedefte WinRM’in açık olduğunu (5986 veya 5985), HTTPS sertifikasını, yetkinizi ve WMI sağlayıcısını kontrol edin.</s:String>
   <s:String x:Key="Boot">Son açılış (UTC)</s:String>
   <s:String x:Key="Drives">Sabit disk birimleri</s:String>
   <s:String x:Key="Free">Boş</s:String>
@@ -95,14 +96,14 @@
   <s:String x:Key="BigFixDenied">BESClient hizmetini okuma izni verilmedi.</s:String>
   <s:String x:Key="BitLockerDenied">BitLocker durumunu okuma izni verilmedi.</s:String>
 <s:String x:Key="Updates">Kurulu güncellemeler</s:String>
-<s:String x:Key="UpdatesHelp">Yalnız QFE’nin bildirdiği CBS yamaları; tam güncelleme geçmişi veya uyumluluk sonucu değildir. WinRM HTTPS / Kerberos (TCP 5986), root/cimv2 okuma izni.</s:String>
+<s:String x:Key="UpdatesHelp">Yalnız QFE’nin bildirdiği CBS yamaları; tam güncelleme geçmişi veya uyumluluk sonucu değildir. WinRM / Kerberos (TCP 5986 veya 5985), root/cimv2 okuma izni.</s:String>
 <s:String x:Key="InstalledOn">Windows’un bildirdiği tarih</s:String>
 <s:String x:Key="ScheduledTasks">Zamanlanmış görevler</s:String>
-<s:String x:Key="ScheduledTasksHelp">Yalnız bu hesabın görebildiği görevlerin adı, yolu ve durumu. WinRM HTTPS / Kerberos (TCP 5986) ve Görev Zamanlayıcı okuma izni.</s:String>
+<s:String x:Key="ScheduledTasksHelp">Yalnız bu hesabın görebildiği görevlerin adı, yolu ve durumu. WinRM / Kerberos (TCP 5986 veya 5985) ve Görev Zamanlayıcı okuma izni.</s:String>
 <s:String x:Key="TaskPath">Görev yolu</s:String>
 <s:String x:Key="TaskState">Durum</s:String>
 <s:String x:Key="ComputerPolicy">Bilgisayar GPO’ları</s:String>
-<s:String x:Key="ComputerPolicyHelp">Etkinlik, erişim ve WMI filtrelerinden geçen bilgisayar RSoP kayıtları. Kullanıcı politikası veya canlı yenileme değildir. WinRM HTTPS / Kerberos (TCP 5986), root/RSOP/Computer okuma izni.</s:String>
+<s:String x:Key="ComputerPolicyHelp">Etkinlik, erişim ve WMI filtrelerinden geçen bilgisayar RSoP kayıtları. Kullanıcı politikası veya canlı yenileme değildir. WinRM / Kerberos (TCP 5986 veya 5985), root/RSOP/Computer okuma izni.</s:String>
 <s:String x:Key="PolicyGuid">GPO kimliği</s:String>
 <s:String x:Key="WorkspaceLabel">YÖNETİCİ DESTEK</s:String>
 <s:String x:Key="ConnectionLabel">Hedef ve bağlantı</s:String>
@@ -276,6 +277,6 @@
   <s:String x:Key="Tool_Registry">Kayıt Defteri</s:String>
   <s:String x:Key="Tool_ProgramsAndFeatures">Programlar ve Özellikler</s:String>
   <s:String x:Key="Tool_NetworkConnections">Ağ Bağlantıları</s:String>
-  <s:String x:Key="Tool_SystemProperties">Sistem Özellikleri</s:String>
+  <s:String x:Key="Tool_SystemProperties">Sistem (Hakkında)</s:String>
   <s:String x:Key="Tool_DiskCleanup">Disk Temizleme</s:String>
 </ResourceDictionary>

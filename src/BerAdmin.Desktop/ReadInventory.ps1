@@ -4,12 +4,21 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $session = $null
 try {
-    $options = New-CimSessionOption -Protocol Wsman -UseSsl
     # Recheck the absolute name at the native provider boundary.
     try { $answers = @([System.Net.Dns]::GetHostAddresses($Name + '.') | Sort-Object -Unique -Property IPAddressToString) }
     catch { exit 10 }
     if ($answers.Count -ne 1 -or !$ExpectedAddress.Equals($answers[0])) { exit 10 }
-    $session = New-CimSession -ComputerName $Name -Port 5986 -SessionOption $options -Authentication Kerberos -OperationTimeoutSec 10
+    # HTTPS first. Windows' default listener is used only when nothing accepts a connection on 5986, so a
+    # certificate problem stays an error. Kerberos verifies the target and encrypts the traffic on both.
+    $probe = [System.Net.Sockets.TcpClient]::new($ExpectedAddress.AddressFamily)
+    try { $https = $probe.ConnectAsync($ExpectedAddress, 5986).Wait(2000) } catch { $https = $false } finally { $probe.Dispose() }
+    $session = if ($https) {
+        $options = New-CimSessionOption -UseSsl
+        New-CimSession -ComputerName $Name -Port 5986 -SessionOption $options -Authentication Kerberos -OperationTimeoutSec 10
+    } else {
+        $options = New-CimSessionOption -Protocol Wsman
+        New-CimSession -ComputerName $Name -Port 5985 -SessionOption $options -Authentication Kerberos -OperationTimeoutSec 10
+    }
     $query = @{ CimSession = $session; Namespace = 'root/cimv2'; OperationTimeoutSec = 10 }
     if ($Section -ne 'Overview') {
         $limit = 100
@@ -114,6 +123,9 @@ try {
                     if ($result.ReturnValue -ne 0) { exit 9 }
                     $keys += ,@($result.sNames | Where-Object { $_ } | Sort-Object)
                 }
+                # StdRegProv answers 1 for a value that is not there, 2 for a key that is not there and WBEM_E_TYPE_MISMATCH
+                # for a value that is not text. Windows itself registers entries without a name, so none of these is an error.
+                $absent = @(1, 2, 2147749893)
                 # Alternate native and redirected entries so both views contribute to a limited page.
                 $examined = 0
                 :scan for ($i = 0; $i -lt [Math]::Max($keys[0].Count,$keys[1].Count); $i++) {
@@ -123,14 +135,14 @@ try {
                         $argsMap = @{ hDefKey = $hklm; sSubKeyName = $roots[$v] + '\' + $keys[$v][$i]; sValueName = 'DisplayName' }
                         $nameValue = Invoke-CimMethod @reg -MethodName GetStringValue -Arguments $argsMap
                         if ($nameValue.ReturnValue -eq 5) { exit 5 }
-                        if ($nameValue.ReturnValue -eq 2) { continue }
+                        if ($nameValue.ReturnValue -in $absent) { continue }
                         if ($nameValue.ReturnValue -ne 0) { exit 9 }
                         if ([string]::IsNullOrWhiteSpace($nameValue.sValue)) { continue }
                         if ($rows.Count -eq $limit) { $truncated = $true; break scan }
                         $argsMap.sValueName = 'DisplayVersion'
                         $version = Invoke-CimMethod @reg -MethodName GetStringValue -Arguments $argsMap
                         if ($version.ReturnValue -eq 5) { exit 5 }
-                        if ($version.ReturnValue -notin @(0,2)) { exit 9 }
+                        if ($version.ReturnValue -ne 0 -and $version.ReturnValue -notin $absent) { exit 9 }
                         $view = if ($v -eq 0) { 'Native' } else { 'WOW64' }
                         $rows.Add(@{ Name = $nameValue.sValue; Detail = [string]$version.sValue; Extra = $view })
                     }

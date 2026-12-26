@@ -148,7 +148,7 @@ public static class Toolbox
         new("Registry", "regedit.exe"),
         new("ProgramsAndFeatures", "control.exe", "appwiz.cpl"),
         new("NetworkConnections", "control.exe", "ncpa.cpl"),
-        new("SystemProperties", "control.exe", "sysdm.cpl"),
+        new("SystemProperties", "control.exe", "system"),
         new("DiskCleanup", "cleanmgr.exe")
     ];
 

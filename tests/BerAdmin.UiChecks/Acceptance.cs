@@ -1,0 +1,320 @@
+// Drives the parts of the app that leave its own window: consoles on a target, Windows tools, inventory over WinRM
+// and the commands that change settings. The machine is its own target; see tests/Initialize-AcceptanceTarget.ps1.
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Automation;
+using BerAdmin.Core;
+using BerAdmin.Desktop;
+using Microsoft.Win32;
+
+internal static class Acceptance
+{
+    private const string PolicyKey = @"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell";
+    private static Action<string, bool> check = null!;
+
+    internal static void Run(Action<string, bool> report, string target)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
+            throw new InvalidOperationException("Acceptance changes settings and closes windows. Disposable CI machines only.");
+        check = report;
+        // The app registers the console code pages in its own start-up.
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(App).TypeHandle);
+        // Settings first: a Winsock reset at the end is the only step that wants a restart.
+        Inventory(target);
+        Consoles(target);
+        Misdirected();
+        Tools();
+        ChangingCommands();
+    }
+
+    private static T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();
+
+    // ---- Inventory ----
+
+    private static void Inventory(string target)
+    {
+        var endpoint = new InventoryEndpoint(target, Dns.GetHostAddresses(target).Single());
+        string Provider()
+        {
+            try { Wait(Task.Run(() => new WindowsInventoryProvider().ReadAsync(endpoint, CancellationToken.None))); return "read"; }
+            catch (InventoryFailure e) { return e.Key; }
+        }
+        // This machine has no domain, so Kerberos cannot succeed. What matters is that the script got as far as signing in.
+        var outcome = Provider();
+        Console.WriteLine("  inventory with the Windows default script policy: " + outcome);
+        check("default script policy does not stop inventory", outcome is "InvChannel" or "AuthenticationFailed");
+        foreach (var policy in new[] { "Restricted", "AllSigned" })
+        {
+            using (var key = Registry.LocalMachine.OpenSubKey(PolicyKey, writable: true)!) key.SetValue("ExecutionPolicy", policy);
+            try { check("a chosen script policy is respected: " + policy, Provider() == "InvPrereq"); }
+            finally { using var key = Registry.LocalMachine.OpenSubKey(PolicyKey, writable: true)!; key.DeleteValue("ExecutionPolicy"); }
+        }
+
+        // The same script over real WinRM, with the one change that lets a machine without a domain sign in.
+        var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReadInventory.ps1"));
+        var copy = Path.Combine(Path.GetTempPath(), "ReadInventory-negotiate.ps1");
+        File.WriteAllText(copy, script.Replace("-Authentication Kerberos", "-Authentication Negotiate"), new UTF8Encoding(true));
+        // The certificate carries the full name only. A mismatch must stop the read, not send it to the other port.
+        var (mismatch, _) = Execute("powershell.exe", Arguments(target.Split('.')[0], "Overview"));
+        Console.WriteLine("  inventory with a certificate for another name: exit " + mismatch);
+        check("certificate problem does not fall back to 5985", mismatch == 7);
+
+        foreach (var port in new[] { 5986, 5985 })
+        {
+            if (port == 5985) PowerShell("Get-ChildItem WSMan:\\localhost\\Listener | Where-Object { $_.Keys -contains 'Transport=HTTPS' } | Remove-Item -Recurse -Force");
+            foreach (var section in new[] { "Overview" }.Concat(Enum.GetNames<ListKind>())) Section(section, port);
+        }
+
+        string[] Arguments(string name, string section) => ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", copy,
+            "-Name", name, "-ExpectedAddress", endpoint.Address.ToString(), "-Section", section];
+
+        void Section(string section, int port)
+        {
+            var clock = Stopwatch.StartNew();
+            var (code, output) = Execute("powershell.exe", Arguments(endpoint.Fqdn, section));
+            var name = $"inventory {section} over {port}";
+            var seconds = clock.Elapsed.TotalSeconds.ToString("N1");
+            if (code != 0)
+            {
+                Console.WriteLine($"  {name}: exit {code}, {seconds} s");
+                // The management clients and, on some editions, BitLocker or RSoP are not there; the app has a message for each.
+                check(name, section switch
+                {
+                    "ConfigMgr" or "BigFix" => code == 11, "BitLocker" => code is 9 or 12, "ComputerPolicy" => code == 9, _ => false
+                });
+                return;
+            }
+            try
+            {
+                if (section == "Overview")
+                {
+                    var data = MachineInventory.Parse(output);
+                    Console.WriteLine($"  {name}: {data.Windows} {data.Version}, {data.Disks.Length} disks, {seconds} s");
+                    check(name, data.Disks.Length > 0 && Environment.OSVersion.Version.ToString().StartsWith(data.Version));
+                    return;
+                }
+                var kind = Enum.Parse<ListKind>(section);
+                var page = ListPage.Parse(kind, output);
+                Console.WriteLine($"  {name}: {page.Rows.Length} rows{(page.Truncated ? " (cut)" : "")}, {seconds} s; {page.Rows.FirstOrDefault()}");
+                check(name, page.Rows.Length > 0 || kind is not (ListKind.Services or ListKind.Processes or ListKind.Applications or ListKind.ScheduledTasks));
+            }
+            catch (FormatException e) { check($"{name}: {e.Message}", false); }
+        }
+    }
+
+    // ---- Consoles on the target ----
+
+    private static void Consoles(string target)
+    {
+        var shortName = target.Split('.')[0];
+        var address = Dns.GetHostAddresses(target).Single().ToString();
+        check("administrative share answers under the target name", Directory.Exists($@"\\{target}\C$\Windows"));
+
+        foreach (var input in new[] { target, shortName, address })
+            foreach (var kind in Enum.GetValues<HandoffKind>())
+            {
+                if (kind == HandoffKind.ShareD && !Directory.Exists(@"D:\")) continue;
+                if (kind == HandoffKind.RemoteAssistance && !File.Exists(Path.Combine(Environment.SystemDirectory, "msra.exe")))
+                {
+                    if (input == target) Console.WriteLine("  Remote Assistance is not part of this Windows edition");
+                    continue;
+                }
+                // Remote Assistance allows one session at a time, and the last one can outlive its window.
+                foreach (var last in Process.GetProcessesByName("msra")) { last.Kill(); last.WaitForExit(10_000); }
+                InventoryEndpoint? shown = null;
+                var windows = Opened(() => Wait(Task.Run(() => Handoff.RunAsync(input, true, kind, e => { shown = e; return true; },
+                    new WindowsClientLauncher(), CancellationToken.None))), window => Names(kind, window, shown!.Fqdn), out var seen);
+                Console.WriteLine($"  {kind} on {input}: {seen}");
+                check($"console {kind} on {input}", windows);
+            }
+    }
+
+    /// <summary>The console names the target itself, so a console that quietly shows this computer does not pass.</summary>
+    private static bool Names(HandoffKind kind, IntPtr window, string name)
+    {
+        var title = Title(window);
+        bool Has(string text) => text.Contains(name, StringComparison.OrdinalIgnoreCase);
+        return kind switch
+        {
+            HandoffKind.ShareC => title.Contains("C$", StringComparison.OrdinalIgnoreCase),
+            HandoffKind.ShareD => title.Contains("D$", StringComparison.OrdinalIgnoreCase),
+            // Event Viewer finds out that the target is this very machine. Misdirected() shows that it does follow a name.
+            HandoffKind.EventViewer => Labels(window).Any(text => Has(text) || text == "Event Viewer (Local)"),
+            // Windows 11 refuses a desktop session to the machine it runs on. Misdirected() shows that the name is followed.
+            HandoffKind.Rdp => Has(title) || Labels(window).Any(text => Has(text) || text.Contains("already have a console session in progress")),
+            // It never shows the name. By address the offer is accepted: the target opens its own side, and because that is this
+            // machine, Windows then says a session is open already. By name this machine refuses its own sign-in.
+            HandoffKind.RemoteAssistance => Labels(window).Any(text =>
+                text is "Your offer to help could not be sent" or "You already have a Remote Assistance session open"),
+            _ => Has(title) || Labels(window).Any(Has)
+        };
+    }
+
+    /// <summary>A name that does not exist must reach the console. One that ignores it would show this computer instead.</summary>
+    private static void Misdirected()
+    {
+        const string nobody = "no-such-machine.lab.test";
+        foreach (var kind in new[] { HandoffKind.ComputerManagement, HandoffKind.ServiceConsole, HandoffKind.EventViewer, HandoffKind.Rdp })
+        {
+            var follows = Opened(() => new WindowsClientLauncher().Start(kind, Handoff.Argument(kind, nobody)),
+                window => Labels(window).Any(text => text.Contains(nobody, StringComparison.OrdinalIgnoreCase)), out var seen);
+            Console.WriteLine($"  {kind} on a missing computer: {seen}");
+            check($"console {kind} never shows this computer instead", follows);
+        }
+    }
+
+    /// <summary>The texts of a window. A console's lists are left out of UI Automation, which takes minutes to read them.</summary>
+    private static string[] Labels(IntPtr window)
+    {
+        var texts = new List<string>();
+        EnumChildWindows(window, (child, _) =>
+        {
+            var text = new StringBuilder(256);
+            if (SendMessageTimeout(child, 0x000D /* WM_GETTEXT */, text.Capacity, text, 2 /* SMTO_ABORTIFHUNG */, 500, out _) != IntPtr.Zero && text.Length > 0)
+                texts.Add(text.ToString());
+            return true;
+        }, IntPtr.Zero);
+        var type = new StringBuilder(64);
+        _ = GetClassName(window, type, type.Capacity);
+        if (type.ToString() == "MMCMainFrame") return texts.ToArray();
+        try
+        {
+            foreach (AutomationElement element in AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, Condition.TrueCondition))
+                try { if (element.Current.Name is { Length: > 0 } name) texts.Add(name); } catch (ElementNotAvailableException) { }
+        }
+        catch (Exception e) when (e is ElementNotAvailableException or COMException or InvalidOperationException) { }
+        return texts.ToArray();
+    }
+
+    // ---- Tools on this computer ----
+
+    private static void Tools()
+    {
+        foreach (var tool in Toolbox.Tools)
+        {
+            var opened = Opened(() => CommandRunner.Open(tool), _ => true, out var seen);
+            Console.WriteLine($"  tool {tool.Id}: {seen}");
+            check("tool opens a window " + tool.Id, opened);
+        }
+    }
+
+    // ---- Commands that change settings ----
+
+    private static void ChangingCommands()
+    {
+        foreach (var command in Toolbox.Commands.Where(c => c.ChangesSystem && c.CapturesOutput))
+        {
+            var result = Wait(Task.Run(() => CommandRunner.RunAsync(command.Plan(), CancellationToken.None)));
+            Console.WriteLine($"  {command.Id}: exit {result.ExitCode}: {Head(result.Output)}");
+            check("changing command " + command.Id, result.ExitCode == 0);
+        }
+
+        // The real path: a separate administrator window that stays open with the result.
+        var plan = Toolbox.Command("DismCheck").Plan();
+        check("administrator window opens", Opened(() => { if (!CommandRunner.RunElevated(plan)) throw new InvalidOperationException("Declined"); },
+            _ => true, out var window));
+        Console.WriteLine("  administrator window: " + window);
+
+        foreach (var command in Toolbox.Commands.Where(c => c.NeedsElevation).OrderBy(c => c.Id == "WinsockReset"))
+        {
+            var clock = Stopwatch.StartNew();
+            var (code, output) = Execute("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+                CommandRunner.ElevatedScript(command.Plan()) + "; if ($LASTEXITCODE) { exit $LASTEXITCODE }; if (!$?) { exit 1 }"]);
+            Console.WriteLine($"  {command.Id}: exit {code}, {clock.Elapsed.TotalSeconds:N0} s: {Head(output)}");
+            // No ConfigMgr or Intune client here: those two can only show that the failure is reported.
+            if (command.Id is "SccmMachinePolicy" or "RestartIntune") check($"{command.Id} reports a missing client", code != 0);
+            else check("administrator command " + command.Id, code == 0);
+        }
+    }
+
+    // ---- Helpers ----
+
+    private static string Head(string output) =>
+        string.Join(" | ", output.Replace("\0", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).TakeLast(2));
+
+    private static void PowerShell(string script)
+    {
+        var (code, output) = Execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script]);
+        if (code != 0) throw new InvalidOperationException(output);
+    }
+
+    private static (int Code, string Output) Execute(string program, string[] arguments)
+    {
+        var start = new ProcessStartInfo(CommandRunner.ProgramPath(program))
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8
+        };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output);
+    }
+
+    /// <summary>Runs an action, waits for a new window that fits, then closes every window and process it brought.</summary>
+    private static bool Opened(Action start, Func<IntPtr, bool> fits, out string seen)
+    {
+        var before = Windows();
+        var running = Process.GetProcesses().Select(p => p.Id).ToHashSet();
+        var failure = "";
+        try { start(); }
+        catch (Exception e) { failure = e.GetType().Name + ": " + e.Message; }
+
+        var clock = Stopwatch.StartNew();
+        var found = false;
+        IntPtr[] fresh = [];
+        while (failure.Length == 0 && !found && clock.Elapsed < TimeSpan.FromSeconds(40))
+        {
+            Thread.Sleep(500);
+            fresh = Windows().Except(before).ToArray();
+            found = fresh.Any(fits);
+        }
+        seen = failure.Length > 0 ? failure
+            : $"{(found ? "ok" : "no match")} after {clock.Elapsed.TotalSeconds:N0} s [{string.Join("; ", fresh.Select(Title))}]";
+        if (!found)
+        {
+            foreach (var window in fresh) seen += $"{Environment.NewLine}    '{Title(window)}' shows: {string.Join(" / ", Labels(window).Distinct().Take(30))}";
+            seen += $"{Environment.NewLine}    new processes: {string.Join(", ", Process.GetProcesses().Where(p => !running.Contains(p.Id)).Select(p => p.ProcessName))}";
+        }
+
+        foreach (var window in Windows().Except(before)) PostMessage(window, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+        Thread.Sleep(700);
+        foreach (var process in Process.GetProcesses().Where(p => !running.Contains(p.Id)))
+            try { if (process.ProcessName is "mmc" or "mstsc" or "msra" or "powershell" or "taskmgr" or "Taskmgr" or "perfmon" or "resmon"
+                    or "msinfo32" or "regedit" or "control" or "rundll32" or "SystemPropertiesComputerName" or "cleanmgr") process.Kill(entireProcessTree: true); }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        return found;
+    }
+
+    private static HashSet<IntPtr> Windows()
+    {
+        var windows = new HashSet<IntPtr>();
+        EnumWindows((window, _) =>
+        {
+            // The Windows 11 machines keep opening a window that updates WSL.
+            if (IsWindowVisible(window) && Title(window) is { Length: > 0 } title && !title.EndsWith("wsl.exe")) windows.Add(window);
+            return true;
+        }, IntPtr.Zero);
+        return windows;
+    }
+
+    private static string Title(IntPtr window)
+    {
+        var text = new StringBuilder(256);
+        _ = GetWindowText(window, text, text.Capacity);
+        return text.ToString();
+    }
+
+    private delegate bool WindowVisitor(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowVisitor visitor, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, WindowVisitor visitor, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr size, StringBuilder text, uint flags, uint milliseconds, out IntPtr result);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+}

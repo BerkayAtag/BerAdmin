@@ -4,12 +4,12 @@
 
 | Panel | Okunan veri ve doğru yorum | Hedefte gereken |
 |---|---|---|
-| Kurulu güncellemeler | `Win32_QuickFixEngineering`: KB kimliği ve Windows’un döndürdüğü ham tarih. Boş tarih mümkündür. CBS kapsamıdır; tüm Windows Update geçmişini, MSI paketlerini veya uyumluluğu kanıtlamaz. | WinRM HTTPS TCP 5986, Kerberos ve `root/cimv2` okuma. |
-| Zamanlanmış görevler | `Get-ScheduledTask`: görevin adı, yolu ve durumu. Eylemler, argümanlar ve kimlik bilgileri gösterilmez. | WinRM HTTPS TCP 5986, Task Scheduler hizmeti ve hesabın görevleri okuma izni. |
-| Bilgisayar GPO’ları | `RSOP_GPO`: etkin, erişimi engellenmemiş ve WMI filtresinden geçen bilgisayar kayıtları. Kullanıcı ilkesi, politika yenilemesi veya tüm linklerin etkinliğinin kanıtı değildir. | WinRM HTTPS TCP 5986, Kerberos ve `root/RSOP/Computer` okuma. |
+| Kurulu güncellemeler | `Win32_QuickFixEngineering`: KB kimliği ve Windows’un döndürdüğü ham tarih. Boş tarih mümkündür. CBS kapsamıdır; tüm Windows Update geçmişini, MSI paketlerini veya uyumluluğu kanıtlamaz. | WinRM TCP 5986 veya 5985, Kerberos ve `root/cimv2` okuma. |
+| Zamanlanmış görevler | `Get-ScheduledTask`: görevin adı, yolu ve durumu. Eylemler, argümanlar ve kimlik bilgileri gösterilmez. | WinRM TCP 5986 veya 5985, Task Scheduler hizmeti ve hesabın görevleri okuma izni. |
+| Bilgisayar GPO’ları | `RSOP_GPO`: etkin, erişimi engellenmemiş ve WMI filtresinden geçen bilgisayar kayıtları. Kullanıcı ilkesi, politika yenilemesi veya tüm linklerin etkinliğinin kanıtı değildir. | WinRM TCP 5986 veya 5985, Kerberos ve `root/RSOP/Computer` okuma. |
 
 Her sayfa en fazla 100 satır gösterir; 101. satır tespit edilirse sınır uyarısı görünür.
-Boş liste, erişim reddi ve sağlayıcı hatası aynı sonuç değildir. HTTPS dinleyicisini,
+Boş liste, erişim reddi ve sağlayıcı hatası aynı sonuç değildir. WinRM dinleyicisini,
 sertifika zincirini, kapsamı dar firewall kurallarını ve yetkileri kurum yönetir.
 BerAdmin bu önkoşulları değiştirmez ve PowerShell politikasını atlamaz.
 

@@ -1,5 +1,6 @@
 // Windows-only checks of the real window: every page renders, the ready commands run,
-// and screenshots are written from the live visual tree. Usage: BerAdmin.UiChecks [screenshot-folder]
+// and screenshots are written from the live visual tree.
+// Usage: BerAdmin.UiChecks [screenshot-folder] | acceptance <target>
 using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
@@ -22,6 +23,12 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["acceptance", var target])
+        {
+            try { Acceptance.Run(Check, target); }
+            catch (Exception e) { failures.Add(e.ToString()); }
+            return Report();
+        }
         var folder = Path.GetFullPath(args.Length > 0 ? args[0] : "screenshots");
         Directory.CreateDirectory(folder);
         // Awaits started from this thread must come back to it, as they do inside the running app.
@@ -47,6 +54,11 @@ internal static class Program
         window.Close();
         app.Shutdown();
 
+        return Report();
+    }
+
+    private static int Report()
+    {
         Console.WriteLine($"{passed} UI checks passed, {failures.Count} failed.");
         foreach (var failure in failures) Console.WriteLine("FAIL " + failure);
         return failures.Count == 0 ? 0 : 1;
@@ -55,7 +67,7 @@ internal static class Program
     private static void Check(string name, bool ok)
     {
         if (ok) { passed++; Console.WriteLine("PASS " + name); }
-        else failures.Add(name);
+        else { failures.Add(name); Console.WriteLine("FAIL " + name); }
     }
 
     private static void Strings()
@@ -86,7 +98,7 @@ internal static class Program
         {
             var program = Path.Combine(tool.Program == "regedit.exe"
                 ? Environment.GetFolderPath(Environment.SpecialFolder.Windows) : system, tool.Program);
-            var argument = tool.Argument is null ? null : Path.Combine(system, tool.Argument);
+            var argument = Path.HasExtension(tool.Argument) ? Path.Combine(system, tool.Argument!) : null;
             // gpedit.msc is absent on Home editions; the app reports that when it is opened.
             Check("tool present " + tool.Id, File.Exists(program) && (argument is null || File.Exists(argument)));
         }
@@ -175,7 +187,8 @@ internal static class Program
         {
             Pump(600);
             var root = (FrameworkElement)window.Content;
-            var bitmap = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            // Twice the size on screen, so text stays sharp on GitHub.
+            var bitmap = new RenderTargetBitmap((int)root.ActualWidth * 2, (int)root.ActualHeight * 2, 192, 192, PixelFormats.Pbgra32);
             bitmap.Render(root);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -236,6 +249,11 @@ internal static class Program
         Until(() => App.Log.Entries.Count > before, 30);
         Check("remote quick test runs", target.RemoteOutput.Body.Text.Contains("> ping -n 4 " + address));
         Shot("uzak-bilgisayar");
+
+        // Consoles are open to a short name too; only inventory asks for the full one.
+        target.Host.Text = "PC-07";
+        target.Consent.IsChecked = true;
+        Check("short name unlocks consoles", target.Clients.IsEnabled && !target.Inventory.IsEnabled);
 
         // A name that does not lead to one private address gets no command at all.
         target.Host.Text = "dns.google";

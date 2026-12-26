@@ -8,7 +8,7 @@ Hedefi girip yetki kutusunu işaretleyin. Sekmeyi açın ve **Seçili listeyi ok
 | İşlemler | root/cimv2, Win32_Process | Ad, anlık PID |
 | Kurulu Win32 uygulamaları | root/default StdRegProv, HKLM Uninstall ve WOW6432Node Uninstall | DisplayName, varsa DisplayVersion, kayıt görünümü |
 
-Üç sekme de önceki sürümün doğrulanmış FQDN, Kerberos ve WinRM HTTPS/5986 yolunu kullanır. WMI namespace ve sınıf okuma haklarına ek olarak uygulama sekmesi için ilgili anahtarlarda okuma ve StdRegProv EnumKey/GetStringValue yöntemlerini çağırma izni gerekir. Uygulama, Windows hizmetlerinde, süreçlerde veya kayıt defterinde değişiklik yapmaz. Ayrıntılar [envanter önkoşullarında](Envanter-onkosullari.md).
+Üç sekme de önceki sürümün doğrulanmış FQDN, Kerberos ve WinRM (5986 veya 5985) yolunu kullanır. WMI namespace ve sınıf okuma haklarına ek olarak uygulama sekmesi için ilgili anahtarlarda okuma ve StdRegProv EnumKey/GetStringValue yöntemlerini çağırma izni gerekir. Uygulama, Windows hizmetlerinde, süreçlerde veya kayıt defterinde değişiklik yapmaz. Ayrıntılar [envanter önkoşullarında](Envanter-onkosullari.md).
 
 Her liste en çok 100 satır gösterir. Servis ve işlem okumalarında süre bütçesi 25 saniye, uygulamalarda 120 saniyedir. Uygulama okuması en çok 400 alt anahtardaki değerleri inceleyebilir. Köklerin adları sağlayıcıdan topluca gelir. Gösterim veya inceleme sınırına ulaşıldığında kısmi sonuç belirtilir. Süre dolumu ve izin reddi boş liste olarak gösterilmez.
 

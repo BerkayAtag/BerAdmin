@@ -7,12 +7,11 @@ Hedef bilgisayara ajan kurulmaz.
 
 `Windows 11` · `Ajansız` · `Türkçe / English` · `Açık ve koyu tema`
 
-[**Özellikler**](#neler-hazır-geliyor) · [**Ekranlar**](#ekranlar) · [**Güvenlik**](#yönetim-ilkeleriniz-değişmez) · [**Çalıştırma**](#çalıştırma)
+### [⬇ Windows için indir](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/genel-bakis-koyu.png">
-  <img src="images/genel-bakis.png" alt="BerAdmin genel bakış ekranı: bilgisayar bilgisi, uyarılar, diskler ve sık sorun kısayolları" width="900">
-</picture>
+[**Özellikler**](#neler-hazır-geliyor) · [**Ekranlar**](#ekranlar) · [**Güvenlik**](#yönetim-ilkeleriniz-değişmez) · [**Kurulum**](#kurulum)
+
+![BerAdmin genel bakış ekranı: bilgisayar bilgisi, uyarılar, diskler ve sık sorun kısayolları](images/genel-bakis.png)
 
 </div>
 
@@ -25,7 +24,7 @@ Komutları aramanız ya da ezberlemeniz gerekmez.
 | **37 hazır komut** | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Çıktı uygulamada görünür, tek tıkla kopyalanır. |
 | **6 hazır çözüm akışı** | Ağ yok, bilgisayar yavaş, yazıcı kuyruğu, grup ilkesi, bozuk Windows dosyaları, yönetim istemcisi. |
 | **18 Windows aracı** | Olay Görüntüleyicisi, Aygıt ve Disk Yönetimi, Hizmetler, Kayıt Defteri ve diğerleri. |
-| **Uzak bilgisayar** | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım ve ping, rota, DNS, port testleri. |
+| **Uzak bilgisayar** | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım ve ping, rota, DNS, port testleri. Kısa ad, tam ad ya da özel IP yazmanız yeter. |
 | **Salt okunur envanter** | 13 bölüm: donanım, servisler, süreçler, uygulamalar, oturumlar, olaylar, BitLocker, güncellemeler, görevler, GPO. |
 | **Genel bakış ve rapor** | Disk, bellek ve bekleyen yeniden başlatma uyarıları. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür. |
 
@@ -51,16 +50,21 @@ Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alı
 - **Önce onay:** Ayar değiştiren ya da yönetici isteyen komutlar sorar. Yönetici yetkisi Windows'un UAC penceresinden alınır.
 - **Parola saklanmaz:** Mevcut Windows kimliğiniz kullanılır. Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.
 
-## Çalıştırma
+## Kurulum
 
-1. **Actions** sekmesinde son başarılı `Windows CI` çalışmasından `BerAdmin-0.2.0-win-x64-unsigned` paketini indirin.
-2. Tüm dosyaları aynı klasöre açın ve `BerAdmin.Desktop.exe` dosyasını çalıştırın. .NET kurulumu gerekmez.
-3. Paket **imzasızdır**. Uygulama Denetimi (App Control) açık bilgisayarlar onu engeller; izinli bir test bilgisayarında deneyin.
+1. [**BerAdmin-Setup.exe**](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe) dosyasını indirip çalıştırın. .NET kurmanız gerekmez.
+2. Başlat menüsünden **BerAdmin**'i açın.
+3. **Uzak bilgisayar** sayfasında bilgisayarın adını yazın, yetki kutusunu işaretleyin ve açmak istediğiniz konsolu seçin.
+
+Kurulum istemiyorsanız [taşınabilir paketi](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) kullanın.
+
+> [!NOTE]
+> Paket henüz dijital olarak imzalı değildir. SmartScreen uyarı gösterebilir; Akıllı Uygulama Denetimi ya da kurumsal Uygulama Denetimi (App Control) açık bilgisayarlar uygulamayı engeller. Ayrıntılar ve uzak bilgisayarda gereken ayarlar [proje sayfasında](../README.md#kurulum).
 
 ---
 
 <div align="center">
 
-BerAdmin 0.2.0 ön sürüm · Berkay Atağ · [Proje sayfasına dön](../README.md)
+BerAdmin 1.0.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
 
 </div>

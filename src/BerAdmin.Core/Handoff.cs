@@ -15,7 +15,7 @@ public static class Handoff
     {
         if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
         Task<InventoryEndpoint> Resolve() => InventoryReader.ReadAuthorizedAsync(input, authorized,
-            (endpoint, _) => Task.FromResult(endpoint), cancellation, TimeSpan.FromSeconds(10), dns);
+            (endpoint, _) => Task.FromResult(endpoint), cancellation, TimeSpan.FromSeconds(10), dns, forConsole: true);
 
         var selected = await Resolve();
         cancellation.ThrowIfCancellationRequested();
@@ -23,17 +23,21 @@ public static class Handoff
         cancellation.ThrowIfCancellationRequested();
         var current = await Resolve();
         if (current != selected) throw new InventoryNameException("TargetChanged");
-        var argument = kind switch
-        {
-            HandoffKind.ShareC => @"\\" + current.Fqdn + @"\C$",
-            HandoffKind.ShareD => @"\\" + current.Fqdn + @"\D$",
-            HandoffKind.Rdp => "/v:" + current.Fqdn,
-            HandoffKind.ComputerManagement or HandoffKind.ServiceConsole or HandoffKind.EventViewer => "/computer=" + current.Fqdn,
-            HandoffKind.RemoteAssistance => current.Fqdn,
-            _ => throw new ArgumentOutOfRangeException(nameof(kind))
-        };
         cancellation.ThrowIfCancellationRequested();
-        launcher.Start(kind, argument);
+        launcher.Start(kind, Argument(kind, current.Fqdn));
         return true;
     }
+
+    /// <summary>How each Windows client is told which computer to open.</summary>
+    public static string Argument(HandoffKind kind, string name) => kind switch
+    {
+        HandoffKind.ShareC => @"\\" + name + @"\C$",
+        HandoffKind.ShareD => @"\\" + name + @"\D$",
+        HandoffKind.Rdp => "/v:" + name,
+        HandoffKind.ComputerManagement or HandoffKind.ServiceConsole => "/computer=" + name,
+        // Event Viewer reads the colon form only. It ignores "=" without a word and shows this computer's own logs.
+        HandoffKind.EventViewer => "/computer:" + name,
+        HandoffKind.RemoteAssistance => name,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
 }

@@ -11,7 +11,7 @@ internal static class HandoffChecks
         foreach (var (kind, argument) in new[] {
             (HandoffKind.ShareC, @"\\qa.example.test\C$"), (HandoffKind.ShareD, @"\\qa.example.test\D$"),
             (HandoffKind.Rdp, "/v:qa.example.test"), (HandoffKind.ComputerManagement, "/computer=qa.example.test"), (HandoffKind.ServiceConsole, "/computer=qa.example.test"),
-            (HandoffKind.EventViewer, "/computer=qa.example.test"), (HandoffKind.RemoteAssistance, "qa.example.test") })
+            (HandoffKind.EventViewer, "/computer:qa.example.test"), (HandoffKind.RemoteAssistance, "qa.example.test") })
         {
             var dns = new FakeDns();
             var launcher = new FakeLauncher();
@@ -23,6 +23,30 @@ internal static class HandoffChecks
             check("handoff verified fixed argument " + kind, accepted && prompts == 1 && dns.Count == 2 &&
                 launcher.Calls.SequenceEqual([(kind, argument)]));
         }
+
+        // Consoles take what an administrator types on site: a short name, or an address without a reverse record.
+        foreach (var (input, ptr, name, share) in new[] {
+            ("PC-07", null, "pc-07", @"\\pc-07\C$"),
+            ("10.5.2.8", null, "10.5.2.8", @"\\10.5.2.8\C$"),
+            ("10.5.2.8", "other.example.test", "10.5.2.8", @"\\10.5.2.8\C$"),
+            ("10.5.2.8", "pc-07.example.test", "pc-07.example.test", @"\\pc-07.example.test\C$") })
+        {
+            var launcher = new FakeLauncher();
+            var shown = new List<InventoryEndpoint>();
+            bool accepted = await Handoff.RunAsync(input, true, HandoffKind.ShareC, e => { shown.Add(e); return true; },
+                launcher, default, new SiteDns { Ptr = ptr });
+            check($"handoff opens {input} as {name} (PTR {ptr ?? "none"})", accepted &&
+                shown.SequenceEqual([new InventoryEndpoint(name, Ip)]) && launcher.Calls.SequenceEqual([(HandoffKind.ShareC, share)]));
+        }
+        foreach (var answers in new[] { new[] { "8.8.8.8" }, ["10.5.2.8", "10.5.2.9"], [] })
+            await Expect<InventoryNameException>($"short name refused for [{string.Join(",", answers)}]", check,
+                () => Handoff.RunAsync("pc-07", true, HandoffKind.Rdp, _ => throw new Exception("Unexpected prompt"), new FakeLauncher(),
+                    default, new SiteDns { Answers = answers }));
+        var local = new FakeLauncher();
+        await Handoff.RunAsync("pc-07", true, HandoffKind.Rdp, _ => true, local, default, new SiteDns { Answers = ["fe80::1", "10.5.2.8"] });
+        check("link-local answer beside one private address is ignored", local.Calls.SequenceEqual([(HandoffKind.Rdp, "/v:pc-07")]));
+        await Expect<InventoryNameException>("IPv6 without a reverse record is refused", check,
+            () => Handoff.RunAsync("fd12::8", true, HandoffKind.Rdp, _ => true, new FakeLauncher(), default, new SiteDns()));
 
         var blocked = new FakeLauncher();
         var refused = new FakeDns();
@@ -72,6 +96,16 @@ internal static class HandoffChecks
             Calls.Add((kind, argument));
             if (Fail) throw new InvalidOperationException("fixture");
         }
+    }
+    /// <summary>A site network: one computer, with or without a reverse record.</summary>
+    private sealed class SiteDns : IInventoryDns
+    {
+        internal string[] Answers { get; init; } = ["10.5.2.8"];
+        internal string? Ptr { get; init; }
+        public Task<IPAddress[]> ForwardAsync(string name, CancellationToken cancellation) =>
+            Task.FromResult(name == "other.example.test." ? [IPAddress.Parse("10.5.2.9")] : Answers.Select(IPAddress.Parse).ToArray());
+        public Task<string[]> ReverseAsync(IPAddress address, CancellationToken cancellation) =>
+            Ptr is null ? throw new InventoryNameException("PtrInvalid") : Task.FromResult<string[]>([Ptr]);
     }
     private sealed class FakeDns : IInventoryDns
     {

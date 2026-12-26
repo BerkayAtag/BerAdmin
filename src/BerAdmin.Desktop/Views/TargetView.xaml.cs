@@ -134,7 +134,7 @@ public partial class TargetView : UserControl
         bool ready = Consent.IsChecked == true && active is null;
         Probe.IsEnabled = ready && target is not null;
         Inventory.IsEnabled = ready && target is { Kind: not TargetKind.Hostname };
-        Clients.IsEnabled = Inventory.IsEnabled;
+        Clients.IsEnabled = ready && target is not null;
         RemoteCommands.IsEnabled = Consent.IsChecked == true && target is not null;
     }
     private void Status(string key) => Result.SetResourceReference(TextBlock.TextProperty, key);
