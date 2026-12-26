@@ -17,10 +17,10 @@
   <s:String x:Key="Fqdn">Valid fully qualified domain name.</s:String>
   <s:String x:Key="IPv4">Valid private IPv4 address.</s:String>
   <s:String x:Key="IPv6">Valid unique local IPv6 address.</s:String>
-  <s:String x:Key="DnsFailed">Name resolution failed. TCP was not attempted.</s:String>
-  <s:String x:Key="DnsTimedOut">Name resolution timed out. TCP was not attempted.</s:String>
+  <s:String x:Key="DnsFailed">Name resolution failed. The target was not contacted.</s:String>
+  <s:String x:Key="DnsTimedOut">Name resolution timed out. The target was not contacted.</s:String>
   <s:String x:Key="Ambiguous">The name resolved to multiple addresses. Enter one private IP.</s:String>
-  <s:String x:Key="OutsideLab">The address is outside the private network ranges. TCP was not attempted.</s:String>
+  <s:String x:Key="OutsideLab">The address is outside the private network ranges. The target was not contacted.</s:String>
   <s:String x:Key="Canceled">Check canceled.</s:String>
   <s:String x:Key="AuthenticationFailed">Authentication failed.</s:String>
   <s:String x:Key="PermissionDenied">Permission denied.</s:String>

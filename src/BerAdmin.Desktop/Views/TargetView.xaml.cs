@@ -72,15 +72,30 @@ public partial class TargetView : UserControl
         RemoteOutput.Stop();
     }
 
-    private Task RunRemoteAsync(ReadyCommand command)
+    private async Task RunRemoteAsync(ReadyCommand command)
     {
-        if (!RemoteCommands.IsEnabled) return Task.CompletedTask;
-        CommandPlan plan;
-        try { plan = command.Plan(Host.Text, Consent.IsChecked == true); }
-        catch (ArgumentException) { return Task.CompletedTask; }
-        return RemoteOutput.RunAsync(plan);
+        if (!RemoteCommands.IsEnabled || active is not null) return;
+        CommandPlan? plan = null;
+        using (var run = new CancellationTokenSource())
+        {
+            active = run;
+            UpdateButtons();
+            Status("VerifyClient");
+            try
+            {
+                var (ready, state) = await command.PlanAsync(Host.Text, Consent.IsChecked == true, run.Token);
+                if (active != run) return;
+                plan = ready;
+                Status(plan is null ? state.ToString() : LabAccess.Select(Host.Text)!.Kind.ToString());
+            }
+            catch (ArgumentException) { if (active == run) Status("Invalid"); }
+            finally
+            {
+                if (active == run) { active = null; UpdateButtons(); }
+            }
+        }
+        if (plan is not null) await RemoteOutput.RunAsync(plan);
     }
-
 
     private void InvalidateCheck()
     {

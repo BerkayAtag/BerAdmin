@@ -17,10 +17,10 @@
   <s:String x:Key="Fqdn">Tam alan adı geçerli.</s:String>
   <s:String x:Key="IPv4">Özel IPv4 adresi geçerli.</s:String>
   <s:String x:Key="IPv6">Yerel IPv6 (ULA) adresi geçerli.</s:String>
-  <s:String x:Key="DnsFailed">Ad çözümlenemedi. TCP denenmedi.</s:String>
-  <s:String x:Key="DnsTimedOut">Ad çözümleme süresi doldu. TCP denenmedi.</s:String>
+  <s:String x:Key="DnsFailed">Ad çözümlenemedi. Hedefe bağlanılmadı.</s:String>
+  <s:String x:Key="DnsTimedOut">Ad çözümleme süresi doldu. Hedefe bağlanılmadı.</s:String>
   <s:String x:Key="Ambiguous">Ad birden fazla adrese çözüldü. Tek bir özel IP girin.</s:String>
-  <s:String x:Key="OutsideLab">Çözülen adres özel ağ aralıklarının dışında. TCP denenmedi.</s:String>
+  <s:String x:Key="OutsideLab">Çözülen adres özel ağ aralıklarının dışında. Hedefe bağlanılmadı.</s:String>
   <s:String x:Key="Canceled">Kontrol iptal edildi.</s:String>
   <s:String x:Key="AuthenticationFailed">Kimlik doğrulama başarısız.</s:String>
   <s:String x:Key="PermissionDenied">İşlem için izin verilmedi.</s:String>

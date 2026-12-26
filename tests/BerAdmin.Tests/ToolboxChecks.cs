@@ -1,9 +1,10 @@
+using System.Net;
 using System.Text.RegularExpressions;
 using BerAdmin.Core;
 
 internal static class ToolboxChecks
 {
-    internal static void Run(Action<string, bool> check)
+    internal static async Task RunAsync(Action<string, bool> check)
     {
         var ids = Toolbox.Commands.Select(c => c.Id).ToArray();
         check("ready command ids unique", ids.Distinct().Count() == ids.Length);
@@ -22,23 +23,46 @@ internal static class ToolboxChecks
             check("asks before changing " + id, Toolbox.Command(id).ChangesSystem);
 
         check("plan keeps fixed arguments", Toolbox.Command("IpConfig").Plan().Display == "ipconfig /all");
-        check("plan inserts validated target",
-            Toolbox.Command("Ping").Plan(" PC-07.corp.example. ", true).Arguments.SequenceEqual(["-n", "4", "pc-07.corp.example"]));
-        check("plan inserts private address",
-            Toolbox.Command("RemoteUsers").Plan("10.1.2.3", true).Arguments.SequenceEqual(["/server:10.1.2.3"]));
-        check("script target stays quoted",
-            Toolbox.Command("Ports").Plan("pc-07", true).Display.Contains("ConnectAsync('pc-07', $port)"));
+        var names = new FakeTransport { Answers = [IPAddress.Parse("10.4.5.6")] };
+        async Task<CommandPlan?> Remote(string id, string input) =>
+            (await Toolbox.Command(id).PlanAsync(input, true, default, names)).Plan;
+
+        check("ping goes to the validated address",
+            (await Remote("Ping", " PC-07.corp.example. "))!.Arguments.SequenceEqual(["-n", "4", "10.4.5.6"]));
+        check("target name is resolved once, fully qualified", names.Names.SequenceEqual(["pc-07.corp.example."]));
+        check("port test goes to the validated address",
+            (await Remote("Ports", "pc-07"))!.Display.Contains("ConnectAsync('10.4.5.6', $port)"));
+        check("name stays for DNS lookup and Windows sign-in",
+            (await Remote("NsLookup", "pc-07"))!.Arguments.SequenceEqual(["pc-07"]) &&
+            (await Remote("RemoteUsers", "pc-07"))!.Arguments.SequenceEqual(["/server:pc-07"]));
+        check("private address used as typed",
+            (await Remote("RemoteUsers", "10.1.2.3"))!.Arguments.SequenceEqual(["/server:10.1.2.3"]));
+
+        foreach (var (answers, expected) in new (string[], ProbeState)[] {
+            (["8.8.8.8"], ProbeState.OutsideLab), (["10.0.0.1", "8.8.8.8"], ProbeState.Ambiguous), ([], ProbeState.DnsFailed) })
+            foreach (var command in Toolbox.Commands.Where(c => c.NeedsTarget))
+            {
+                var dns = new FakeTransport { Answers = answers.Select(IPAddress.Parse).ToArray() };
+                var (plan, refusal) = await command.PlanAsync("intranet.example", true, default, dns);
+                check($"no {command.Id} when the name is {expected}", plan is null && refusal == expected);
+            }
 
         foreach (var (input, authorized) in new[] { ("pc-07", false), ("", true), ("8.8.8.8", true),
             ("pc'; calc; '", true), ("pc 07", true), ("pc&calc", true), ("$(calc)", true), ("-n", true),
             ("pc\u2019;calc", true), ("pc`ncalc", true) })
             foreach (var id in new[] { "Ping", "Ports" })
             {
+                var dns = new FakeTransport();
                 bool rejected = false;
-                try { Toolbox.Command(id).Plan(input, authorized); }
+                try { await Toolbox.Command(id).PlanAsync(input, authorized, default, dns); }
                 catch (ArgumentException) { rejected = true; }
-                check($"reject {id} target [{input}] {authorized}", rejected);
+                check($"reject {id} target [{input}] {authorized}", rejected && dns.Names.Count == 0);
             }
+
+        bool unplanned = false;
+        try { Toolbox.Command("Ping").Plan(); }
+        catch (InvalidOperationException) { unplanned = true; }
+        check("remote commands cannot skip the address check", unplanned);
 
         check("scenarios reference known commands",
             Toolbox.Scenarios.All(s => s.CommandIds.Length > 0 && s.CommandIds.All(ids.Contains)));
@@ -77,5 +101,18 @@ internal static class ToolboxChecks
         check("log output bounded", log.Entries[^1].Output.Length < SessionLog.MaxOutput + 10 && log.Entries[^1].Output.EndsWith("[…]"));
         log.Clear();
         check("log clears", log.Entries.Count == 0 && changes == SessionLog.MaxEntries + 5);
+    }
+
+    private sealed class FakeTransport : ILabTransport
+    {
+        internal IPAddress[] Answers { get; init; } = [];
+        internal List<string> Names { get; } = [];
+        public Task<IPAddress[]> ResolveAsync(string name, CancellationToken cancellation)
+        {
+            Names.Add(name);
+            return Task.FromResult(Answers);
+        }
+        public Task ConnectAsync(IPAddress address, CancellationToken cancellation) =>
+            throw new InvalidOperationException("Planning must not connect.");
     }
 }

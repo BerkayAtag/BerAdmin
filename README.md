@@ -34,7 +34,7 @@ Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 
 - Serbest komut kutusu yoktur. Yalnız [katalogdaki](src/BerAdmin.Core/Toolbox.cs) sabit komutlar, System32 içindeki tam yoluyla çalışır. İçlerine yalnız doğrulanmış hedef adı yazılır.
 - Ayar değiştiren veya yönetici isteyen komutlar önce onay sorar; yönetici yetkisi Windows UAC ile alınır ve sonuç ayrı yönetici penceresinde görünür.
-- Uzak işlemler yetki onayı ister ve özel ağ adresleriyle sınırlıdır. Parola saklanmaz, güvenlik duvarı kuralı açılmaz.
+- Uzak işlemler yetki onayı ister ve özel ağ adresleriyle sınırlıdır: girilen ad tek bir özel adrese çözülmezse hiçbir komut çalışmaz. Ping, rota ve port testleri doğrulanan adrese gider; DNS sorgusu, oturum listesi ve konsol geçişleri Windows kimlik doğrulaması için adı kullanır. Parola saklanmaz, güvenlik duvarı kuralı açılmaz.
 - Oturum kaydı yalnız bellekte tutulur; siz kaydetmedikçe diske yazılmaz. Rapor, komut çıktılarını içerir: paylaşmadan önce gözden geçirin.
 
 ## Ağ ve izin özeti

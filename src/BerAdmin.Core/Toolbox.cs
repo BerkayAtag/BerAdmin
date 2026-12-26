@@ -13,17 +13,28 @@ public sealed record ReadyCommand(string Id, CommandCategory Category, string Pr
     /// <summary>Output is captured in the app; elevated commands open their own window instead.</summary>
     public bool CapturesOutput => !NeedsElevation;
 
-    public CommandPlan Plan(string? targetInput = null, bool authorized = false)
+    /// <summary>Kerberos and DNS tools need the name; network probes get the checked address.</summary>
+    public bool KeepsTargetName { get; init; }
+
+    /// <summary>For commands that run on this computer only.</summary>
+    public CommandPlan Plan() => NeedsTarget
+        ? throw new InvalidOperationException("A target command must go through PlanAsync.")
+        : new(this, Arguments);
+
+    /// <summary>
+    /// Plans a command against a target. A name must resolve to exactly one private address,
+    /// otherwise there is no plan and the state says why.
+    /// </summary>
+    public async Task<(CommandPlan? Plan, ProbeState State)> PlanAsync(string? targetInput, bool authorized,
+        CancellationToken cancellation, ILabTransport? transport = null)
     {
-        var arguments = Arguments;
-        if (NeedsTarget)
-        {
-            if (!authorized || LabAccess.Select(targetInput ?? "") is not { } target)
-                throw new ArgumentException("An authorized private target is required.", nameof(targetInput));
-            // Target.Parse limits names to letters, digits, '-', '.' and addresses to digits, hex and ':'.
-            arguments = Arguments.Select(a => a.Replace(TargetToken, target.Host, StringComparison.Ordinal)).ToArray();
-        }
-        return new(this, arguments);
+        if (!NeedsTarget) throw new InvalidOperationException("This command takes no target.");
+        var (address, state) = await LabAccess.ResolveAsync(targetInput ?? "", authorized, cancellation, transport);
+        if (address is null) return (null, state);
+        // Target.Parse limits names to letters, digits, '-', '.' and addresses to digits, hex and ':'.
+        var value = KeepsTargetName ? LabAccess.Select(targetInput!)!.Host : address.ToString();
+        var arguments = Arguments.Select(a => a.Replace(TargetToken, value, StringComparison.Ordinal)).ToArray();
+        return (new(this, arguments), state);
     }
 }
 
@@ -69,7 +80,7 @@ public static class Toolbox
         Ps("StoppedServices", CommandCategory.System,
             "Get-CimInstance Win32_Service -Filter \"StartMode='Auto' AND State<>'Running'\" | Select-Object Name,DisplayName,State | Format-Table -AutoSize | Out-String -Width 160"),
         Ps("RecentErrors", CommandCategory.System,
-            "$found = @(Get-WinEvent -FilterHashtable @{LogName='System';Level=1,2;StartTime=(Get-Date).AddDays(-1)} -MaxEvents 40 -ErrorAction SilentlyContinue); if ($found) { $found | Select-Object TimeCreated,Id,ProviderName | Format-Table -AutoSize | Out-String -Width 160 } else { 'No critical or error events in the System log in the last 24 hours.' }; exit 0"),
+            "try { $found = @(Get-WinEvent -FilterHashtable @{LogName='System';Level=1,2;StartTime=(Get-Date).AddDays(-1)} -MaxEvents 40 -ErrorAction Stop) } catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }; $found = @() }; if ($found) { $found | Select-Object TimeCreated,Id,ProviderName | Format-Table -AutoSize | Out-String -Width 160 } else { 'No critical or error events in the System log in the last 24 hours.' }; exit 0"),
         Ps("Updates", CommandCategory.System,
             "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 25 HotFixID,Description,InstalledOn | Format-Table -AutoSize | Out-String -Width 160"),
 
@@ -103,10 +114,10 @@ public static class Toolbox
 
         Cmd("Ping", CommandCategory.RemoteTarget, "ping.exe", "-n 4 {target}"),
         Cmd("Tracert", CommandCategory.RemoteTarget, "tracert.exe", "-d -h 20 {target}"),
-        Cmd("NsLookup", CommandCategory.RemoteTarget, "nslookup.exe", "{target}"),
+        Cmd("NsLookup", CommandCategory.RemoteTarget, "nslookup.exe", "{target}") with { KeepsTargetName = true },
         Ps("Ports", CommandCategory.RemoteTarget,
             "foreach ($port in 135,445,3389,5985,5986) { $c = New-Object System.Net.Sockets.TcpClient; try { $open = $c.ConnectAsync('{target}', $port).Wait(1500) } catch { $open = $false } finally { $c.Dispose() }; $state = if ($open) { 'open' } else { 'closed/filtered' }; \"TCP $port  $state\" }"),
-        Cmd("RemoteUsers", CommandCategory.RemoteTarget, "quser.exe", "/server:{target}")
+        Cmd("RemoteUsers", CommandCategory.RemoteTarget, "quser.exe", "/server:{target}") with { KeepsTargetName = true }
     ];
 
     public static IReadOnlyList<Scenario> Scenarios { get; } =

@@ -112,7 +112,9 @@ internal static class Program
             // The runner is disposable, but its network and policy state should stay untouched.
             if (command.ChangesSystem) continue;
             if (command.NeedsTarget && address is null) continue;
-            var plan = command.NeedsTarget ? command.Plan(address, true) : command.Plan();
+            var plan = command.NeedsTarget
+                ? Wait(command.PlanAsync(address, true, CancellationToken.None)).Plan!
+                : command.Plan();
             var clock = Stopwatch.StartNew();
             try
             {
@@ -131,6 +133,18 @@ internal static class Program
                 Check($"command runs {command.Id}: {e.Message}", false);
             }
         }
+        // An unreadable event log must not be reported as a quiet one; a quiet one must not be an error.
+        foreach (var (errorId, exit) in new[] { ("NoMatchingEventsFound", 0), ("AccessDenied", 1) })
+        {
+            var fake = "function Get-WinEvent { [CmdletBinding()] param($FilterHashtable, $MaxEvents) " +
+                $"Write-Error -Message 'fixture' -ErrorId {errorId} }}; ";
+            var events = Toolbox.Command("RecentErrors").Plan();
+            var result = Wait(CommandRunner.RunAsync(events with { Arguments = [.. events.Arguments[..^1], fake + events.Arguments[^1]] },
+                CancellationToken.None));
+            Check($"recent errors with {errorId}", result.ExitCode == exit &&
+                result.Output.Contains("No critical or error events") == (exit == 0));
+        }
+
         // Elevated commands open a window in the app; here only their scripts are parsed.
         foreach (var command in Toolbox.Commands.Where(c => c.NeedsElevation))
         {
@@ -222,6 +236,17 @@ internal static class Program
         Until(() => App.Log.Entries.Count > before, 30);
         Check("remote quick test runs", target.RemoteOutput.Body.Text.Contains("> ping -n 4 " + address));
         Shot("uzak-bilgisayar");
+
+        // A name that does not lead to one private address gets no command at all.
+        target.Host.Text = "dns.google";
+        target.Consent.IsChecked = true;
+        before = App.Log.Entries.Count;
+        Press(target.RemoteCommands.Children.OfType<Button>().First());
+        Until(() => target.RemoteCommands.IsEnabled && target.Result.Text != App.Text("VerifyClient"), 10);
+        Pump(1000);
+        var refusals = new[] { "Ambiguous", "OutsideLab", "DnsFailed", "DnsTimedOut" }.Select(App.Text);
+        Check("public name is refused: " + target.Result.Text,
+            App.Log.Entries.Count == before && refusals.Contains(target.Result.Text));
 
         window.Navigate(AppPage.History);
         Check("history holds the runs", window.History.Report.Text.Contains("ipconfig /all"));
