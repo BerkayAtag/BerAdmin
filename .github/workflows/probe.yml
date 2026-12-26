@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  shells:
+  psexec:
     strategy:
       fail-fast: false
       matrix:
@@ -15,19 +15,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Keep only the remote command windows
-        shell: pwsh
-        run: |
-          $file = 'tests/BerAdmin.UiChecks/Acceptance.cs'
-          $text = Get-Content $file -Raw
-          foreach ($line in 'Consoles(target);','Misdirected();','Tools();','ChangingCommands();') { $text = $text.Replace("        $line`n", "`n").Replace("        $line`r`n", "`n") }
-          $text = $text.Replace('foreach (var section in new[] { "Overview" }.Concat(Enum.GetNames<ListKind>())) Section(section, port);', '')
-          Set-Content $file $text -Encoding utf8
-      - run: dotnet build tests/BerAdmin.UiChecks -c Release
       - shell: pwsh
         run: tests/Initialize-AcceptanceTarget.ps1 -Name beradmin-target.lab.test
       - shell: pwsh
-        run: dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- acceptance beradmin-target.lab.test
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Probe.ps1
