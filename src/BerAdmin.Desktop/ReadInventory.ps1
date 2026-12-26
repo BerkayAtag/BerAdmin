@@ -123,6 +123,9 @@ try {
                     if ($result.ReturnValue -ne 0) { exit 9 }
                     $keys += ,@($result.sNames | Where-Object { $_ } | Sort-Object)
                 }
+                # StdRegProv answers 1 for a value that is not there, 2 for a key that is not there and WBEM_E_TYPE_MISMATCH
+                # for a value that is not text. Windows itself registers entries without a name, so none of these is an error.
+                $absent = @(1, 2, 2147749893)
                 # Alternate native and redirected entries so both views contribute to a limited page.
                 $examined = 0
                 :scan for ($i = 0; $i -lt [Math]::Max($keys[0].Count,$keys[1].Count); $i++) {
@@ -132,14 +135,14 @@ try {
                         $argsMap = @{ hDefKey = $hklm; sSubKeyName = $roots[$v] + '\' + $keys[$v][$i]; sValueName = 'DisplayName' }
                         $nameValue = Invoke-CimMethod @reg -MethodName GetStringValue -Arguments $argsMap
                         if ($nameValue.ReturnValue -eq 5) { exit 5 }
-                        if ($nameValue.ReturnValue -eq 2) { continue }
+                        if ($nameValue.ReturnValue -in $absent) { continue }
                         if ($nameValue.ReturnValue -ne 0) { exit 9 }
                         if ([string]::IsNullOrWhiteSpace($nameValue.sValue)) { continue }
                         if ($rows.Count -eq $limit) { $truncated = $true; break scan }
                         $argsMap.sValueName = 'DisplayVersion'
                         $version = Invoke-CimMethod @reg -MethodName GetStringValue -Arguments $argsMap
                         if ($version.ReturnValue -eq 5) { exit 5 }
-                        if ($version.ReturnValue -notin @(0,2)) { exit 9 }
+                        if ($version.ReturnValue -ne 0 -and $version.ReturnValue -notin $absent) { exit 9 }
                         $view = if ($v -eq 0) { 'Native' } else { 'WOW64' }
                         $rows.Add(@{ Name = $nameValue.sValue; Detail = [string]$version.sValue; Extra = $view })
                     }
