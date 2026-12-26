@@ -1,5 +1,6 @@
 // Windows-only checks of the real window: every page renders, the ready commands run,
-// and screenshots are written from the live visual tree. Usage: BerAdmin.UiChecks [screenshot-folder]
+// and screenshots are written from the live visual tree.
+// Usage: BerAdmin.UiChecks [screenshot-folder] | acceptance <target>
 using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
@@ -22,6 +23,12 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["acceptance", var target])
+        {
+            try { Acceptance.Run(Check, target); }
+            catch (Exception e) { failures.Add(e.ToString()); }
+            return Report();
+        }
         var folder = Path.GetFullPath(args.Length > 0 ? args[0] : "screenshots");
         Directory.CreateDirectory(folder);
         // Awaits started from this thread must come back to it, as they do inside the running app.
@@ -47,6 +54,11 @@ internal static class Program
         window.Close();
         app.Shutdown();
 
+        return Report();
+    }
+
+    private static int Report()
+    {
         Console.WriteLine($"{passed} UI checks passed, {failures.Count} failed.");
         foreach (var failure in failures) Console.WriteLine("FAIL " + failure);
         return failures.Count == 0 ? 0 : 1;
@@ -55,7 +67,7 @@ internal static class Program
     private static void Check(string name, bool ok)
     {
         if (ok) { passed++; Console.WriteLine("PASS " + name); }
-        else failures.Add(name);
+        else { failures.Add(name); Console.WriteLine("FAIL " + name); }
     }
 
     private static void Strings()
