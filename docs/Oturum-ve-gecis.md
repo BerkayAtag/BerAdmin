@@ -28,7 +28,7 @@ PsExec BerAdmin paketinde yer almaz; ilk kullanımda onayınızla Microsoft'tan 
 - Hedefte TCP 445 ve `ADMIN$` paylaşımı açık, hesabınız yerel yönetici olmalıdır. WinRM, PowerShell uzaktan yönetimi veya önceden kurulmuş bir program gerekmez. Kısa ad, tam ad ve IP ile çalışır.
 - Etki alanı dışında yerel bir hesapla bağlanıyorsanız Windows, uzaktan gelen yerel yöneticilerin yetkisini [UAC uzak kısıtlamalarıyla](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/user-account-control-and-remote-restriction) düşürür ve "Access is denied" görürsünüz.
 - İstemde hedefin adı görünür: `[PC-0142] PS C:\>` ve `[PC-0142] C:\>`.
-- Oturumu `exit` yazarak bitirin. PsExec hedefteki geçici `PSEXESVC` hizmetini oturum sonunda kaldırır.
+- Oturumu `exit` yazarak bitirin. PsExec hedefteki geçici `PSEXESVC` hizmetini oturum sonunda kaldırır. Pencereyi çarpıyla kapatırsanız hedefteki komut satırı yine kapanır, ama hizmet PsExec o hedefte bir daha kullanılana kadar kalır.
 - Oturum kurulamazsa veya kapanırsa pencere bunu yazar ve Enter ile kapanır. Yerel bir komut satırına dönmez; böylece hedef için yazdığınız komut kendi bilgisayarınızda çalışmaz.
 - Aynı bilgisayara birkaç saniye içinde iki farklı adla (örneğin önce adı, sonra IP'siyle) bağlanırsanız PsExec ilk denemede "The data is invalid" der. BerAdmin 15 saniye sonra kendiliğinden bir kez daha dener.
 - Pencereden hedefin eriştiği ağ paylaşımlarına ulaşamazsınız: PsExec kimliğinizi ikinci bir bilgisayara taşımaz.
