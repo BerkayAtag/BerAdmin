@@ -4,12 +4,21 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $session = $null
 try {
-    $options = New-CimSessionOption -Protocol Wsman -UseSsl
     # Recheck the absolute name at the native provider boundary.
     try { $answers = @([System.Net.Dns]::GetHostAddresses($Name + '.') | Sort-Object -Unique -Property IPAddressToString) }
     catch { exit 10 }
     if ($answers.Count -ne 1 -or !$ExpectedAddress.Equals($answers[0])) { exit 10 }
-    $session = New-CimSession -ComputerName $Name -Port 5986 -SessionOption $options -Authentication Kerberos -OperationTimeoutSec 10
+    # HTTPS first. Windows' default listener is used only when nothing accepts a connection on 5986, so a
+    # certificate problem stays an error. Kerberos verifies the target and encrypts the traffic on both.
+    $probe = [System.Net.Sockets.TcpClient]::new($ExpectedAddress.AddressFamily)
+    try { $https = $probe.ConnectAsync($ExpectedAddress, 5986).Wait(2000) } catch { $https = $false } finally { $probe.Dispose() }
+    $session = if ($https) {
+        $options = New-CimSessionOption -Protocol Wsman -UseSsl
+        New-CimSession -ComputerName $Name -Port 5986 -SessionOption $options -Authentication Kerberos -OperationTimeoutSec 10
+    } else {
+        $options = New-CimSessionOption -Protocol Wsman
+        New-CimSession -ComputerName $Name -Port 5985 -SessionOption $options -Authentication Kerberos -OperationTimeoutSec 10
+    }
     $query = @{ CimSession = $session; Namespace = 'root/cimv2'; OperationTimeoutSec = 10 }
     if ($Section -ne 'Overview') {
         $limit = 100

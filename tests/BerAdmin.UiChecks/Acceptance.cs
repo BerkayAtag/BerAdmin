@@ -55,17 +55,24 @@ internal static class Acceptance
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReadInventory.ps1"));
         var copy = Path.Combine(Path.GetTempPath(), "ReadInventory-negotiate.ps1");
         File.WriteAllText(copy, script.Replace("-Authentication Kerberos", "-Authentication Negotiate"), new UTF8Encoding(true));
+        // The certificate carries the full name only. A mismatch must stop the read, not send it to the other port.
+        var (mismatch, _) = Execute("powershell.exe", Arguments(target.Split('.')[0], "Overview"));
+        Console.WriteLine("  inventory with a certificate for another name: exit " + mismatch);
+        check("certificate problem does not fall back to 5985", mismatch == 7);
+
         foreach (var port in new[] { 5986, 5985 })
         {
             if (port == 5985) PowerShell("Get-ChildItem WSMan:\\localhost\\Listener | Where-Object { $_.Keys -contains 'Transport=HTTPS' } | Remove-Item -Recurse -Force");
             foreach (var section in new[] { "Overview" }.Concat(Enum.GetNames<ListKind>())) Section(section, port);
         }
 
+        string[] Arguments(string name, string section) => ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", copy,
+            "-Name", name, "-ExpectedAddress", endpoint.Address.ToString(), "-Section", section];
+
         void Section(string section, int port)
         {
             var clock = Stopwatch.StartNew();
-            var (code, output) = Execute("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", copy,
-                "-Name", endpoint.Fqdn, "-ExpectedAddress", endpoint.Address.ToString(), "-Section", section]);
+            var (code, output) = Execute("powershell.exe", Arguments(endpoint.Fqdn, section));
             var name = $"inventory {section} over {port}";
             var seconds = clock.Elapsed.TotalSeconds.ToString("N1");
             if (code != 0)

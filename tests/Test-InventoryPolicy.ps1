@@ -5,15 +5,16 @@ $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$null, [ref]$errors)
 if ($errors.Count) { throw 'Provider syntax error' }
 $commands = $ast.FindAll({param($node) $node -is [System.Management.Automation.Language.CommandAst]}, $true)
-function Assert-Command($name, $expected) {
-    $calls = @($commands | Where-Object { $_.GetCommandName() -eq $name })
-    if ($calls.Count -ne 1) { throw "Unexpected call count for $name" }
-    $arguments = @($calls[0].CommandElements | ForEach-Object { $_.Extent.Text })
-    if (($arguments -join ' ') -cne $expected) { throw "Unexpected arguments for $name" }
+function Assert-Commands($name, [string[]]$expected) {
+    $calls = @($commands | Where-Object { $_.GetCommandName() -eq $name } | ForEach-Object {
+        @($_.CommandElements | ForEach-Object { $_.Extent.Text }) -join ' ' })
+    if (($calls -join "`n") -cne ($expected -join "`n")) { throw "Unexpected calls of $name" }
     Write-Output "PASS $name"
 }
-Assert-Command 'New-CimSessionOption' 'New-CimSessionOption -Protocol Wsman -UseSsl'
-Assert-Command 'New-CimSession' 'New-CimSession -ComputerName $Name -Port 5986 -SessionOption $options -Authentication Kerberos -OperationTimeoutSec 10'
+# HTTPS, then the default listener; Kerberos on both, and encryption is never switched off.
+Assert-Commands 'New-CimSessionOption' @('New-CimSessionOption -Protocol Wsman -UseSsl', 'New-CimSessionOption -Protocol Wsman')
+Assert-Commands 'New-CimSession' @(5986, 5985 | ForEach-Object {
+    'New-CimSession -ComputerName $Name -Port {0} -SessionOption $options -Authentication Kerberos -OperationTimeoutSec 10' -f $_ })
 $allowedMethods = @('EnumKey', 'GetStringValue', 'GetLockStatus')
 $calls = @($commands | Where-Object { $_.GetCommandName() -eq 'Invoke-CimMethod' })
 $found = foreach ($call in $calls) {

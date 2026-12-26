@@ -1,4 +1,5 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="clr-namespace:System;assembly=mscorlib">
+  <s:String x:Key="UnexpectedError">Something unexpected went wrong. The app stays open and your session log is kept.</s:String>
   <s:String x:Key="Theme">Theme</s:String>
   <s:String x:Key="Title">Target access</s:String>
   <s:String x:Key="Help">Enter a computer name, FQDN or private IP and confirm your authorization. Names must resolve to one private IP.</s:String>
@@ -27,12 +28,12 @@
   <s:String x:Key="ProviderFailed">The provider reported an error.</s:String>
   <s:String x:Key="TcpBlocked">The operating system denied the TCP connection. No SMB sign-in was attempted.</s:String>
   <s:String x:Key="InventoryAction">Read Windows inventory</s:String>
-  <s:String x:Key="InventoryHelp">For inventory enter the corporate FQDN or a private IP. IP input requires one PTR name with matching forward DNS. WinRM HTTPS 5986 uses Kerberos with your Windows identity.</s:String>
+  <s:String x:Key="InventoryHelp">For inventory enter the corporate FQDN or a private IP. IP input requires one PTR name with matching forward DNS. The connection uses WinRM (HTTPS 5986, or 5985 when nothing listens there) and Kerberos with your Windows identity.</s:String>
   <s:String x:Key="InventoryReading">Reading Windows inventory…</s:String>
   <s:String x:Key="InventoryDone">Inventory received.</s:String>
   <s:String x:Key="InventoryTimeout">Inventory read timed out.</s:String>
   <s:String x:Key="InvPrereq">Check local PowerShell, CIM script availability, execution policy and collection prerequisites.</s:String>
-  <s:String x:Key="InvChannel">CIM request failed. Check WinRM HTTPS, certificate, permissions and the WMI provider.</s:String>
+  <s:String x:Key="InvChannel">CIM request failed. Check that WinRM is on at the target (5986 or 5985), the HTTPS certificate, your permissions and the WMI provider.</s:String>
   <s:String x:Key="Boot">Last boot (UTC)</s:String>
   <s:String x:Key="Drives">Fixed disk volumes</s:String>
   <s:String x:Key="Free">Free</s:String>
@@ -95,14 +96,14 @@
   <s:String x:Key="BigFixDenied">Permission denied reading BESClient.</s:String>
   <s:String x:Key="BitLockerDenied">Permission denied reading BitLocker status.</s:String>
 <s:String x:Key="Updates">Installed updates</s:String>
-<s:String x:Key="UpdatesHelp">CBS updates reported by QFE only; not complete update history or a compliance verdict. WinRM HTTPS / Kerberos (TCP 5986), read access to root/cimv2.</s:String>
+<s:String x:Key="UpdatesHelp">CBS updates reported by QFE only; not complete update history or a compliance verdict. WinRM / Kerberos (TCP 5986 or 5985), read access to root/cimv2.</s:String>
 <s:String x:Key="InstalledOn">Date reported by Windows</s:String>
 <s:String x:Key="ScheduledTasks">Scheduled tasks</s:String>
-<s:String x:Key="ScheduledTasksHelp">Task name, path and state only, limited to tasks visible to this account. WinRM HTTPS / Kerberos (TCP 5986) and Task Scheduler read access.</s:String>
+<s:String x:Key="ScheduledTasksHelp">Task name, path and state only, limited to tasks visible to this account. WinRM / Kerberos (TCP 5986 or 5985) and Task Scheduler read access.</s:String>
 <s:String x:Key="TaskPath">Task path</s:String>
 <s:String x:Key="TaskState">State</s:String>
 <s:String x:Key="ComputerPolicy">Computer GPOs</s:String>
-<s:String x:Key="ComputerPolicyHelp">Computer RSoP entries passing the enabled, access and WMI filters. Not user policy or a live refresh. WinRM HTTPS / Kerberos (TCP 5986), read access to root/RSOP/Computer.</s:String>
+<s:String x:Key="ComputerPolicyHelp">Computer RSoP entries passing the enabled, access and WMI filters. Not user policy or a live refresh. WinRM / Kerberos (TCP 5986 or 5985), read access to root/RSOP/Computer.</s:String>
 <s:String x:Key="PolicyGuid">GPO ID</s:String>
 <s:String x:Key="WorkspaceLabel">ADMIN SUPPORT</s:String>
 <s:String x:Key="ConnectionLabel">Target and connection</s:String>

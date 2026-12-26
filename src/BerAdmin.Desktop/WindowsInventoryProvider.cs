@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using BerAdmin.Core;
+using Microsoft.Win32;
 
 namespace BerAdmin.Desktop;
 
@@ -25,6 +26,22 @@ internal sealed class WindowsInventoryProvider : IInventoryProvider, IListProvid
     {
         if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
         return ListPage.Parse(kind, await RunAsync(endpoint, kind.ToString(), cancellation));
+    }
+
+    /// <summary>
+    /// Windows clients ship without an execution policy, which blocks every script file, this verified one included.
+    /// Only then is the child process started with RemoteSigned. A policy that someone chose decides for itself, and
+    /// Group Policy outranks the parameter anyway.
+    /// </summary>
+    private static bool HasDefaultScriptPolicy()
+    {
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        {
+            using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+            using var key = root.OpenSubKey(@"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell");
+            if (key?.GetValue("ExecutionPolicy") is not null) return false;
+        }
+        return true;
     }
 
     private static async Task<string> RunAsync(InventoryEndpoint endpoint, string section, CancellationToken cancellation)
@@ -48,7 +65,10 @@ internal sealed class WindowsInventoryProvider : IInventoryProvider, IListProvid
             RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8,
             RedirectStandardError = true
         };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-File", script, "-Name", endpoint.Fqdn, "-ExpectedAddress", endpoint.Address.ToString(), "-Section", section })
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive" }) start.ArgumentList.Add(arg);
+        if (HasDefaultScriptPolicy())
+            foreach (var arg in new[] { "-ExecutionPolicy", "RemoteSigned" }) start.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-File", script, "-Name", endpoint.Fqdn, "-ExpectedAddress", endpoint.Address.ToString(), "-Section", section })
             start.ArgumentList.Add(arg);
         cancellation.ThrowIfCancellationRequested();
         using var process = new Process { StartInfo = start };

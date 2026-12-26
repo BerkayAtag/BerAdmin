@@ -25,7 +25,7 @@ Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\Root | 
 Get-ChildItem WSMan:\localhost\Listener | Where-Object { $_.Keys -contains 'Transport=HTTPS' } | Remove-Item -Recurse
 New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * -CertificateThumbPrint $certificate.Thumbprint -Force | Out-Null
 # Only the test copy of the script signs in with Negotiate; the app itself insists on Kerberos.
-Set-Item WSMan:\localhost\Client\TrustedHosts -Value $Name -Force
+Set-Item WSMan:\localhost\Client\TrustedHosts -Value "$Name,$short" -Force
 
 Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0
 Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28752' -ErrorAction SilentlyContinue
