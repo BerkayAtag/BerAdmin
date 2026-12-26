@@ -30,6 +30,8 @@
             <Button x:Name="ShareD" Content="Explorer · D$" Click="ClientClick" Margin="0,0,8,8"/>
             <Button x:Name="Rdp" Content="{DynamicResource RdpClient}" Click="ClientClick" Margin="0,0,8,8"/>
             <Button x:Name="Assist" Content="{DynamicResource AssistLabel}" Click="ClientClick" Margin="0,0,8,8"/>
+            <Button x:Name="RemotePowerShell" Content="PowerShell" ToolTip="{DynamicResource ShellHelp}" Click="ClientClick" Margin="0,0,8,8"/>
+            <Button x:Name="RemoteCmd" Content="CMD" ToolTip="{DynamicResource ShellHelp}" Click="ClientClick" Margin="0,0,8,8"/>
           </WrapPanel>
         </StackPanel>
       </Border>

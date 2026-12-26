@@ -254,6 +254,7 @@ internal static class Program
         target.Host.Text = "PC-07";
         target.Consent.IsChecked = true;
         Check("short name unlocks consoles", target.Clients.IsEnabled && !target.Inventory.IsEnabled);
+        Check("remote PowerShell and CMD are offered", target.RemotePowerShell.IsEnabled && target.RemoteCmd.IsEnabled);
 
         // A name that does not lead to one private address gets no command at all.
         target.Host.Text = "dns.google";

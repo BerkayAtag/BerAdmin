@@ -151,6 +151,8 @@ public partial class TargetView : UserControl
         else if (sender == ServiceConsole) kind = HandoffKind.ServiceConsole;
         else if (sender == EventViewer) kind = HandoffKind.EventViewer;
         else if (sender == Assist) kind = HandoffKind.RemoteAssistance;
+        else if (sender == RemotePowerShell) kind = HandoffKind.PowerShell;
+        else if (sender == RemoteCmd) kind = HandoffKind.CommandPrompt;
         else return;
         using var run = new CancellationTokenSource();
         active = run;
@@ -168,7 +170,7 @@ public partial class TargetView : UserControl
         try
         {
             bool launched = await Handoff.RunAsync(Host.Text, Consent.IsChecked == true, kind, Confirm,
-                new WindowsClientLauncher(), run.Token);
+                new WindowsClientLauncher(App.Text("ShellClosed")), run.Token);
             if (active == run) Status(launched ? "ClientStarted" : "Canceled");
             if (launched) App.Log.Add(new(DateTimeOffset.Now, (string)((Button)sender).Content, Host.Text.Trim(), App.Text("ClientStarted"), ""));
         }

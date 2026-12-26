@@ -14,6 +14,7 @@ using Microsoft.Win32;
 internal static class Acceptance
 {
     private const string PolicyKey = @"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell";
+    private const string Closed = "No session on the target; press Enter.";
     private static Action<string, bool> check = null!;
 
     internal static void Run(Action<string, bool> report, string target)
@@ -27,6 +28,7 @@ internal static class Acceptance
         Inventory(target);
         Consoles(target);
         Misdirected();
+        NoLocalPrompt();
         Tools();
         ChangingCommands();
     }
@@ -67,6 +69,9 @@ internal static class Acceptance
         {
             if (port == 5985) PowerShell("Get-ChildItem WSMan:\\localhost\\Listener | Where-Object { $_.Keys -contains 'Transport=HTTPS' } | Remove-Item -Recurse -Force");
             foreach (var section in new[] { "Overview" }.Concat(Enum.GetNames<ListKind>())) Section(section, port);
+            Shells(target, port);
+            // The certificate carries the full name only, so the short name belongs to the default listener.
+            if (port == 5985) Shells(target.Split('.')[0], port);
         }
 
         string[] Arguments(string name, string section) => ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", copy,
@@ -117,6 +122,7 @@ internal static class Acceptance
         foreach (var input in new[] { target, shortName, address })
             foreach (var kind in Enum.GetValues<HandoffKind>())
             {
+                if (kind is HandoffKind.PowerShell or HandoffKind.CommandPrompt) continue; // Shells() types into these.
                 if (kind == HandoffKind.ShareD && !Directory.Exists(@"D:\")) continue;
                 if (kind == HandoffKind.RemoteAssistance && !File.Exists(Path.Combine(Environment.SystemDirectory, "msra.exe")))
                 {
@@ -127,7 +133,7 @@ internal static class Acceptance
                 foreach (var last in Process.GetProcessesByName("msra")) { last.Kill(); last.WaitForExit(10_000); }
                 InventoryEndpoint? shown = null;
                 var windows = Opened(() => Wait(Task.Run(() => Handoff.RunAsync(input, true, kind, e => { shown = e; return true; },
-                    new WindowsClientLauncher(), CancellationToken.None))), window => Names(kind, window, shown!.Fqdn), out var seen);
+                    new WindowsClientLauncher(Closed), CancellationToken.None))), window => Names(kind, window, shown!.Fqdn), out var seen);
                 Console.WriteLine($"  {kind} on {input}: {seen}");
                 check($"console {kind} on {input}", windows);
             }
@@ -160,7 +166,7 @@ internal static class Acceptance
         const string nobody = "no-such-machine.lab.test";
         foreach (var kind in new[] { HandoffKind.ComputerManagement, HandoffKind.ServiceConsole, HandoffKind.EventViewer, HandoffKind.Rdp })
         {
-            var follows = Opened(() => new WindowsClientLauncher().Start(kind, Handoff.Argument(kind, nobody)),
+            var follows = Opened(() => new WindowsClientLauncher(Closed).Start(kind, Handoff.Argument(kind, nobody)),
                 window => Labels(window).Any(text => text.Contains(nobody, StringComparison.OrdinalIgnoreCase)), out var seen);
             Console.WriteLine($"  {kind} on a missing computer: {seen}");
             check($"console {kind} never shows this computer instead", follows);
@@ -189,6 +195,126 @@ internal static class Acceptance
         catch (Exception e) when (e is ElementNotAvailableException or COMException or InvalidOperationException) { }
         return texts.ToArray();
     }
+
+    // ---- Remote command windows ----
+
+    /// <summary>Opens a remote PowerShell and CMD window the way the app does, types a command and reads what it wrote.</summary>
+    private static void Shells(string name, int port)
+    {
+        // Each window has a process of its own on the target side, which exists only while a remote session is open.
+        foreach (var (kind, host, command, expected) in new[]
+        {
+            (HandoffKind.PowerShell, "wsmprovhost", "\"$((Get-Process -Id $PID).ProcessName) $($PSSenderInfo.ConnectionString)\" | Set-Content '{0}'", $"wsmprovhost http{(port == 5986 ? "s" : "")}://{name}:{port}/"),
+            (HandoffKind.CommandPrompt, "winrshost", "echo %COMPUTERNAME% %PROMPT%> \"{0}\"", $"{Environment.MachineName} [{Environment.MachineName}] $P$G")
+        })
+        {
+            var label = $"{kind} on {name} over {port}";
+            var file = Path.Combine(Path.GetTempPath(), $"beradmin-{Guid.NewGuid():N}.txt");
+            var hosts = Ids(host);
+            var windows = Ids("powershell");
+            check("opens " + label, Wait(Task.Run(() => Handoff.RunAsync(name, true, kind, _ => true, new WindowsClientLauncher(Closed), CancellationToken.None))));
+            var connected = Until(40, () => Ids(host).Except(hosts).Any());
+            var window = Ids("powershell").Except(windows).FirstOrDefault();
+            Thread.Sleep(3000);
+            Type(window, string.Format(command, file));
+            var written = Until(20, () => File.Exists(file) && new FileInfo(file).Length > 0) ? File.ReadAllText(file).Trim() : "nothing";
+            Console.WriteLine($"  {label}: wrote '{written}'");
+            check("command runs on the target: " + label, connected && written.StartsWith(expected, StringComparison.OrdinalIgnoreCase));
+            if (!written.StartsWith(expected, StringComparison.OrdinalIgnoreCase)) Console.WriteLine(Screen(window));
+
+            Type(window, "exit");
+            check("exit ends the session: " + label, Until(20, () => !Ids(host).Except(hosts).Any()));
+            StaysRemote(window, label);
+        }
+    }
+
+    /// <summary>A window that could not connect must not take the next command on this computer.</summary>
+    private static void NoLocalPrompt()
+    {
+        foreach (var kind in new[] { HandoffKind.PowerShell, HandoffKind.CommandPrompt })
+        {
+            var windows = Ids("powershell");
+            new WindowsClientLauncher(Closed).Start(kind, "no-such-machine.lab.test");
+            Until(20, () => Ids("powershell").Except(windows).Any());
+            StaysRemote(Ids("powershell").Except(windows).FirstOrDefault(), kind + " on a missing computer");
+        }
+    }
+
+    private static void StaysRemote(int window, string label)
+    {
+        var told = Until(60, () => Screen(window).Contains(Closed));
+        if (!told || label.EndsWith("missing computer")) Console.WriteLine($"  {label} shows:{Environment.NewLine}{Screen(window)}");
+        check("says that there is no session: " + label, told);
+        var file = Path.Combine(Path.GetTempPath(), $"beradmin-local-{Guid.NewGuid():N}.txt");
+        Type(window, $"Set-Content '{file}' local");
+        check("closes instead of running a command here: " + label, Until(20, () => !Ids("powershell").Contains(window)) && !File.Exists(file));
+    }
+
+    private static HashSet<int> Ids(string process) => Process.GetProcessesByName(process).Select(p => p.Id).ToHashSet();
+
+    private static bool Until(int seconds, Func<bool> done)
+    {
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed.TotalSeconds < seconds; Thread.Sleep(500)) if (done()) return true;
+        return done();
+    }
+
+    /// <summary>Types a line into another process's console window, as a person would.</summary>
+    private static void Type(int process, string line) => InConsole(process, "CONIN$", console =>
+    {
+        foreach (var c in line + "\r")
+            foreach (var down in new[] { 1, 0 })
+            {
+                var key = VkKeyScan(c);
+                var record = new KeyRecord { Type = 1, Down = down, Repeat = 1, Key = (short)(key & 0xFF), Char = c, State = (key & 0x100) != 0 ? 0x10 : 0 };
+                WriteConsoleInput(console, ref record, 1, out _);
+            }
+        return "";
+    });
+
+    private static string Screen(int process) => InConsole(process, "CONOUT$", console =>
+    {
+        if (!GetConsoleScreenBufferInfo(console, out var info)) return "";
+        var text = new StringBuilder();
+        for (short y = 0; y <= info.CursorY; y++)
+        {
+            var line = new char[info.Width];
+            ReadConsoleOutputCharacter(console, line, line.Length, y << 16, out var read);
+            text.AppendLine("    | " + new string(line, 0, read).TrimEnd());
+        }
+        return text.ToString();
+    });
+
+    private static string InConsole(int process, string device, Func<IntPtr, string> use)
+    {
+        FreeConsole();
+        if (!AttachConsole(process)) return "";
+        try
+        {
+            using var console = CreateFile(device, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            return console.IsInvalid ? "" : use(console.DangerousGetHandle());
+        }
+        finally { FreeConsole(); }
+    }
+
+    [StructLayout(LayoutKind.Explicit, CharSet = CharSet.Unicode, Size = 20)]
+    private struct KeyRecord
+    {
+        [FieldOffset(0)] public short Type;
+        [FieldOffset(4)] public int Down;
+        [FieldOffset(8)] public short Repeat;
+        [FieldOffset(10)] public short Key;
+        [FieldOffset(14)] public char Char;
+        [FieldOffset(16)] public int State;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScreenInfo { public short Width, Height, CursorX, CursorY, Attributes, Left, Top, Right, Bottom, MaxWidth, MaxHeight; }
+    [DllImport("kernel32.dll")] private static extern bool FreeConsole();
+    [DllImport("kernel32.dll")] private static extern bool AttachConsole(int process);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "WriteConsoleInputW")] private static extern bool WriteConsoleInput(IntPtr console, ref KeyRecord record, int count, out int written);
+    [DllImport("kernel32.dll")] private static extern bool GetConsoleScreenBufferInfo(IntPtr console, out ScreenInfo info);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "ReadConsoleOutputCharacterW")] private static extern bool ReadConsoleOutputCharacter(IntPtr console, [Out] char[] text, int length, int position, out int read);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "VkKeyScanW")] private static extern short VkKeyScan(char c);
 
     // ---- Tools on this computer ----
 

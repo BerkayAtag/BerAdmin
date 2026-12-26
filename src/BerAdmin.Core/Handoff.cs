@@ -1,6 +1,6 @@
 namespace BerAdmin.Core;
 
-public enum HandoffKind { ShareC, ShareD, Rdp, ComputerManagement, ServiceConsole, EventViewer, RemoteAssistance }
+public enum HandoffKind { ShareC, ShareD, Rdp, ComputerManagement, ServiceConsole, EventViewer, RemoteAssistance, PowerShell, CommandPrompt }
 
 public interface IClientLauncher
 {
@@ -37,7 +37,7 @@ public static class Handoff
         HandoffKind.ComputerManagement or HandoffKind.ServiceConsole => "/computer=" + name,
         // Event Viewer reads the colon form only. It ignores "=" without a word and shows this computer's own logs.
         HandoffKind.EventViewer => "/computer:" + name,
-        HandoffKind.RemoteAssistance => name,
+        HandoffKind.RemoteAssistance or HandoffKind.PowerShell or HandoffKind.CommandPrompt => name,
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 }

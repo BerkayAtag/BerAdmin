@@ -5,7 +5,8 @@ using BerAdmin.Core;
 
 namespace BerAdmin.Desktop;
 
-internal sealed class WindowsClientLauncher : IClientLauncher
+/// <param name="shellClosed">What a remote command window says once it has no session.</param>
+internal sealed class WindowsClientLauncher(string shellClosed) : IClientLauncher
 {
     public void Start(HandoffKind kind, string argument)
     {
@@ -17,6 +18,7 @@ internal sealed class WindowsClientLauncher : IClientLauncher
             HandoffKind.ComputerManagement or HandoffKind.ServiceConsole or HandoffKind.EventViewer =>
                 Path.Combine(Environment.SystemDirectory, "mmc.exe"),
             HandoffKind.RemoteAssistance => Path.Combine(Environment.SystemDirectory, "msra.exe"),
+            HandoffKind.PowerShell or HandoffKind.CommandPrompt => CommandRunner.ProgramPath("powershell.exe"),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         var console = kind switch
@@ -32,6 +34,11 @@ internal sealed class WindowsClientLauncher : IClientLauncher
         if (console is not null) start.ArgumentList.Add(Path.Combine(Environment.SystemDirectory, console));
         // Remote Assistance takes the offer switch first and then the computer name.
         if (kind == HandoffKind.RemoteAssistance) start.ArgumentList.Add("/offerra");
+        if (kind is HandoffKind.PowerShell or HandoffKind.CommandPrompt)
+        {
+            foreach (var option in new[] { "-NoLogo", "-NoProfile", "-NoExit", "-Command" }) start.ArgumentList.Add(option);
+            argument = RemoteShell.Script(kind, argument, shellClosed);
+        }
         start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new IOException("Windows client startup failed.");
     }
