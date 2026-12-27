@@ -11,7 +11,8 @@ internal static class HandoffChecks
         foreach (var (kind, argument) in new[] {
             (HandoffKind.ShareC, @"\\qa.example.test\C$"), (HandoffKind.ShareD, @"\\qa.example.test\D$"),
             (HandoffKind.Rdp, "/v:qa.example.test"), (HandoffKind.ComputerManagement, "/computer=qa.example.test"), (HandoffKind.ServiceConsole, "/computer=qa.example.test"),
-            (HandoffKind.EventViewer, "/computer:qa.example.test"), (HandoffKind.RemoteAssistance, "qa.example.test") })
+            (HandoffKind.EventViewer, "/computer:qa.example.test"), (HandoffKind.RemoteAssistance, "qa.example.test"),
+            (HandoffKind.PowerShell, "qa.example.test"), (HandoffKind.CommandPrompt, "qa.example.test") })
         {
             var dns = new FakeDns();
             var launcher = new FakeLauncher();
@@ -23,6 +24,24 @@ internal static class HandoffChecks
             check("handoff verified fixed argument " + kind, accepted && prompts == 1 && dns.Count == 2 &&
                 launcher.Calls.SequenceEqual([(kind, argument)]));
         }
+
+        foreach (var (kind, client) in new[] { (HandoffKind.PowerShell, "Enter-PSSession -ComputerName $name"), (HandoffKind.CommandPrompt, "winrs.exe") })
+        {
+            var script = RemoteShell.Script(kind, "pc-07", "Enter'a basın");
+            check("remote window names its target and quotes its text " + kind, script.StartsWith("$name = 'pc-07'; ") && script.Contains(client) &&
+                script.Contains("· pc-07'") && script.Contains("'Enter''a basın'"));
+            check("remote window never leaves a local prompt " + kind,
+                script.IndexOf("function prompt { ", StringComparison.Ordinal) is > 0 and var guard && guard < script.IndexOf(client, StringComparison.Ordinal) &&
+                script.Contains("[Environment]::Exit(0) }"));
+        }
+        foreach (var (kind, command) in new[] { (HandoffKind.PowerShell, "powershell.exe -NoLogo -NoProfile -NoExit"), (HandoffKind.CommandPrompt, "cmd.exe /k 'prompt [%COMPUTERNAME%] $P$G'") })
+        {
+            var script = RemoteShell.Script(kind, "pc-07", "closed", @"C:\Users\O'Neil\PsExec64.exe");
+            check("remote window through PsExec " + kind, script.Contains(@"& 'C:\Users\O''Neil\PsExec64.exe' -accepteula -nobanner ""\\$name"" " + command) &&
+                !script.Contains("5986") && !script.Contains(" -s ") && !script.Contains(" -i ") &&
+                script.IndexOf("function prompt { [Console]", StringComparison.Ordinal) is > 0 and var guard && guard < script.IndexOf("PsExec64", StringComparison.Ordinal));
+        }
+        await Expect<ArgumentOutOfRangeException>("only the two shells have a script", check, () => Task.FromResult(RemoteShell.Script(HandoffKind.Rdp, "pc-07", "")));
 
         // Consoles take what an administrator types on site: a short name, or an address without a reverse record.
         foreach (var (input, ptr, name, share) in new[] {

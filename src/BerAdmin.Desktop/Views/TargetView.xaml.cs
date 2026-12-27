@@ -13,6 +13,7 @@ public partial class TargetView : UserControl
     private CancellationTokenSource? active;
     private MachineInventory? inventory;
     private ListPage? page;
+    private InstalledApps? applications;
     private ListKind? SelectedKind => Sections?.SelectedIndex switch
     {
         1 => ListKind.Services, 2 => ListKind.Processes, 3 => ListKind.Applications, 4 => ListKind.Sessions,
@@ -23,6 +24,8 @@ public partial class TargetView : UserControl
     {
         inventory = null;
         page = null;
+        applications = null;
+        if (AppTools is not null) AppTools.Visibility = Visibility.Collapsed;
         if (Details is not null) Details.Text = "";
         if (InventoryResultText is not null) InventoryResultText.Text = "";
         if (ListGrid is not null)
@@ -38,6 +41,7 @@ public partial class TargetView : UserControl
         Inventory.SetResourceReference(ContentControl.ContentProperty, SelectedKind.HasValue ? "ReadList" : "InventoryAction");
         SectionHelp?.SetResourceReference(TextBlock.TextProperty, SelectedKind switch
         {
+            ListKind.Applications => "ApplicationsHelp",
             ListKind.Sessions => "SessionsHelp",
             ListKind.SystemEvents or ListKind.ApplicationEvents => "EventsHelp",
             ListKind.ConfigMgr or ListKind.BigFix => "ClientServiceHelp",
@@ -62,6 +66,7 @@ public partial class TargetView : UserControl
         {
             RenderInventory();
             RenderPage();
+            RenderApplications();
         };
     }
 
@@ -133,7 +138,8 @@ public partial class TargetView : UserControl
         var target = LabAccess.Select(Host.Text);
         bool ready = Consent.IsChecked == true && active is null;
         Probe.IsEnabled = ready && target is not null;
-        Inventory.IsEnabled = ready && target is { Kind: not TargetKind.Hostname };
+        // The application list comes over the administrative share, which takes a short name as the consoles do.
+        Inventory.IsEnabled = ready && target is not null && (target.Kind != TargetKind.Hostname || SelectedKind == ListKind.Applications);
         Clients.IsEnabled = ready && target is not null;
         RemoteCommands.IsEnabled = Consent.IsChecked == true && target is not null;
     }
@@ -151,6 +157,8 @@ public partial class TargetView : UserControl
         else if (sender == ServiceConsole) kind = HandoffKind.ServiceConsole;
         else if (sender == EventViewer) kind = HandoffKind.EventViewer;
         else if (sender == Assist) kind = HandoffKind.RemoteAssistance;
+        else if (sender == RemotePowerShell) kind = HandoffKind.PowerShell;
+        else if (sender == RemoteCmd) kind = HandoffKind.CommandPrompt;
         else return;
         using var run = new CancellationTokenSource();
         active = run;
@@ -167,8 +175,21 @@ public partial class TargetView : UserControl
         }
         try
         {
+            string? psExec = null;
+            if (kind is HandoffKind.PowerShell or HandoffKind.CommandPrompt)
+            {
+                // Without the administrative share there is still WinRM, which the window then tries.
+                var share = await LabAccess.CheckAsync(Host.Text, Consent.IsChecked == true, run.Token);
+                if (active != run) return;
+                if (share == ProbeState.Connected)
+                {
+                    psExec = await PsExecWindow.ObtainAsync(Owner);
+                    if (active != run) return;
+                    if (psExec is null) { Status("PsExecMissing"); return; }
+                }
+            }
             bool launched = await Handoff.RunAsync(Host.Text, Consent.IsChecked == true, kind, Confirm,
-                new WindowsClientLauncher(), run.Token);
+                new WindowsClientLauncher(App.Text("ShellClosed"), psExec, App.Text("ShellRetry")), run.Token);
             if (active == run) Status(launched ? "ClientStarted" : "Canceled");
             if (launched) App.Log.Add(new(DateTimeOffset.Now, (string)((Button)sender).Content, Host.Text.Trim(), App.Text("ClientStarted"), ""));
         }
@@ -203,6 +224,12 @@ public partial class TargetView : UserControl
             if (active == run) { active = null; UpdateButtons(); }
         }
     }
+    private void ApplicationsClick(object sender, RoutedEventArgs e)
+    {
+        if (active is not null || !Clients.IsEnabled) return;
+        Sections.SelectedIndex = 3;
+        InventoryClick(sender, e);
+    }
     private async void InventoryClick(object sender, RoutedEventArgs e)
     {
         if (!Inventory.IsEnabled || active is not null) return;
@@ -211,10 +238,25 @@ public partial class TargetView : UserControl
         UpdateButtons();
         ClearResults();
         InventoryStatus("InventoryReading");
+        ProbeState? share = null;
         try
         {
             var provider = new WindowsInventoryProvider();
-            if (SelectedKind is {} kind)
+            if (SelectedKind == ListKind.Applications) share = await LabAccess.CheckAsync(Host.Text, Consent.IsChecked == true, run.Token);
+            if (active != run) return;
+            if (share == ProbeState.Connected)
+            {
+                var psExec = await PsExecWindow.ObtainAsync(Owner);
+                if (active != run) return;
+                if (psExec is null) { InventoryStatus("PsExecMissing"); return; }
+                var result = await InventoryReader.ReadApplicationsAsync(Host.Text, Consent.IsChecked == true,
+                    (name, token) => PsExec.ReadApplicationsAsync(psExec, name, token), run.Token);
+                if (active != run) return;
+                Show(result);
+            }
+            // WinRM needs more than a short name; what stopped the share is the useful answer then.
+            else if (LabAccess.Select(Host.Text)?.Kind == TargetKind.Hostname) InventoryStatus(share.ToString()!);
+            else if (SelectedKind is {} kind)
             {
                 var result = await InventoryReader.ReadListAsync(Host.Text, Consent.IsChecked == true, kind, provider, run.Token);
                 if (active != run) return;
@@ -233,13 +275,21 @@ public partial class TargetView : UserControl
         catch (OperationCanceledException) when (run.IsCancellationRequested) { }
         catch (Exception error)
         {
-            if (active == run) InventoryStatus(error switch
+            if (active != run) return;
+            if (error is PsExecFailure or System.ComponentModel.Win32Exception)
+                InventoryResultText.Text = error is PsExecFailure { Code: 5 } ? App.Text("PsExecDenied")
+                    : string.Format(App.Text("PsExecFailed"), error is PsExecFailure failed ? failed.Code
+                        : ((System.ComponentModel.Win32Exception)error).NativeErrorCode, error.Message);
+            else InventoryStatus(error switch
             {
+                // Neither way in worked. The share is the one that needs nothing switched on, so that is what to look at.
+                InventoryFailure or TimeoutException when share is not (null or ProbeState.Connected) => "ApplicationsNoRoute",
                 InventoryNameException name => name.Key, TimeoutException => "InventoryTimeout",
                 InventoryFailure { Key: "PermissionDenied" } when SelectedKind is ListKind.Services or ListKind.Processes or ListKind.Applications or ListKind.Sessions
                     or ListKind.SystemEvents or ListKind.ApplicationEvents or ListKind.ConfigMgr or ListKind.BigFix or ListKind.BitLocker
                     => SelectedKind.Value + "Denied",
                 InventoryFailure failure => failure.Key,
+                FormatException or System.IO.IOException or UnauthorizedAccessException when SelectedKind == ListKind.Applications => "ApplicationsUnread",
                 _ => "ProviderFailed"
             });
         }
@@ -248,14 +298,60 @@ public partial class TargetView : UserControl
             if (active == run) { active = null; UpdateButtons(); }
         }
     }
+    private void AddColumn(string label, string property, double width = double.NaN, string? format = null) => ListGrid.Columns.Add(new DataGridTextColumn
+    {
+        Header = FindResource(label), Width = double.IsNaN(width) ? DataGridLength.Auto : new DataGridLength(width),
+        Binding = new System.Windows.Data.Binding(property) { StringFormat = format, ConverterCulture = Culture }
+    });
+    private static System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(App.English ? "en-US" : "tr-TR");
+
+    internal void Show(InstalledApps read)
+    {
+        applications = read;
+        RenderApplications();
+        // The list opens below the button that asked for it.
+        _ = Dispatcher.InvokeAsync(ListGrid.BringIntoView, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+    private void RenderApplications()
+    {
+        if (applications is null) return;
+        AppCopy.SetResourceReference(ContentControl.ContentProperty, "CopyList");
+        ListGrid.Columns.Clear();
+        AddColumn("ItemName", nameof(InstalledApp.Name), 270);
+        AddColumn("Version", nameof(InstalledApp.Version), 110);
+        AddColumn("Publisher", nameof(InstalledApp.Publisher), 170);
+        AddColumn("InstallDate", nameof(InstalledApp.Installed), 95);
+        AddColumn("SizeMb", nameof(InstalledApp.SizeMb), 85, "N1");
+        AddColumn("Scope", nameof(InstalledApp.Scope), 90);
+        AddColumn("UninstallCommand", nameof(InstalledApp.Uninstall), 420);
+        ListGrid.MaxHeight = 460;
+        ListGrid.Visibility = AppTools.Visibility = Visibility.Visible;
+        ShowApplications();
+    }
+    private InstalledApp[] ShownApplications =>
+        applications?.Apps.Where(a => InstalledApps.Matches(a, AppSearch.Text, AppHidden.IsChecked == true)).ToArray() ?? [];
+    private void ShowApplications()
+    {
+        if (applications is null) return;
+        var shown = ShownApplications;
+        ListGrid.ItemsSource = shown;
+        InventoryResultText.Text = string.Format(App.Text("AppCount"), applications.Machine, shown.Length, applications.Apps.Length);
+    }
+    private void AppFilterChanged(object sender, RoutedEventArgs e) => ShowApplications();
+    private void AppSearchChanged(object sender, TextChangedEventArgs e) => ShowApplications();
+    private void AppCopyClick(object sender, RoutedEventArgs e)
+    {
+        // Tabs between the columns, so the list lands in Excel as a table.
+        var rows = ShownApplications.Select(a => new[] { a.Name, a.Version, a.Publisher, a.Installed, a.SizeMb?.ToString("N1", Culture) ?? "", a.Scope, a.Uninstall });
+        var header = ListGrid.Columns.Select(c => (string)c.Header).ToArray();
+        AppCopy.SetResourceReference(ContentControl.ContentProperty, Ui.TryCopy(string.Join(Environment.NewLine,
+            rows.Prepend(header).Select(row => string.Join('\t', row.Select(cell => cell.ReplaceLineEndings(" ").Replace('\t', ' ')))))) ? "Copied" : "CopyFailed");
+    }
     private void RenderPage()
     {
         if (page is null) return;
         ListGrid.Columns.Clear();
-        void AddColumn(string label, string property) => ListGrid.Columns.Add(new DataGridTextColumn
-        {
-            Header = FindResource(label), Binding = new System.Windows.Data.Binding(property)
-        });
+        ListGrid.MaxHeight = 320;
         AddColumn(page.Kind switch
         {
             ListKind.Sessions => "Account", ListKind.SystemEvents or ListKind.ApplicationEvents => "TimeUtc",
@@ -305,8 +401,7 @@ public partial class TargetView : UserControl
     private void RenderInventory()
     {
         if (inventory is not {} data) return;
-        var culture = System.Globalization.CultureInfo.GetCultureInfo(App.English ? "en-US" : "tr-TR");
-        string GiB(ulong bytes) => (bytes / 1073741824m).ToString("N2", culture) + " GiB";
+        string GiB(ulong bytes) => (bytes / 1073741824m).ToString("N2", Culture) + " GiB";
         string Label(string key) => (string)FindResource(key);
         var rows = new System.Collections.Generic.List<string>
         {

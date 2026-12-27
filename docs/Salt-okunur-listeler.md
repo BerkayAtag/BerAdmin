@@ -12,6 +12,8 @@ Hedefi girip yetki kutusunu işaretleyin. Sekmeyi açın ve **Seçili listeyi ok
 
 Her liste en çok 100 satır gösterir. Servis ve işlem okumalarında süre bütçesi 25 saniye, uygulamalarda 120 saniyedir. Uygulama okuması en çok 400 alt anahtardaki değerleri inceleyebilir. Köklerin adları sağlayıcıdan topluca gelir. Gösterim veya inceleme sınırına ulaşıldığında kısmi sonuç belirtilir. Süre dolumu ve izin reddi boş liste olarak gösterilmez.
 
+1.1.0'dan beri uygulama listesi önce [PsExec yoluyla](Oturum-ve-gecis.md#kurulu-uygulamalar) okunur. Bu sayfadaki sınırlar, hedefin 445 kapısına ulaşılamadığında kullanılan WinRM listesi içindir.
+
 Uygulama listesi yerel HKLM görünümü ile WOW6432Node görünümünden sırayla kayıt alır. Native etiketi hedefin yerel kayıt görünümünü belirtir. İki görünümdeki aynı adlı kayıtlar ayrı tutulur. Kayıtlı adı bulunmayan anahtarlar, HKCU ve Uninstall kaydı bırakmamış yazılımlar kapsam dışıdır. Win32_Product ve MSI bakım sorgusu kullanılmaz. Kullanıcı oturumları sonraki fazdadır.
 
 ## Windows kabulü
