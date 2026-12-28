@@ -377,7 +377,7 @@ internal static class Acceptance
             HandoffKind.LocalUsers => Has(title) || title.Contains("Users and Groups (Local)"),
             HandoffKind.SystemInformation => title == "System Information" && Labels(window).Any(text => text.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)),
             // Windows 11 refuses a desktop session to the machine it runs on. Misdirected() shows that the name is followed.
-            HandoffKind.Rdp => Has(title) || Labels(window).Any(text => Has(text) || text.Contains("already have a console session in progress")),
+            HandoffKind.Rdp => Has(title) || Labels(window).Any(text => Has(text) || text.Contains("already have a console session in progress")) || CertificateOf(window),
             // It never shows the name. By address the offer is accepted: the target opens its own side, and because that is this
             // machine, Windows then says a session is open already. By name this machine refuses its own sign-in.
             HandoffKind.RemoteAssistance => Labels(window).Any(text =>
@@ -385,6 +385,13 @@ internal static class Acceptance
             _ => Has(title) || Labels(window).Any(Has)
         };
     }
+
+    /// <summary>
+    /// Signed in with the saved account, Remote Desktop next asks about the certificate that the target has shown. The window
+    /// with the name can be gone by then, and this one keeps the name to itself, but it does say whose certificate it is.
+    /// </summary>
+    private static bool CertificateOf(IntPtr window) => Labels(window) is var texts && texts.Any(t => t.StartsWith("Name in the certificate from the remote computer")) &&
+        texts.Contains(Environment.MachineName, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A name that does not exist must reach the console. One that ignores it would show this computer instead.</summary>
     private static void Misdirected()
