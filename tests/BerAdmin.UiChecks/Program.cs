@@ -1,6 +1,6 @@
 // Windows-only checks of the real window: every page renders, the ready commands run,
 // and screenshots are written from the live visual tree.
-// Usage: BerAdmin.UiChecks [screenshot-folder] | acceptance <target>
+// Usage: BerAdmin.UiChecks [screenshot-folder] | acceptance <target> <password-file> | separate <target> <password-file>
 using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
@@ -23,9 +23,13 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args is ["acceptance", var target])
+        if (args is ["acceptance" or "separate", _, _])
         {
-            try { Acceptance.Run(Check, target); }
+            try
+            {
+                if (args[0] == "acceptance") Acceptance.Run(Check, args[1], args[2]);
+                else Separate.Run(Check, args[1], args[2]);
+            }
             catch (Exception e) { failures.Add(e.ToString()); }
             return Report();
         }
@@ -39,8 +43,12 @@ internal static class Program
         var unhandled = new List<string>();
         app.DispatcherUnhandledException += (_, e) => { unhandled.Add(e.Exception.ToString()); e.Handled = true; };
 
+        var accounts = Directory.CreateTempSubdirectory("beradmin-accounts").FullName;
+        App.Accounts = new(Path.Combine(accounts, "accounts.dat"), new WindowsProtector());
         var window = new MainWindow { Width = 1280, Height = 860, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0 };
         window.Show();
+        // Nothing on the pictures is highlighted by a pointer that happens to be there.
+        SetCursorPos(5000, 5000);
         try
         {
             Strings();
@@ -53,9 +61,13 @@ internal static class Program
         foreach (var error in unhandled) Console.WriteLine(error);
         window.Close();
         app.Shutdown();
+        Directory.Delete(accounts, recursive: true);
 
         return Report();
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
 
     private static int Report()
     {
@@ -75,6 +87,10 @@ internal static class Program
         var keys = Toolbox.Commands.SelectMany(c => new[] { "Cmd_" + c.Id, "Cmd_" + c.Id + "_Desc" })
             .Concat(Toolbox.Scenarios.Select(s => "Scn_" + s.Id))
             .Concat(Toolbox.Tools.Select(t => "Tool_" + t.Id))
+            .Concat(Toolbox.TargetTools.SelectMany(t => new[] { "Tool_" + t.Id, "Tool_" + t.Id + "_Desc" }))
+            .Concat(TargetLists.All.SelectMany(l => l.Columns).Select(c => c.Key))
+            .Concat(new[] { 5, 86, 1219, 1311, 1326, 1327, 1330, 1331, 1909, 2 }.Select(code => RemoteComputer.Failure(code, "", "").Key))
+            .Concat(Enum.GetNames<ProbeState>())
             .Concat(Enum.GetNames<CommandCategory>().Select(n => "Cat_" + n))
             .Concat(["FindingGood", "FindingDisk", "FindingMemory", "FindingReboot", "FindingUptime"])
             .Concat(new[] { "Running", "Done", "DoneWithCode", "Canceled", "Timeout", "Failed", "Elevated" }.Select(o => "Outcome" + o))
@@ -195,47 +211,6 @@ internal static class Program
         Console.WriteLine($"  screenshot {name} {bitmap.PixelWidth}x{bitmap.PixelHeight}");
     }
 
-    /// <summary>What the list does with an answer. Acceptance reads a real one from a target.</summary>
-    private static void Applications(TargetView target)
-    {
-        static string App(string name, string version, string publisher, string installed, int size, string scope, string uninstall, bool hidden = false) =>
-            System.Text.Json.JsonSerializer.Serialize(new { Name = name, Version = version, Publisher = publisher, Installed = installed,
-                Size = size.ToString(), Scope = scope, Uninstall = uninstall, Hidden = hidden });
-        string[] apps =
-        [
-            App("Google Chrome", "143.0.7499.110", "Google LLC", "20261218", 0, "64 bit", "MsiExec.exe /X{2D0C6C1F-0B6B-3E0B-9E1D-8A5B1C2D3E4F}"),
-            App("7-Zip 26.01 (x64)", "26.01", "Igor Pavlov", "20261103", 5938, "64 bit", "\"C:\\Program Files\\7-Zip\\Uninstall.exe\""),
-            App("Adobe Acrobat (64-bit)", "25.001.20997", "Adobe", "20261209", 1289216, "64 bit", "MsiExec.exe /I{AC76BA86-1033-FF00-7760-BC15014EA700}"),
-            App("Microsoft Edge", "143.0.3650.96", "Microsoft Corporation", "20261220", 0, "32 bit", "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\143.0.3650.96\\Installer\\setup.exe\" --uninstall --system-level"),
-            App("Microsoft Visual C++ 2015-2022 Redistributable (x64)", "14.44.35211", "Microsoft Corporation", "20260914", 21094, "32 bit", "\"C:\\ProgramData\\Package Cache\\{d8bbe9f9}\\VC_redist.x64.exe\" /uninstall"),
-            App("Notepad++ (64-bit x64)", "8.9.1", "Notepad++ Team", "20261027", 16384, "64 bit", "\"C:\\Program Files\\Notepad++\\uninstall.exe\""),
-            App("Visual Studio Code (User)", "1.107.1", "Microsoft Corporation", "20261215", 430080, "ATOLYE\\ayse", "\"C:\\Users\\ayse\\AppData\\Local\\Programs\\Microsoft VS Code\\unins000.exe\""),
-            App("Microsoft Visual C++ 2022 X64 Minimum Runtime", "14.44.35211", "Microsoft Corporation", "20260914", 2048, "64 bit", "MsiExec.exe /I{86AB2CC9}", hidden: true)
-        ];
-        target.Show(InstalledApps.Parse($$"""{"Machine":"PC-07","Apps":[{{string.Join(",", apps)}}]}"""));
-        Pump(300);
-        string[] Names() => target.ListGrid.Items.Cast<InstalledApp>().Select(a => a.Name).ToArray();
-        Check("application list is sorted and leaves hidden entries out", Names() is { Length: 7 } names && names[0].StartsWith("7-Zip"));
-        Check("application list says which computer it is", target.InventoryResultText.Text.StartsWith("PC-07"));
-        target.AppHidden.IsChecked = true;
-        Check("hidden entries can be shown", Names().Length == 8);
-        target.AppSearch.Text = "microsoft code";
-        Check("search narrows the list", Names() is ["Visual Studio Code (User)"]);
-        Press(target.AppCopy);
-        var copied = Clipboard.GetText().Split(Environment.NewLine);
-        Check("copied list has a header and the shown rows", copied.Length == 2 && copied.All(line => line.Split('\t').Length == 7) && copied[1].Contains("\t420,0\t"));
-        Language(target);
-        target.AppSearch.Text = "";
-        target.AppHidden.IsChecked = false;
-    }
-
-    private static void Language(TargetView target)
-    {
-        App.SetLanguage(true);
-        Check("application list follows the language", (string)target.ListGrid.Columns[2].Header == "Publisher" && target.ListGrid.Items.Count == 1);
-        App.SetLanguage(false);
-    }
-
     /// <summary>The first-use window. Acceptance presses its button.</summary>
     private static void PsExecDialog(MainWindow owner, string folder)
     {
@@ -252,17 +227,275 @@ internal static class Program
     private static void Pages(MainWindow window, string folder)
     {
         void Shot(string name) => Program.Shot(window, folder, name);
+        Accounts(window, Shot);
+        Connecting(window, Shot);
+        Remote(window, Shot);
+        PsExecDialog(window, folder);
+        Local(window);
 
-        window.Navigate(AppPage.Overview);
-        Pump(1500);
-        Check("overview filled", window.Overview.Stats.Children.Count == 6 && window.Overview.Findings.Children.Count > 0);
-        Shot("genel-bakis");
+        App.SetTheme(true);
+        window.Open(new FakeComputer());
+        Shot("genel-bakis-koyu");
+        window.Navigate(AppPage.Commands);
+        Press(Run(window.Commands, "IpConfig"));
+        Until(() => window.Commands.Output.CopyButton.Visibility == Visibility.Visible, 10);
+        Shot("hazir-komutlar-koyu");
+        window.Leave();
+        window.TargetPage.Host.Text = "pc-0427";
+        window.TargetPage.Account.IsDropDownOpen = true;
+        Shot("uzak-bilgisayar-koyu");
+        window.TargetPage.Account.IsDropDownOpen = false;
+
+        App.SetLanguage(true);
+        window.Open(new FakeComputer());
+        Pump(300);
+        Check("english switches built text", Find<TextBlock>(window.Overview).Any(t => t.Text == "What needs attention") &&
+            window.Session.Details.Text.Contains("Account:"));
+        Shot("overview-en-dark");
+        window.Navigate(AppPage.Tools);
+        Check("english switches the tools", Find<TextBlock>(window.Tools).Any(t => t.Text == "Open in their own window"));
+        Shot("tools-en-dark");
+        App.SetLanguage(false);
+        App.SetTheme(false);
+        window.Leave();
+    }
+
+    private static Button Run(CommandsView commands, string id) => Named(commands.List, "Run_" + id);
+    private static Button Named(DependencyObject root, string id) =>
+        Find<Button>(root).First(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == id);
+
+    /// <summary>The page for the administrator accounts, with Windows' real data protection underneath.</summary>
+    private static void Accounts(MainWindow window, Action<string> shot)
+    {
+        Check("the first page asks for the computer", window.NavTarget.IsChecked == true && window.TargetPage.IsVisible && !window.Workspace.IsVisible && !window.Session.IsVisible);
+        var target = window.TargetPage;
+        Check("without an account the Windows session is used", target.Account.Items.Count == 1 && target.Account.SelectedItem is AccountChoice { Account: null });
+        Press(target.AddAccount);
+        Pump(300);
+        var page = window.AccountsPage;
+        Check("adding an account opens its page", page.IsVisible && page.Editor.IsVisible && !target.IsVisible);
+        Press(page.Save);
+        Check("an empty account is refused", page.Problem.IsVisible && page.Problem.Text == App.Text("AccountNeedsName") && App.Accounts.Accounts.Count == 0);
+        (page.AccountName.Text, page.Domain.Text, page.User.Text, page.Password.Password) = ("Atölye yönetici", "ATOLYE", "destek.admin", "Örnek-Şifre 1");
+        Press(page.Save);
+        Pump(300);
+        Check("the new account is chosen for the connection", target.IsVisible && target.Account.SelectedItem is AccountChoice { Name: "Atölye yönetici", Detail: @"ATOLYE\destek.admin", Account: not null } &&
+            target.Account.Items.Count == 2);
+        Check("Windows data protection keeps and returns the password", App.Accounts.Password(App.Accounts.Accounts[0]) == "Örnek-Şifre 1");
+        Check("the password box does not keep it", page.Password.Password == "");
+
+        window.Navigate(AppPage.Accounts);
+        page.StartNew();
+        (page.AccountName.Text, page.Domain.Text, page.User.Text, page.Password.Password) = ("Şube yerel yönetici", "", "Administrator", "x");
+        Press(page.Save);
+        page.StartNew();
+        (page.AccountName.Text, page.User.Text, page.Password.Password) = ("şube YEREL yönetici", "y", "y");
+        Press(page.Save);
+        Check("a name can be used once", page.Problem.Text == App.Text("AccountNameTaken") && App.Accounts.Accounts.Count == 2);
+        (page.AccountName.Text, page.Domain.Text, page.User.Text, page.Password.Password) = ("Merkez yönetici", "MERKEZ", "adm.destek", "Örnek-Şifre 2");
+        page.Problem.Visibility = Visibility.Collapsed;
+        shot("yetkili-hesaplar");
+        Press(page.Save);
+        Check("three accounts are listed", page.Cards.Children.Count == 3 && !page.Editor.IsVisible);
+        Press(Find<Button>(page.Cards).First());
+        Pump(300);
+        Check("editing shows everything but the password", page.AccountName.Text == "Atölye yönetici" && page.Domain.Text == "ATOLYE" && page.Password.Password == "" && page.KeepPassword.IsVisible);
+        page.User.Text = "destek.adm";
+        Press(page.Save);
+        Check("editing keeps the password", App.Accounts.Find("Atölye yönetici") is { User: "destek.adm" } edited && App.Accounts.Password(edited) == "Örnek-Şifre 1");
+        window.Navigate(AppPage.Target);
+    }
+
+    private static void Connecting(MainWindow window, Action<string> shot)
+    {
+        var target = window.TargetPage;
+        Check("nothing to connect to yet", !target.Connect.IsEnabled && !target.Tests.IsEnabled);
+        foreach (var wrong in new[] { "8.8.8.8", "pc & calc" })
+        {
+            target.Host.Text = wrong;
+            Press(target.Connect);
+            Check($"[{wrong}] is refused", target.Result.IsVisible && target.Result.Text == App.Text("Invalid") && !target.Tests.IsEnabled && !window.Workspace.IsVisible);
+        }
+
+        // The tests run from here and need neither an account nor a connection.
+        var address = PrivateAddress() ?? "10.0.0.1";
+        target.Host.Text = address;
+        Check("typing takes the last message away", !target.Result.IsVisible && target.Connect.IsEnabled && target.Tests.IsEnabled);
+        var before = App.Log.Entries.Count;
+        Press(target.Tests.Children.OfType<Button>().First());
+        Until(() => App.Log.Entries.Count > before, 30);
+        Check("connection test runs", target.TestOutput.Body.Text.Contains("> ping -n 4 " + address));
+        target.Host.Text = "dns.google";
+        before = App.Log.Entries.Count;
+        Press(target.Tests.Children.OfType<Button>().First());
+        Until(() => target.Result.IsVisible, 10);
+        var refusals = new[] { "Ambiguous", "OutsideLab", "DnsFailed", "DnsTimedOut" }.Select(App.Text);
+        Check("public name is refused: " + target.Result.Text, App.Log.Entries.Count == before && refusals.Contains(target.Result.Text));
+        target.TestOutput.Visibility = Visibility.Collapsed;
+
+        var asked = new List<(string, string?)>();
+        var answer = new TaskCompletionSource<IConnectedComputer>();
+        target.Connector = (input, account, step, cancellation) =>
+        {
+            asked.Add((input, account?.Name));
+            step("StepSignIn");
+            return answer.Task.WaitAsync(cancellation);
+        };
+        target.Host.Text = " pc-0427 ";
+        target.Select("Atölye yönetici");
+        shot("uzak-bilgisayar");
+        Press(target.Connect);
+        Pump(200);
+        Check("the chosen account is used and the step is shown", asked.SequenceEqual([("pc-0427", "Atölye yönetici")]) && target.Result.Text == App.Text("StepSignIn"));
+        Check("while connecting nothing else can be changed", !target.Form.IsEnabled && !target.Connect.IsEnabled && target.Cancel.IsVisible);
+        Press(target.Cancel);
+        Pump(300);
+        Check("connecting can be given up", target.Result.Text == App.Text("ConnectCanceled") && target.Connect.IsEnabled && !target.Cancel.IsVisible && !window.Workspace.IsVisible);
+        answer = new();
+        Press(target.Connect);
+        answer.SetException(RemoteComputer.Failure(1326, "", ""));
+        Pump(300);
+        Check("a wrong password is named", target.Result.Text.Contains("1326") && !window.Workspace.IsVisible);
+        answer = new();
+        Press(target.Connect);
+        var computer = new FakeComputer();
+        answer.SetResult(computer);
+        Pump(500);
+        Check("connecting opens the computer's pages", window.Workspace.IsVisible && window.NavOverview.IsChecked == true && window.Session.IsVisible && window.WorkspaceName.Text == FakeComputer.Name);
+        Check("the account is offered again the next time", App.Accounts.Last == "Atölye yönetici");
+    }
+
+    private static void Remote(MainWindow window, Action<string> shot)
+    {
+        var computer = new FakeComputer();
+        window.Open(computer);
+        Pump(300);
+        var session = window.Session;
+        Check("the bar names computer, address and account", session.Computer.Text == FakeComputer.Name && session.Details.Text.Contains("10.20.4.27") &&
+            session.Details.Text.Contains("Atölye yönetici") && session.Remote.IsVisible);
+        var stats = Find<TextBlock>(window.Overview.Stats).Select(t => t.Text).ToArray();
+        Check("the overview is the remote computer's", window.Overview.Stats.Children.Count == 6 && stats.Contains(FakeComputer.Name) && stats.Contains(@"ATOLYE\ayse.yilmaz") &&
+            !stats.Contains(Environment.MachineName) && window.Overview.Disks.Children.Count == 4 && window.Overview.Findings.Children.Count == 3);
+        shot("genel-bakis");
+        Press(window.Overview.Refresh);
+        Pump(300);
+        Check("refreshing reads again", window.Overview.Findings.Children.Count == 2);
+        foreach (var button in new[] { session.PowerShell, session.CommandPrompt, session.ShareC, session.Rdp }) { Press(button); Pump(100); }
+        Check("the bar opens windows for the computer", computer.Opened.SequenceEqual([HandoffKind.PowerShell, HandoffKind.CommandPrompt, HandoffKind.ShareC, HandoffKind.Rdp]) &&
+            session.Note.Text.EndsWith(App.Text("ClientStarted")));
+        computer.Fail = RemoteComputer.Failure(5, "", "");
+        Press(session.ShareC);
+        Pump(200);
+        Check("a refusal is explained in the bar", session.Note.Text.Contains(App.Text("SignInDenied")));
+        computer.Fail = null;
+
+        window.Navigate(AppPage.Tools);
+        Pump(300);
+        Check("the message does not follow to the next page", !session.Note.IsVisible);
+        var tools = window.Tools;
+        Check("every tool is offered for the computer", Find<Button>(tools.Groups).Count() == Toolbox.TargetTools.Count && Find<Button>(tools.Groups).All(b => b.IsEnabled));
+        shot("windows-araclari");
+        computer.Opened.Clear();
+        foreach (var tool in Toolbox.TargetTools.Where(t => t.Console is not null)) { Press(Named(tools.Groups, "Open_" + tool.Id)); Pump(100); }
+        Check("console tiles open their console", computer.Opened.SequenceEqual(Toolbox.TargetTools.Where(t => t.Console is not null).Select(t => t.Console!.Value)));
+        foreach (var tool in Toolbox.TargetTools.Where(t => t.List is not null))
+        {
+            var list = TargetLists.Get(tool.List!);
+            Press(Named(tools.Groups, "Open_" + tool.Id));
+            Until(() => tools.List.Grid.Items.Count > 0, 10);
+            Check("list opens: " + tool.Id, tools.List.IsVisible && !tools.Overview.IsVisible && computer.Bodies[^1] == list.Body && tools.List.Grid.Columns.Count == list.Columns.Length &&
+                tools.List.Grid.Items.Count >= 3 && tools.List.State.Text.StartsWith(FakeComputer.Name) && tools.List.Heading.Text == App.Text("Tool_" + tool.Id));
+            if (list == TargetLists.Applications) Applications(tools.List, shot);
+            if (list == TargetLists.Processes) Processes(tools.List, shot);
+            Press(tools.List.Back);
+            Check("back to the tools: " + tool.Id, tools.Overview.IsVisible && !tools.List.IsVisible);
+        }
+        computer.Fail = new FormatException();
+        Press(Named(tools.Groups, "Open_Firewall"));
+        Pump(300);
+        Check("an unreadable answer shows no rows", tools.List.Grid.Items.Count == 0 && tools.List.State.Text == App.Text("ListUnread") && tools.List.Reload.IsEnabled);
+        computer.Fail = null;
 
         window.Navigate(AppPage.Commands);
         Pump(300);
         var commands = window.Commands;
-        var total = Toolbox.Commands.Count(c => !c.NeedsTarget);
-        Check("all ready commands listed", commands.List.Children.Count == total);
+        Check("every ready command is offered for the computer", commands.List.Children.Count == Toolbox.Commands.Count(c => !c.NeedsTarget) &&
+            commands.Help.Text.Contains(FakeComputer.Name) && commands.Help.Text.Contains("Atölye yönetici"));
+        Check("no administrator prompt of this computer is announced", !Find<TextBlock>(commands.List).Any(t => t.Text == App.Text("BadgeAdmin")));
+        foreach (var id in Toolbox.Commands.Where(c => !c.NeedsTarget && !c.ChangesSystem).Select(c => c.Id))
+        {
+            var before = App.Log.Entries.Count;
+            Press(Run(commands, id));
+            Until(() => App.Log.Entries.Count > before, 10);
+            Check("command goes to the computer: " + id, computer.Bodies[^1] == Toolbox.Command(id).TargetBody && commands.Output.Heading.Text.Contains(FakeComputer.Name) &&
+                App.Log.Entries[^1].Title.Contains(FakeComputer.Name));
+        }
+        Press(Run(commands, "IpConfig"));
+        Until(() => commands.Output.CopyButton.IsVisible, 10);
+        Check("the computer's answer is shown", commands.Output.Body.Text.Contains("10.20.4.27(Preferred)") && commands.Output.State.Text == App.Text("OutcomeDone"));
+        shot("hazir-komutlar");
+        computer.Hold = new();
+        Press(Run(commands, "Netstat"));
+        Pump(400);
+        Check("output appears while the command runs", commands.Output.Body.Text.Contains("half of the answer") && commands.Output.StopButton.IsVisible);
+        Press(commands.Output.StopButton);
+        Pump(300);
+        Check("a running command can be stopped", computer.Canceled == 1 && commands.Output.State.Text == App.Text("OutcomeCanceled"));
+        Press(Run(commands, "Netstat"));
+        Pump(200);
+
+        window.Navigate(AppPage.History);
+        Check("history holds the runs with their computer", window.History.Report.Text.Contains("> ipconfig /all") && window.History.Report.Text.Contains(FakeComputer.Name + " (Atölye yönetici)"));
+        Check("no page of the computer is hidden behind the bar", !session.IsVisible);
+        shot("oturum-kaydi");
+
+        window.Navigate(AppPage.Overview);
+        Press(session.Close);
+        Pump(300);
+        Check("disconnecting stops the work and closes the pages", computer is { Disposed: true, Canceled: 2 } && !window.Workspace.IsVisible && !session.IsVisible && window.NavTarget.IsChecked == true);
+    }
+
+    private static void Applications(ListPanel panel, Action<string> shot)
+    {
+        string[] Names() => panel.Grid.Items.Cast<ListRow>().Select(r => (string)r[0]!).ToArray();
+        Check("application list is sorted and leaves hidden entries out", Names() is { Length: 7 } names && names[0].StartsWith("7-Zip"));
+        shot("uygulama-listesi");
+        panel.Hidden.IsChecked = true;
+        Check("hidden entries can be shown", Names().Length == 8);
+        panel.Search.Text = "microsoft code";
+        Check("search narrows the list", Names() is ["Visual Studio Code (User)"]);
+        Press(panel.Copy);
+        var copied = Clipboard.GetText().Split(Environment.NewLine);
+        Check("copied list has a header and the shown rows", copied.Length == 2 && copied.All(line => line.Split('\t').Length == 7) && copied[1].Contains("\t420\t"));
+        App.SetLanguage(true);
+        Check("the list follows the language", (string)panel.Grid.Columns[2].Header == "Publisher" && panel.Grid.Items.Count == 1);
+        App.SetLanguage(false);
+    }
+
+    private static void Processes(ListPanel panel, Action<string> shot)
+    {
+        Check("nothing can be ended before a row is chosen", panel.End.IsVisible && !panel.End.IsEnabled);
+        panel.Grid.Items.SortDescriptions.Add(new("[1]", System.ComponentModel.ListSortDirection.Ascending));
+        Pump(200);
+        Check("numbers are sorted as numbers", panel.Grid.Items.Cast<ListRow>().Select(r => (decimal)r[1]!).ToArray() is [3312m, 5880m, 7044m, 9120m]);
+        Check("a process number has no separators", Find<TextBlock>(panel.Grid).Any(t => t.Text == "3312"));
+        panel.Grid.SelectedIndex = 0;
+        Check("a chosen process can be ended", panel.End.IsEnabled);
+        shot("islemler");
+    }
+
+    /// <summary>The same pages for the computer in front of the user.</summary>
+    private static void Local(MainWindow window)
+    {
+        Press(window.TargetPage.Local);
+        Pump(500);
+        Check("local overview", window.Overview.Stats.Children.Count == 6 && Find<TextBlock>(window.Overview.Stats).Any(t => t.Text == Environment.MachineName) && !window.Session.Remote.IsVisible);
+        window.Navigate(AppPage.Tools);
+        Pump(200);
+        Check("all local tools listed", Find<Button>(window.Tools.Groups).Count() == Toolbox.Tools.Count);
+        window.Navigate(AppPage.Commands);
+        Pump(300);
+        var commands = window.Commands;
         commands.Search.Text = "dns";
         Pump(200);
         Check("search filters commands", commands.List.Children.Count is > 0 and < 8);
@@ -270,84 +503,15 @@ internal static class Program
         Pump(200);
         Check("search without match says so", commands.List.Children.Count == 1);
         commands.Search.Text = "";
-        commands.ShowScenario("SlowComputer");
+        window.Navigate(AppPage.Overview);
+        Press(Find<Button>(window.Overview.Scenarios).First());
         Pump(300);
-        Check("scenario shows its steps", commands.List.Children.Count == 5);
-
-        // Press a real Run button and wait for the output panel.
-        commands.ShowScenario("NoNetwork");
-        Pump(300);
-        Press(Find<Button>(commands.List).First(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "Run_IpConfig"));
-        Until(() => App.Log.Entries.Count > 0, 30);
-        Check("run button shows output", commands.Output.Body.Text.Contains("> ipconfig /all") &&
-            commands.Output.Body.Text.Length > 100);
-        Check("run is logged", App.Log.Entries.Count == 1 && App.Log.Entries[0].Output.Length > 0);
-        Shot("hazir-komutlar");
-
-        window.Navigate(AppPage.Tools);
-        Check("all tools listed", window.Tools.Tiles.Children.Count == Toolbox.Tools.Count);
-        Shot("windows-araclari");
-
-        window.Navigate(AppPage.Target);
-        Pump(300);
-        var target = window.TargetPage;
-        Check("target actions locked without consent", !target.Clients.IsEnabled && !target.RemoteCommands.IsEnabled && !target.Probe.IsEnabled);
-        target.Host.Text = "8.8.8.8";
-        target.Consent.IsChecked = true;
-        Check("public address stays locked", !target.RemoteCommands.IsEnabled && !target.Probe.IsEnabled);
-        var address = PrivateAddress() ?? "10.0.0.1";
-        target.Host.Text = address;
-        Check("new target clears consent", target.Consent.IsChecked == false && !target.Clients.IsEnabled);
-        target.Consent.IsChecked = true;
-        Check("consent unlocks target actions", target.Clients.IsEnabled && target.RemoteCommands.IsEnabled && target.Probe.IsEnabled);
+        Check("scenario shows its steps", window.NavCommands.IsChecked == true && commands.List.Children.Count == 5);
         var before = App.Log.Entries.Count;
-        Press(target.RemoteCommands.Children.OfType<Button>().First());
+        Press(Run(commands, "IpConfig"));
         Until(() => App.Log.Entries.Count > before, 30);
-        Check("remote quick test runs", target.RemoteOutput.Body.Text.Contains("> ping -n 4 " + address));
-        Shot("uzak-bilgisayar");
-
-        // Consoles are open to a short name too; only inventory asks for the full one.
-        target.Host.Text = "PC-07";
-        target.Consent.IsChecked = true;
-        Check("short name unlocks consoles", target.Clients.IsEnabled && !target.Inventory.IsEnabled);
-        Check("remote PowerShell, CMD and the application list are offered",
-            target.RemotePowerShell.IsEnabled && target.RemoteCmd.IsEnabled && target.InstalledAppsButton.IsEnabled);
-        target.Sections.SelectedIndex = 3;
-        Check("a short name is enough for the application list", target.Inventory.IsEnabled);
-        Applications(target);
-        Shot("uygulama-listesi");
-        target.Sections.SelectedIndex = 0;
-        Check("another section takes the list away", target.ListGrid.Items.Count == 0 && target.AppTools.Visibility == Visibility.Collapsed);
-        PsExecDialog(window, folder);
-
-        // A name that does not lead to one private address gets no command at all.
-        target.Host.Text = "dns.google";
-        target.Consent.IsChecked = true;
-        before = App.Log.Entries.Count;
-        Press(target.RemoteCommands.Children.OfType<Button>().First());
-        Until(() => target.RemoteCommands.IsEnabled && target.Result.Text != App.Text("VerifyClient"), 10);
-        Pump(1000);
-        var refusals = new[] { "Ambiguous", "OutsideLab", "DnsFailed", "DnsTimedOut" }.Select(App.Text);
-        Check("public name is refused: " + target.Result.Text,
-            App.Log.Entries.Count == before && refusals.Contains(target.Result.Text));
-
-        window.Navigate(AppPage.History);
-        Check("history holds the runs", window.History.Report.Text.Contains("ipconfig /all"));
-        Shot("oturum-kaydi");
-
-        App.SetTheme(true);
-        window.Navigate(AppPage.Overview);
-        Shot("genel-bakis-koyu");
-        window.Navigate(AppPage.Commands);
-        Shot("hazir-komutlar-koyu");
-
-        App.SetLanguage(true);
-        window.Navigate(AppPage.Overview);
-        Pump(300);
-        Check("english switches built text", Find<TextBlock>(window.Overview).Any(t => t.Text == "What needs attention"));
-        Shot("overview-en-dark");
-        App.SetLanguage(false);
-        App.SetTheme(false);
+        Check("a local command runs here", commands.Output.Body.Text.Contains("> ipconfig /all") && commands.Output.Body.Text.Length > 100 && !App.Log.Entries[^1].Title.Contains('('));
+        window.Leave();
     }
 
     internal static IEnumerable<T> Find<T>(DependencyObject root) where T : DependencyObject

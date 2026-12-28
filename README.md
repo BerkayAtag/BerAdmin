@@ -4,9 +4,9 @@
 
 ### [⬇ BerAdmin'i indir (Windows 11, x64)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe)
 
-[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.1.0.md)
+[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.2.0.md)
 
-![Genel bakış](docs/images/genel-bakis.png)
+![Uzak bilgisayar](docs/images/uzak-bilgisayar.png)
 
 ## Kurulum
 
@@ -18,75 +18,81 @@
 
 - Microsoft Defender SmartScreen "Windows kişisel bilgisayarınızı korudu" uyarısını gösterebilir. Dosyayı buradan indirdiğinizden eminseniz **Ek bilgi → Yine de çalıştır** ile devam edin. Dosyanın özetini sürüm sayfasındaki `SHA256SUMS.txt` ile karşılaştırabilirsiniz.
 - Akıllı Uygulama Denetimi veya kurumunuzun Uygulama Denetimi (App Control) açıksa Windows imzasız uygulamayı engeller. BerAdmin bunu aşmaz; güvenlik ayarınızı kapatmak yerine imzalı sürümü bekleyin.
-- Kurulumsuz paketi kullanacaksanız ZIP'i açmadan önce **Özellikler → Engellemeyi kaldır** seçeneğini işaretleyin. Yoksa Windows, envanterin PowerShell betiğini durdurur.
+- Kurulumsuz paketi kullanacaksanız ZIP'i açmadan önce **Özellikler → Engellemeyi kaldır** seçeneğini işaretleyin.
 
 ## Uzak bilgisayara destek verme
 
-1. **Uzak bilgisayar** sayfasını açın.
-2. Bilgisayarın kısa adını (`PC-0142`), tam adını (`pc-0142.kurum.local`) veya özel IP adresini yazın ve yetki kutusunu işaretleyin.
-3. Konsolu, PowerShell veya CMD penceresini, kurulu uygulama listesini, hızlı testi ya da envanter bölümünü seçin.
+1. Windows'ta her gün kullandığınız hesapla oturum açın ve BerAdmin'i normal şekilde başlatın. "Farklı kullanıcı olarak çalıştır" gerekmez.
+2. **Yetkili hesaplar** sayfasında yönetici hesabınızı bir kez tanımlayın: ona vereceğiniz ad, etki alanı, kullanıcı adı ve şifre. İstediğiniz kadar hesap ekleyebilirsiniz.
+3. **Uzak bilgisayar** sayfasında bilgisayarın kısa adını (`PC-0142`), tam adını (`pc-0142.kurum.local`) veya özel IP adresini yazın, hesabı adıyla seçin ve **Bağlan**'a basın.
+4. O bilgisayarın sayfaları açılır: **Genel bakış**, **Windows araçları**, **Hazır komutlar**; üstteki çubukta **PowerShell**, **CMD**, **Dosyalar** (C$) ve **Uzak Masaüstü**. Hepsi uzak bilgisayarda, seçtiğiniz hesapla çalışır.
 
-BerAdmin, onu açan Windows hesabının yetkilerini kullanır ve parola sormaz. Ayrı bir yönetici hesabınız varsa BerAdmin simgesine **Shift + sağ tık** yapıp **Farklı kullanıcı olarak çalıştır**'ı seçin.
+Hesap seçmezseniz BerAdmin, onu açan Windows hesabının yetkilerini kullanır. Kendi bilgisayarınız için aynı sayfadaki **Bu bilgisayarda çalış** düğmesini kullanın.
 
 Hedef, bulunduğunuz yerel ağda veya VPN üzerinden erişilen bir özel ağda olmalıdır. İnternetteki genel IP adresleri kabul edilmez.
 
-| Ne açmak istiyorsunuz | Hedef bilgisayarda gereken |
+| Ne yapmak istiyorsunuz | Hedef bilgisayarda gereken |
 |---|---|
-| Uzak Masaüstü | Uzak Masaüstü açık, hesabınızın oturum açma izni var; TCP 3389 |
-| C$ / D$ | Yönetim paylaşımları açık, hesabınız yerel yönetici; TCP 445 |
-| Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi | Hesabınız yerel yönetici; [Remote Event Log Management ve Remote Service Management](https://learn.microsoft.com/windows-server/administration/server-core/server-core-manage#managing-with-microsoft-management-console) güvenlik duvarı kural grupları açık |
-| PowerShell, CMD, kurulu uygulamalar | Yönetim paylaşımları açık, hesabınız yerel yönetici; TCP 445. WinRM gerekmez. |
+| Bağlanma, genel bakış, hazır komutlar, listeler, PowerShell, CMD, Kayıt Defteri | Hesap yerel yönetici, yönetim paylaşımları açık; TCP 445. WinRM gerekmez. |
+| C$ / D$ | Aynı koşullar |
+| Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Yerel Kullanıcılar, Grup İlkesi, Sistem Bilgisi | Hesap yerel yönetici; [uzaktan yönetim](https://learn.microsoft.com/windows-server/administration/server-core/server-core-manage#managing-with-microsoft-management-console) güvenlik duvarı kural grupları açık (olay günlüğü, hizmet, WMI) |
+| Uzak Masaüstü | Uzak Masaüstü açık, hesabın oturum açma izni var; TCP 3389 |
 | Uzaktan Yardım | "Uzaktan Yardım Sun" grup ilkesi ve yardımcı listesinde hesabınız |
-| Salt okunur envanterin diğer bölümleri | Etki alanı üyesi bilgisayar, WinRM açık; TCP 5986 (HTTPS) veya 5985. Hedefi tam adıyla yazın. |
+
+TCP 445 kapalıysa veya PsExec engelleniyorsa BerAdmin kendiliğinden WinRM'i (5986, sonra 5985) dener. Ayrıntılar: [uzaktan çalışma](docs/Oturum-ve-gecis.md).
+
+### Yetkili hesaplar nerede durur
+
+Hesaplar `%LOCALAPPDATA%\BerAdmin\accounts.dat` dosyasında, Windows'un [veri koruma özelliğiyle (DPAPI)](https://learn.microsoft.com/dotnet/standard/security/how-to-use-data-protection) şifreli saklanır. Dosyayı yalnız sizin Windows hesabınız, yalnız bu bilgisayarda açabilir; başka bilgisayara kopyalanırsa açılmaz. Şifre ekranda, komut satırında veya oturum kaydında görünmez. Sizin Windows oturumunuzla çalışan bir program aynı şifreyi açabilir; bu yüzden bilgisayarınızı kilitlemeden bırakmayın ve ortak bir Windows hesabında yetkili hesap tanımlamayın.
 
 ### PsExec
 
-Uzak PowerShell, CMD ve uygulama listesi Microsoft'un ücretsiz [PsExec](https://learn.microsoft.com/sysinternals/downloads/psexec) aracıyla çalışır. [Lisansı](https://learn.microsoft.com/sysinternals/license-terms) dağıtılmasına izin vermediği için BerAdmin paketinde yer almaz. Bu düğmelerden birine ilk bastığınızda BerAdmin onayınızı alır, PsExec'i Microsoft'tan indirir ve Microsoft imzasını doğrular. Sonraki kullanımlarda bir şey sormaz.
+Uzak bilgisayardaki işler Microsoft'un ücretsiz [PsExec](https://learn.microsoft.com/sysinternals/downloads/psexec) aracıyla yapılır. [Lisansı](https://learn.microsoft.com/sysinternals/license-terms) dağıtılmasına izin vermediği için BerAdmin paketinde yer almaz. İlk bağlantıda BerAdmin onayınızı alır, PsExec'i Microsoft'tan indirir ve Microsoft imzasını doğrular. Sonraki kullanımlarda bir şey sormaz.
 
 **İndirme çalışmazsa** [PSTools.zip](https://download.sysinternals.com/files/PSTools.zip) dosyasını kendiniz indirin ve içindeki `PsExec64.exe` dosyasını şu klasöre koyun:
 
     %LOCALAPPDATA%\BerAdmin
 
-Aynı pencere klasörün tam yolunu gösterir ve **Klasörü aç** düğmesiyle açar. BerAdmin'i farklı bir kullanıcıyla çalıştırıyorsanız klasör o kullanıcınındır.
+Aynı pencere klasörün tam yolunu gösterir ve **Klasörü aç** düğmesiyle açar.
 
-PsExec, oturum süresince hedefte `PSEXESVC` adlı geçici bir hizmet çalıştırır. Bazı antivirüs ve güvenlik ürünleri bunu engeller veya alarm üretir. Kurumunuz PsExec'i engelliyorsa BerAdmin bunu aşmaz; güvenlik ekibinizden izin isteyin.
-
-### Envanter
-
-Envanter önce 5986'yı dener. Orada dinleyen yoksa Windows'un varsayılan yönetim portu 5985'i kullanır. İki portta da kimlik doğrulama ve trafik şifrelemesi Kerberos'ladır. Ayrıntılar [envanter önkoşullarında](docs/Envanter-onkosullari.md).
+PsExec, çalıştığı sürece hedefte `PSEXESVC` adlı geçici bir hizmet çalıştırır. Bazı antivirüs ve güvenlik ürünleri bunu engeller veya alarm üretir. Kurumunuz PsExec'i engelliyorsa BerAdmin bunu aşmaz; güvenlik ekibinizden izin isteyin.
 
 ## Neler hazır geliyor
 
 | Sayfa | İçerik |
 |---|---|
-| Genel bakış | Bu bilgisayarın sürümü, çalışma süresi, bellek, disk ve bekleyen yeniden başlatma uyarıları |
-| Uzak bilgisayar | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım; hedefte istediğiniz komutu yazabileceğiniz PowerShell ve CMD penceresi; kurulu uygulamaların aranabilir listesi (sürüm, yayımcı, tarih, boyut, kaldırma komutu); ping, rota, DNS, port ve oturum testleri; 13 bölümlü salt okunur envanter |
-| Hazır komutlar | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune komutları; 6 sık sorun akışı (uzak testlerle birlikte 37 komut) |
-| Windows araçları | 18 yerleşik yönetim aracı |
+| Uzak bilgisayar | Bilgisayar ve hesap seçimi; bağlanmadan önce kullanabileceğiniz ping, rota, DNS ve port testleri |
+| Genel bakış | Bağlı bilgisayarın Windows sürümü, oturumu açık kullanıcısı, çalışma süresi, belleği, diskleri, modeli ve seri numarası; dikkat isteyenler ve 6 sık sorun akışı |
+| Windows araçları | 24 araç: ayrı pencerede açılan 10 yönetim aracı; programlar, görev yöneticisi (işlem sonlandırma dahil), aygıtlar, diskler, görevler, ağ, güvenlik duvarı, sertifikalar, olaylar ve diğerleri için aranabilir, kopyalanabilir 13 liste; disk temizleme |
+| Hazır komutlar | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune için 33 komut |
+| Yetkili hesaplar | Şifreli saklanan, adını sizin verdiğiniz yönetici hesapları |
 | Oturum kaydı | Çalıştırılanların destek kaydına eklenebilecek metin raporu |
 
 Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 
-| Hazır komutlar | Uzak bilgisayar |
+| Genel bakış | Windows araçları |
 |---|---|
-| ![Hazır komutlar](docs/images/hazir-komutlar.png) | ![Uzak bilgisayar](docs/images/uzak-bilgisayar.png) |
-| **Hedefteki kurulu uygulamalar** | **Windows araçları** |
-| ![Hedefteki kurulu uygulamalar](docs/images/uygulama-listesi.png) | ![Windows araçları](docs/images/windows-araclari.png) |
+| ![Uzak bilgisayarın genel bakışı](docs/images/genel-bakis.png) | ![Windows araçları](docs/images/windows-araclari.png) |
+| **Hazır komutlar** | **Yetkili hesaplar** |
+| ![Hazır komutlar](docs/images/hazir-komutlar.png) | ![Yetkili hesaplar](docs/images/yetkili-hesaplar.png) |
+| **Programlar** | **Görev yöneticisi** |
+| ![Uzak bilgisayardaki programlar](docs/images/uygulama-listesi.png) | ![Uzak bilgisayardaki işlemler](docs/images/islemler.png) |
 
 ## Güvenlik yaklaşımı
 
 - **BerAdmin'in kendisi yalnız sabit komut çalıştırır.** [Katalogdaki](src/BerAdmin.Core/Toolbox.cs) komutlar System32 içindeki tam yoluyla çalışır; içlerine yalnız doğrulanmış hedef adı veya adresi yazılır.
-- **Serbest komut ayrı pencerededir.** PowerShell ve CMD düğmeleri PsExec ile hedefe bağlı bir pencere açar. Yazdıklarınız hedefte sizin yetkinizle çalışır; BerAdmin bunları görmez ve kaydetmez. Bağlantı yoksa pencere bunu söyler ve kapanır, komutunuz yanlışlıkla kendi bilgisayarınızda çalışmaz.
-- **Önce onay ister.** Ayar değiştiren veya yönetici isteyen komutlar sorar. Yönetici yetkisi Windows UAC ile alınır ve sonuç ayrı yönetici penceresinde görünür.
-- **Uzak işlemler özel ağla sınırlıdır.** Girilen ad tek bir özel adrese çözülmezse hiçbir şey çalışmaz.
-- **PsExec yalnız Microsoft imzasıyla çalışır.** Dosya her kullanımdan önce denetlenir; değiştirilmiş veya başka bir program çalıştırılmaz.
-- **Uygulama listesi yalnız okur.** Kaldırma komutunu gösterir, çalıştırmaz. Yanıt için hedefin `Windows\Temp` klasörüne yazılan dosya okunduktan sonra silinir.
-- **Parola saklanmaz.** Güvenlik duvarı kuralı açılmaz, kurumun PowerShell ilkesi aşılmaz.
+- **Hangi bilgisayarda olduğunuz hep görünür.** Bağlıyken üstteki çubuk bilgisayarı, adresini ve hesabı gösterir. Ayar değiştiren her komut, hangi bilgisayarda ve hangi hesapla çalışacağını yazarak sorar.
+- **Serbest komut ayrı pencerededir.** PowerShell ve CMD düğmeleri hedefe bağlı bir pencere açar; BerAdmin yazdıklarınızı görmez ve kaydetmez. Bağlantı yoksa pencere bunu söyler ve kapanır, komutunuz yanlışlıkla kendi bilgisayarınızda çalışmaz.
+- **Şifreler şifreli saklanır** ve yalnız Windows'un oturum açma işlevlerine verilir; PsExec'in veya başka bir programın komut satırına yazılmaz.
+- **Uzak işlemler özel ağla sınırlıdır.** Girilen ad tek bir özel adrese çözülmezse bağlanılmaz. Ad sonradan başka bir adrese dönerse yeni komut çalışmaz.
+- **PsExec yalnız Microsoft imzasıyla çalışır.** Dosya her bağlantıdan önce denetlenir; değiştirilmiş veya başka bir program çalıştırılmaz.
+- **Hedefte dosya bırakmaz.** Yanıt için `Windows\Temp` klasörüne yazılan dosya okunduktan sonra silinir. Durdurduğunuz komut hedefte de sonlandırılır.
+- **Kurumun kuralları aşılmaz.** Güvenlik duvarı kuralı açılmaz, PowerShell ilkesi veya antivirüs atlatılmaz.
 - **Oturum kaydı yalnız bellekte tutulur.** Siz kaydetmedikçe diske yazılmaz. Rapor komut çıktılarını içerir; paylaşmadan önce gözden geçirin.
 
 ## Bu sürümün sınırları
 
-Aynı anda tek hedefle çalışır. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.1.0.md) yazar.
+Aynı anda tek hedefle çalışır. Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı ve Güvenlik Duvarı'nın Windows'taki kendi pencereleri başka bilgisayara yönlendirilemez; BerAdmin onların yerine uzak bilgisayardan okunan listeleri gösterir ve bu listelerden ayar değiştirilmez. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.2.0.md) yazar.
 
 ## Geliştirme
 

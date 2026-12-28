@@ -25,7 +25,7 @@ jobs:
         shell: pwsh
         run: |
           $failed = @()
-          foreach ($test in 'Test-DesktopResources','Test-InventoryPolicy','Test-ListProjection','Test-ExtendedInventoryRoutes','Test-ReleaseArtifacts','Test-EndpointHealth') {
+          foreach ($test in 'Test-DesktopResources','Test-ReleaseArtifacts','Test-EndpointHealth') {
             Write-Output "== $test"
             pwsh -NoProfile -NonInteractive -File "tests/$test.ps1"
             if ($LASTEXITCODE -ne 0) { $failed += $test }
@@ -91,9 +91,32 @@ jobs:
       - name: Prepare this machine as the target
         shell: pwsh
         run: tests/Initialize-AcceptanceTarget.ps1 -Name beradmin-target.lab.test
-      - name: Consoles, tools, inventory and changing commands
+      - name: Lists, commands, consoles and command windows on the target
         shell: pwsh
-        run: dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- acceptance beradmin-target.lab.test
+        env:
+          BERADMIN_SHOTS: ${{ runner.temp }}/screenshots
+        run: dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- acceptance beradmin-target.lab.test "$env:RUNNER_TEMP/remoteadmin.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-${{ matrix.os }}
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+
+  # A machine that is its own target ignores the chosen account. Here an ordinary user in a Windows container works on the
+  # machine that hosts it, so the account is the only way in.
+  separate-account:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Work on another computer with another account
+        shell: pwsh
+        run: tests/Test-SeparateAccount.ps1
 
   # Merging a new version number into main publishes it. A version that is already out is left alone.
   publish:

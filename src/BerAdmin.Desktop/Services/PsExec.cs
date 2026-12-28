@@ -1,23 +1,14 @@
 using System;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using BerAdmin.Core;
 using Microsoft.Win32;
 
 namespace BerAdmin.Desktop;
-
-/// <param name="code">What PsExec ended with: a Windows error when it could not reach the target.</param>
-internal sealed class PsExecFailure(int code, string message) : Exception(message)
-{
-    public int Code { get; } = code;
-}
 
 /// <summary>
 /// Microsoft's PsExec. Its licence does not let others hand it out, so it is not part of BerAdmin: it is downloaded from
@@ -86,58 +77,5 @@ internal static class PsExec
         var output = await process.StandardOutput.ReadToEndAsync();
         await process.WaitForExitAsync();
         return output.Trim() == "genuine";
-    }
-
-    /// <summary>What is installed on the target. Nothing changes there apart from PsExec's own service and one file, both temporary.</summary>
-    public static Task<InstalledApps> ReadApplicationsAsync(string path, string name, CancellationToken cancellation) => Task.Run(async () =>
-    {
-        var file = $"BerAdmin-{Guid.NewGuid():N}.json";
-        var answer = $@"\\{name}\ADMIN$\Temp\{file}";
-        string[] arguments = ["-accepteula", "-nobanner", @"\\" + name, "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
-            "-InputFormat", "None", "-Command", InstalledApps.Script(file)];
-        try
-        {
-            var (code, message) = await RunAsync(path, arguments, cancellation);
-            // The target was reached under another name a moment ago; see RemoteShell.
-            if (code == 13)
-            {
-                await Task.Delay(TimeSpan.FromSeconds(15), cancellation);
-                (code, message) = await RunAsync(path, arguments, cancellation);
-            }
-            if (code != 0) throw new PsExecFailure(code, message);
-            return InstalledApps.Parse(await File.ReadAllTextAsync(answer, cancellation));
-        }
-        finally
-        {
-            try { File.Delete(answer); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Never written, or no longer in reach. */ }
-        }
-    }, cancellation);
-
-    private static async Task<(int Code, string Message)> RunAsync(string path, string[] arguments, CancellationToken cancellation)
-    {
-        var start = new ProcessStartInfo(path)
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
-        };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        using var process = new Process { StartInfo = start };
-        process.Start();
-        process.StandardInput.Close();
-        try
-        {
-            var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellation);
-            var errors = process.StandardError.ReadToEndAsync(cancellation);
-            await Task.WhenAll(output, errors, process.WaitForExitAsync(cancellation));
-            // PsExec reports its steps here as well; what went wrong comes last.
-            var lines = (await errors).Split('\r', '\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.EndsWith("...")).TakeLast(2);
-            return (process.ExitCode, string.Join(" ", lines));
-        }
-        finally
-        {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-            catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
-        }
     }
 }

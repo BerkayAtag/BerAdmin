@@ -1,53 +1,78 @@
-# Windows oturum açma kayıtları ve istemci geçişleri
+# Uzaktan çalışma
 
-## Oturumlar
+Bağlandığınız bilgisayarda bir şeyin nasıl çalıştığı, neye ihtiyaç duyduğu ve hata alınca nereye bakılacağı.
 
-Yetkili hedefi seçin, onay kutusunu işaretleyin ve Oturumlar sekmesinde **Seçili listeyi oku** düğmesine basın. Kaynak, root/cimv2 altındaki Win32_LogonSession ve Win32_LoggedOnUser ile ilişkili Win32_Account kayıtlarıdır. Etkileşimli (2), uzak etkileşimli (10), önbellekli etkileşimli (11) ve önbellekli uzak etkileşimli (12) türleri okunur. Hesap, oturum açma kimliği ve sayısal tür ayrı sütunlardadır. Kimlik, WMI logon kimliğidir; RDP bağlantı durumu veya masaüstü oturum numarası bu sorgudan çıkarılamaz. Hesap ilişkisi dönmeyen kayıtta — gösterilir. Sıfır sonuç, yetki reddi ve sağlayıcı hatası ayrı gösterilir.
+## Yetkili hesaplar
 
-WinRM (TCP 5986 veya 5985), Kerberos, doğrulanmış FQDN, HTTPS’te geçerli sertifika, Winmgmt ve ilgili sınıf/ilişki okuma izinleri gerekir. Liste en çok 100 satırdır. 25 saniyelik süre bütçesi ad doğrulaması ve sorguyu kapsar. Hedef, sekme ve onay değişimi eski isteği geçersiz kılar.
+Windows'a normal hesabınızla girer, yönetici hesabını yalnız BerAdmin'de tanımlarsınız. Bilgisayarınızda o hesapla oturum açılmaz ve profil oluşmaz: BerAdmin'in başlattığı programlar sizin oturumunuzda çalışır, ağda ise seçtiğiniz hesapla kimlik gösterir (`runas /netonly` ile aynı yöntem). "Farklı kullanıcı olarak çalıştır" sırasında yaşanan ağ sürücüsü, profil ve izin sorunları bu yüzden oluşmaz.
 
-## Explorer ve Uzak Masaüstü
+| Hesap türü | Etki alanı kutusu | Kullanıcı kutusu |
+|---|---|---|
+| Etki alanı hesabı | `KURUM` veya `kurum.local` | `adm.ayse` |
+| Aynı şey, tek kutuda | boş | `KURUM\adm.ayse` veya `adm.ayse@kurum.local` |
+| Uzak bilgisayarın yerel yöneticisi | boş | `Administrator` |
 
-Üç düğmeden yalnız açmak istediğiniz istemciyi seçin. Kısa ad, tam ad veya özel IP yazabilirsiniz; adı DNS’te bulunmayan bir IP adresi olduğu gibi kullanılır. BerAdmin hedefi doğrulayıp ad, özel IP ve eylemi gösterir. Onay verilirse DNS eşleştirmesini yeniden denetler. Hedef değişmişse istemci açılmaz. İşletim sisteminin kurulu explorer.exe veya mstsc.exe dosyasına tek bir argüman verilir. Windows'un kendi istemci kimlik doğrulama politikaları ve kullanıcı etkileşimi geçerlidir.
+- Şifre kaydedilirken denenmez; yanlışsa ilk bağlantıda söylenir. Etki alanınız hatalı denemede hesabı kilitliyorsa buna dikkat edin.
+- Şifreniz değişince hesabı **Düzenle** ile açıp yenisini yazın.
+- Dosya başka bir Windows hesabına veya bilgisayara taşınamaz. Açılamayan dosya silinmez, `accounts.dat.unreadable` adıyla kenara alınır.
+- Yerel hesapla bağlanırken Windows, uzaktan gelen yerel yöneticilerin yetkisini [UAC uzak kısıtlamalarıyla](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/user-account-control-and-remote-restriction) düşürebilir. O zaman "Hedef erişimi reddetti" iletisini görürsünüz; etki alanı hesabı kullanın.
 
-| Geçiş | Hedef koşulları |
+## Bağlanma
+
+**Bağlan** sırayla şunları yapar: adı tek bir özel adrese çözer, TCP 445'i dener, seçtiğiniz hesapla `ADMIN$` paylaşımını açar, PsExec'i hazırlar ve bilgisayarın durumunu okur. Bir adım başarısız olursa hangisi olduğunu ve Windows'un hata numarasını yazar.
+
+| İleti | Ne yapmalı |
 |---|---|
-| Explorer C$ / D$ | SMB TCP 445, LanmanServer, uygun firewall kapsamı, yönetim paylaşımının varlığı, paylaşım/NTFS yetkileri ve kurumun UAC politikası. D: birimi veya D$ paylaşımı bulunmayabilir. |
-| Uzak Masaüstü | Varsayılan RDP TCP 3389, Remote Desktop Services (TermService), RDP firewall kuralı, NLA ve uzak etkileşimli oturum açma hakkı. İstemci varsayılan portu kullanır. |
+| Hedef kullanıcı adını veya şifreyi kabul etmedi (1326, 86) | Hesabı Yetkili hesaplar sayfasında düzeltin. |
+| Hedef erişimi reddetti (5) | Hesabı hedefte yerel Administrators grubuna alın veya başka hesap seçin. |
+| Hesap kilitli, devre dışı veya şifresinin süresi dolmuş | Hesabı etki alanında düzeltin. |
+| Bilgisayara başka bir hesapla zaten bağlı (1219) | Ağ sürücüsünü kesin veya bilgisayarı IP adresiyle yazın. |
+| TCP 445 kapalı, WinRM de yanıt vermiyor | Bilgisayarın açık olduğuna bakın; hedefin güvenlik duvarında ikisinden biri açılmalı. |
 
-İstemcinin başlatılması, hedefin paylaşımı açtığını veya RDP oturumunun kurulduğunu doğrulamaz. BerAdmin parola sağlamaz ve istemcideki oturumu izlemez. İstemci teslimden sonra adı yeniden çözebilir. Kullanıcı onayında görülen IP ile son uzak soketin aynı olup olmadığı Windows labında ve kurumun ağ sınırlarında doğrulanmalıdır.
+Bağlıyken üstteki çubuk bilgisayarı, adresini, hesabı ve kullanılan yolu gösterir. Her işlemden önce adın hâlâ aynı adrese gittiği denetlenir.
 
-## PowerShell ve CMD
+## Komutlar ve listeler
 
-**PowerShell** ve **CMD** düğmeleri, hedefe Microsoft'un PsExec aracıyla bağlı ayrı bir pencere açar. Hedef, diğer geçişlerdeki gibi doğrulanır ve onayınız alınır. Yazdığınız komutlar hedefte, geçerli Windows kimliğinizin yetkisiyle çalışır. BerAdmin bunları görmez ve oturum kaydına yazmaz; kayda yalnız pencerenin açıldığı eklenir.
+Hazır komutlar ve listeler PsExec ile hedefte, seçtiğiniz hesabın yetkisiyle çalışır. BerAdmin önce hedefin `Windows\Temp` klasöründe bir dosya açar, komut çıktısını oraya yazar, BerAdmin çalışırken okuyup gösterir ve sonunda siler. **Durdur** düğmesi, hedefteki komutu ve başlattıklarını da sonlandırır.
 
-PsExec BerAdmin paketinde yer almaz; ilk kullanımda onayınızla Microsoft'tan iner ve `%LOCALAPPDATA%\BerAdmin` klasöründe durur. İndirme çalışmazsa aynı pencere, dosyayı koyacağınız klasörün tam yolunu gösterir:
+- Bazı komutlar uzakta bilgisayarın kendisi için çalışır, çünkü orada sizin oturumunuz yoktur: `gpresult` ve `gpupdate` bilgisayar ilkesini, `klist` bilgisayarın kendi biletlerini kullanır.
+- Aynı bilgisayara birkaç saniye içinde iki farklı adla (örneğin önce adı, sonra IP'siyle) bağlanırsanız PsExec ilk denemede "The data is invalid" der. BerAdmin 15 saniye sonra kendiliğinden bir kez daha dener.
+- Defender'ın [PsExec ve WMI kaynaklı işlemleri engelleyen kuralı](https://learn.microsoft.com/defender-endpoint/attack-surface-reduction-rules-reference#block-process-creations-originating-from-psexec-and-wmi-commands) açıksa PsExec çalışmaz. BerAdmin bunu aşmaz, WinRM'i dener.
+- WinRM yolunda hedefi adıyla yazın. Etki alanı dışında Windows, hedefin sizin tarafınızdan `TrustedHosts` listesine eklenmesini ister.
 
 ![PsExec'in ilk kullanım penceresi: lisans bağlantısı, klasör yolu ve indirme adresi](images/psexec.png)
 
-- Hedefte TCP 445 ve `ADMIN$` paylaşımı açık, hesabınız yerel yönetici olmalıdır. WinRM, PowerShell uzaktan yönetimi veya önceden kurulmuş bir program gerekmez. Kısa ad, tam ad ve IP ile çalışır.
-- Etki alanı dışında yerel bir hesapla bağlanıyorsanız Windows, uzaktan gelen yerel yöneticilerin yetkisini [UAC uzak kısıtlamalarıyla](https://learn.microsoft.com/troubleshoot/windows-server/windows-security/user-account-control-and-remote-restriction) düşürür ve "Access is denied" görürsünüz.
+## Windows araçları
+
+Windows'un bazı konsolları başka bilgisayara yönlendirilebilir, bazıları verilen adı dikkate almadan sizin bilgisayarınızı gösterir. BerAdmin yalnız birincileri kendi penceresinde açar; ötekilerin yerine uzak bilgisayardan okunan bir liste gösterir.
+
+| Araç | Uzakta nasıl açılır |
+|---|---|
+| Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Yerel Kullanıcılar, Grup İlkesi, Sistem Bilgisi, Uzaktan Yardım | Windows'un kendi penceresi, uzak bilgisayara bağlı |
+| C$, D$ | Dosya Gezgini. Paylaşım bağlantısı BerAdmin'de bağlantıyı kesince kaldırılır; Windows oturumu yaklaşık 15 saniye daha tanır. Önce açık Dosya Gezgini pencerelerini kapatın: paylaşımda açık dosya veya pencere varsa Windows bağlantıyı siz oturumu kapatana kadar korur. |
+| Kayıt Defteri | `HKLM:` konumunda açılan uzak PowerShell penceresi. Regedit komut satırından başka bilgisayar almaz. |
+| Programlar ve Özellikler, Görev Yöneticisi, Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı, Ağ Bağlantıları, Sistem, Kaynak İzleyicisi, Güvenlik duvarı, Sertifikalar, Hizmet listesi, Sistem ve Uygulama olayları | Aranabilir, sıralanabilir ve Excel'e kopyalanabilir liste |
+| Disk Temizleme | Bileşen deposu temizliği (`dism /StartComponentCleanup`), Hazır komutlar sayfasında |
+
+Görev Yöneticisi listesinde seçtiğiniz işlemi **İşlemi sonlandır** ile kapatabilirsiniz. Öteki listeler yalnız okur.
+
+Uzak Masaüstü'nde seçtiğiniz hesap, Windows'un Kimlik Bilgisi Yöneticisi'ne yalnız pencere açıkken yazılır ve kapanınca silinir. Kurumunuz kayıtlı kimlik bilgisiyle bağlanmayı yasakladıysa Windows şifreyi yine sorar.
+
+## PowerShell ve CMD
+
+**PowerShell** ve **CMD** düğmeleri, hedefe bağlı ayrı bir pencere açar. Yazdığınız komutlar hedefte, seçtiğiniz hesabın yetkisiyle çalışır. BerAdmin bunları görmez ve oturum kaydına yazmaz; kayda yalnız pencerenin açıldığı eklenir.
+
 - İstemde hedefin adı görünür: `[PC-0142] PS C:\>` ve `[PC-0142] C:\>`.
 - Oturumu `exit` yazarak bitirin. PsExec hedefteki geçici `PSEXESVC` hizmetini oturum sonunda kaldırır. Pencereyi çarpıyla kapatırsanız hedefteki komut satırı yine kapanır, ama hizmet PsExec o hedefte bir daha kullanılana kadar kalır.
 - Oturum kurulamazsa veya kapanırsa pencere bunu yazar ve Enter ile kapanır. Yerel bir komut satırına dönmez; böylece hedef için yazdığınız komut kendi bilgisayarınızda çalışmaz.
-- Aynı bilgisayara birkaç saniye içinde iki farklı adla (örneğin önce adı, sonra IP'siyle) bağlanırsanız PsExec ilk denemede "The data is invalid" der. BerAdmin 15 saniye sonra kendiliğinden bir kez daha dener.
 - Pencereden hedefin eriştiği ağ paylaşımlarına ulaşamazsınız: PsExec kimliğinizi ikinci bir bilgisayara taşımaz.
 - Ctrl+C çalışan komutu değil oturumu bitirir. Ekranı kendisi yöneten programlar için Uzak Masaüstü'nü kullanın.
-- Defender'ın [PsExec ve WMI kaynaklı işlemleri engelleyen kuralı](https://learn.microsoft.com/defender-endpoint/attack-surface-reduction-rules-reference#block-process-creations-originating-from-psexec-and-wmi-commands) açıksa oturum açılmaz. BerAdmin bunu aşmaz.
-
-Hedefin 445 kapısına ulaşılamıyorsa pencere WinRM'i dener (`Enter-PSSession`, `winrs`; önce 5986, orada dinleyen yoksa 5985). Bu yolda hedefi adıyla yazın; etki alanı dışında Windows, hedefin sizin tarafınızdan `TrustedHosts` listesine eklenmesini ister.
 
 ## Kurulu uygulamalar
 
-**Kurulu uygulamalar** düğmesi, hedefin kayıt defterindeki kaldırma kayıtlarını (HKLM 64 bit, HKLM 32 bit ve oturumu açık kullanıcıların HKCU kayıtları) PsExec üzerinden okur. Ad, sürüm, yayımcı, kurulum tarihi, boyut, kapsam ve kaldırma komutu sütunları sıralanabilir; arama kutusu listeyi daraltır, **Listeyi kopyala** Excel'e yapıştırılabilecek bir tablo verir.
+**Programlar ve Özellikler** listesi, hedefin kayıt defterindeki kaldırma kayıtlarını (HKLM 64 bit, HKLM 32 bit ve oturumu açık kullanıcıların HKCU kayıtları) okur.
 
 - Yalnız listeler. Kaldırma komutunu gösterir, çalıştırmaz.
 - Windows'un kendi listesinde göstermediği sistem bileşenleri ve güncellemeler ayrı bir kutuyla açılır.
 - Kurulum tarihi ve boyut, programın kendi yazdığı bilgidir; bazı programlar bunları boş bırakır.
 - Microsoft Store uygulamaları ve o anda oturumu açık olmayan kullanıcıların kendine kurdukları listede yer almaz.
-- Yanıt, hedefin `Windows\Temp` klasöründe geçici bir dosyayla gelir ve okununca silinir.
-- 445 kapalıysa envanterin WinRM listesi kullanılır; o liste en çok 100 satırdır ve tarih ile boyut içermez.
-
-## Açık Windows kabulü
-
-Tek yetkili lab hedefinde sınırlı kullanıcıyla boş liste/erişim reddi, yerel ve RDP logon türleri, hesap ilişkisi bulunmaması, D$ yokluğu, RDP NLA reddi, istemcinin eksik olması, değişen DNS ve varsayılan Hayır onayı sınanmalı. TR/EN, iki tema, DPI ve pencere kapatılırken iptal denenmeli. Otomatik testler gerçek DNS, CIM, Explorer veya mstsc çağırmaz.

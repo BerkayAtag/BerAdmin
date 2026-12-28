@@ -100,6 +100,9 @@ internal static class InventoryIdentity
         }
     }
 
+    internal static Task<IPAddress> ForwardAsync(Target target, IInventoryDns dns, CancellationToken token) =>
+        Forward(target.Kind == TargetKind.Hostname ? target.Host : target.Host + ".", dns, token);
+
     private static async Task<IPAddress> Forward(string name, IInventoryDns dns, CancellationToken token)
     {
         var answers = LabAccess.Distinct(await dns.ForwardAsync(name, token));

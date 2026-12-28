@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using BerAdmin.Core;
@@ -13,6 +15,8 @@ namespace BerAdmin.Desktop.Views;
 public partial class OverviewView : UserControl
 {
     private HealthSnapshot? snapshot;
+    private IConnectedComputer? computer;
+    private CancellationTokenSource? active;
     public event Action<string>? ScenarioRequested;
 
     public OverviewView()
@@ -25,16 +29,60 @@ public partial class OverviewView : UserControl
             Scenarios.Children.Add(button);
         }
         App.LanguageChanged += Render;
-        Loaded += (_, _) => { if (snapshot is null) Reload(); };
     }
 
-    public void Reload()
+    internal void Attach(IConnectedComputer? next)
+    {
+        computer = next;
+        Note.Visibility = Visibility.Collapsed;
+        Help.SetResourceReference(TextBlock.TextProperty, next is null ? "OverviewHelp" : "OverviewHelpRemote");
+        if (next is null) { ReadLocal(); return; }
+        snapshot = next.Snapshot;
+        Render();
+    }
+
+    public void Stop()
+    {
+        active?.Cancel();
+        active = null;
+        Refresh.IsEnabled = true;
+    }
+
+    private async Task ReadRemoteAsync(IConnectedComputer from)
+    {
+        if (active is not null) return;
+        using var run = new CancellationTokenSource();
+        active = run;
+        Refresh.IsEnabled = false;
+        Say(App.Text("StepRead"));
+        try
+        {
+            var read = await from.RefreshAsync(run.Token);
+            if (active != run) return;
+            snapshot = read;
+            Note.Visibility = Visibility.Collapsed;
+            Render();
+        }
+        catch (OperationCanceledException) when (run.IsCancellationRequested) { }
+        catch (Exception e) when (e is RemoteFailure or InventoryNameException or TimeoutException or IOException)
+        {
+            if (active == run) Say(ConnectedComputerExtensions.Explain(e));
+        }
+        finally { if (active == run) { active = null; Refresh.IsEnabled = true; } }
+    }
+
+    private void Say(string text)
+    {
+        Note.Text = text;
+        Note.Visibility = Visibility.Visible;
+    }
+
+    private void ReadLocal()
     {
         try { snapshot = HealthCollector.Collect(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
         {
-            Note.Text = App.Text("OverviewFailed") + " " + e.Message;
-            Note.Visibility = Visibility.Visible;
+            Say(App.Text("OverviewFailed") + " " + e.Message);
             return;
         }
         Note.Visibility = Visibility.Collapsed;
@@ -50,10 +98,11 @@ public partial class OverviewView : UserControl
     [
         ("StatComputer", s.ComputerName),
         ("StatWindows", s.Windows),
-        ("StatUser", Environment.UserDomainName + "\\" + Environment.UserName),
+        ("StatUser", computer is null ? Environment.UserDomainName + "\\" + Environment.UserName : s.User.Length > 0 ? s.User : App.Text("NobodySignedIn")),
         ("StatUptime", Uptime(s.Uptime)),
         ("StatMemory", string.Format(App.Text("MemoryValue"), Size(s.MemoryFree), Size(s.MemoryTotal))),
-        ("StatReboot", App.Text(s.RebootPending ? "Yes" : "No"))
+        // The findings below mention a pending restart as well.
+        s.Model.Length > 0 ? ("StatModel", s.Model) : ("StatReboot", App.Text(s.RebootPending ? "Yes" : "No"))
     ];
 
     private void Render()
@@ -106,7 +155,11 @@ public partial class OverviewView : UserControl
         }
     }
 
-    private void RefreshClick(object sender, RoutedEventArgs e) => Reload();
+    private async void RefreshClick(object sender, RoutedEventArgs e)
+    {
+        if (computer is { } from) await ReadRemoteAsync(from);
+        else ReadLocal();
+    }
 
     private void CopyClick(object sender, RoutedEventArgs e)
     {
@@ -114,7 +167,6 @@ public partial class OverviewView : UserControl
         var lines = Values(data).Select(v => App.Text(v.Label) + ": " + v.Value)
             .Concat(data.Disks.Select(d => d.Name + " " + string.Format(App.Text("DiskValue"), Size(d.FreeBytes), Size(d.SizeBytes))))
             .Concat(HealthRules.Assess(data).Select(f => "- " + string.Format(App.Text(f.Key), f.Argument)));
-        Note.Text = App.Text(Ui.TryCopy(string.Join(Environment.NewLine, lines)) ? "Copied" : "CopyFailed");
-        Note.Visibility = Visibility.Visible;
+        Say(App.Text(Ui.TryCopy(string.Join(Environment.NewLine, lines)) ? "Copied" : "CopyFailed"));
     }
 }

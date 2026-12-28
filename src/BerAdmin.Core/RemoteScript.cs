@@ -1,0 +1,80 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace BerAdmin.Core;
+
+/// <summary>What a command on the target printed. Without an exit code it did not get to its end.</summary>
+public sealed record RemoteAnswer(string Text, int? Exit);
+
+/// <summary>
+/// Wraps a fixed command for the target, where Windows PowerShell runs it. Nothing here holds a double quote, because the
+/// script travels inside one. Every line is passed on as soon as it is printed and the last one carries the exit code, so
+/// an answer that was cut off is never taken for a complete one.
+/// </summary>
+public static partial class RemoteScript
+{
+    private const string End = "#BerAdmin-end ";
+
+    /// <summary>
+    /// The answer goes to a file in the target's Windows\Temp: PsExec loses most of what a program prints when nobody but
+    /// another program is reading it. BerAdmin has created the file beforehand, which proves that the account may work
+    /// there, and reads it while the command still writes. Without the file nothing runs: BerAdmin has given the command up.
+    /// </summary>
+    public static string ToFile(string body, string file, bool unicode = false) =>
+        "$file = New-Object IO.FileStream(($env:SystemRoot + '\\Temp\\" + file + "'), 'Open', 'Write', 'ReadWrite, Delete'); if (-not $file) { exit 1 }; " +
+        "$out = New-Object IO.StreamWriter($file, (New-Object Text.UTF8Encoding($false))); $out.AutoFlush = $true; " +
+        "function Say($line) { $out.WriteLine($line) }; " + Run(body, unicode) + "; $out.Dispose()";
+
+    /// <summary>
+    /// Ends a command that was given up, with everything it started: the target would otherwise carry on without PsExec.
+    /// The file name is unique, so it finds the one command that carries it, and never itself.
+    /// </summary>
+    public static string Stop(string file) =>
+        "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.Name -eq 'powershell.exe' -and $_.CommandLine -like '*" + file + "*' } | " +
+        "ForEach-Object { & ([Environment]::SystemDirectory + '\\taskkill.exe') /PID $_.ProcessId /T /F }; " +
+        "Remove-Item ($env:SystemRoot + '\\Temp\\" + file + "') -ErrorAction SilentlyContinue";
+
+    /// <summary>For WinRM, which hands over what the command prints.</summary>
+    public static string ToOutput(string body, bool unicode = false) =>
+        "function Say($line) { Write-Output $line }; " + Run(body, unicode);
+
+    private static string Run(string body, bool unicode) =>
+        "$ProgressPreference = 'SilentlyContinue'; $global:LASTEXITCODE = 0; $bad = 0; " +
+        // Some of Windows' messages do not say what they are about: 'Invalid namespace'.
+        "function Why($e) { $m = ([string]$e.Exception.Message).Trim(); $t = [string]$e.CategoryInfo.TargetName; " +
+        "if ($t -and -not $m.Contains($t)) { $m + ' (' + $t + ')' } else { $m } }; " +
+        (unicode ? "try { [Console]::OutputEncoding = [Text.Encoding]::Unicode } catch { }; " : "") +
+        // What a program writes to its error stream arrives as an error record as well; only a cmdlet's own error counts.
+        "try { & { " + body + " } 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { " +
+        "if ($_.FullyQualifiedErrorId -like 'NativeCommandError*') { Say $_.Exception.Message } else { $bad = 1; Say (Why $_) } } else { Say ([string]$_) } } } " +
+        "catch { $bad = 1; Say (Why $_) }; " +
+        "if ($LASTEXITCODE) { $bad = $LASTEXITCODE }; Say ('" + End + "' + $bad)";
+
+    /// <summary>A program of the target's own System32 with fixed arguments.</summary>
+    public static string Program(string program, IEnumerable<string> arguments) =>
+        "& ([Environment]::SystemDirectory + '\\" + program + "')" + string.Concat(arguments.Select(a => " " + Quote(a)));
+
+    public static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
+
+    /// <summary>Reads an answer, finished or not.</summary>
+    /// <param name="progress">The program shows its progress; of that only the latest state stays.</param>
+    public static RemoteAnswer Read(string raw, bool progress = false)
+    {
+        var lines = new List<string>();
+        int? exit = null;
+        string? last = null;
+        foreach (var line in raw.Replace("\0", "").Split('\n').Select(l => l.TrimEnd('\r')))
+        {
+            if (line.StartsWith(End, StringComparison.Ordinal) && int.TryParse(line[End.Length..], out var code)) { exit = code; break; }
+            var shape = progress && line.Contains('%') && line.Any(char.IsAsciiDigit) ? Numbers().Replace(line, "") : null;
+            if (shape is not null && shape == last) lines[^1] = line;
+            // Windows PowerShell reads the line ends of a progress display as empty lines.
+            else if (last is not null && line.Trim().Length == 0) continue;
+            else { lines.Add(line); last = shape; }
+        }
+        return new(string.Join(Environment.NewLine, lines).Trim('\r', '\n').TrimEnd(), exit);
+    }
+
+    [GeneratedRegex(@"[\d\s=.,:]+")]
+    private static partial Regex Numbers();
+}

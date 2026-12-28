@@ -2,11 +2,11 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="0,0,10,0">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Content="{DynamicResource Refresh}" Click="RefreshClick" VerticalAlignment="Top"/>
+        <Button x:Name="Refresh" DockPanel.Dock="Right" Content="{DynamicResource Refresh}" Click="RefreshClick" VerticalAlignment="Top"/>
         <Button x:Name="CopySummary" DockPanel.Dock="Right" Content="{DynamicResource CopySummary}" Click="CopyClick" VerticalAlignment="Top" Margin="0,0,8,0"/>
         <StackPanel>
           <TextBlock Text="{DynamicResource NavOverview}" Style="{StaticResource PageTitle}"/>
-          <TextBlock Text="{DynamicResource OverviewHelp}" Style="{StaticResource Subtitle}"/>
+          <TextBlock x:Name="Help" Style="{StaticResource Subtitle}"/>
         </StackPanel>
       </DockPanel>
       <TextBlock x:Name="Note" Style="{StaticResource Caption}" Margin="0,0,0,8" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
