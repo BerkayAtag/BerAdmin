@@ -258,6 +258,23 @@ internal static class Acceptance
         check("giving up returns at once", canceled && clock.Elapsed.TotalSeconds < 5);
         check("the command ends on the target and leaves nothing", Until(60, () => !Ids("PING").Except(before).Any() && AnswerFiles().Length == 0));
         Console.WriteLine($"  ended there after {clock.Elapsed.TotalSeconds:N1} s");
+
+        // PsExec removes its service about now, which gets in the way of whatever comes next.
+        foreach (var pause in new[] { 0, 400, 800, 1200, 1600 })
+        {
+            using var again = new CancellationTokenSource();
+            run = Run(computer, "Start-Sleep 60", cancellation: again.Token);
+            Thread.Sleep(2500);
+            again.Cancel();
+            try { Wait(run); } catch (OperationCanceledException) { }
+            Thread.Sleep(pause);
+            clock.Restart();
+            string next;
+            try { next = Wait(Run(computer, "Write-Output 'here'")).Text; }
+            catch (Exception e) when (e is RemoteFailure or TimeoutException) { next = ConnectedComputerExtensions.Explain(e); }
+            Console.WriteLine($"  next command: {next}, {clock.Elapsed.TotalSeconds:N1} s");
+            check($"the next command works {pause} ms after one was given up", next == "here");
+        }
     }
 
     private sealed class Now(Action<string> report) : IProgress<string> { public void Report(string value) => report(value); }

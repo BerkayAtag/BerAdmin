@@ -137,6 +137,21 @@ internal sealed class RemoteComputer : IConnectedComputer
 
     private async Task<RemoteAnswer> OverPsExecAsync(string body, bool unicode, bool progress, IProgress<string>? live, CancellationToken cancellation)
     {
+        var (answer, failure, begun) = await OnceOverPsExecAsync(body, unicode, progress, live, cancellation);
+        if (failure is null) return answer;
+        // PsExec can get in its own way for a moment: 13 when the same computer was reached under another of its names within
+        // the last ten seconds, 6 and 1072 when its service there is just being removed after the use before. A second try
+        // then gets through. A command that has begun is never run twice.
+        var pause = failure.Code switch { 13 => 15, 6 or 1072 => 3, _ => 0 };
+        if (begun || pause == 0) throw failure;
+        await Task.Delay(TimeSpan.FromSeconds(pause), cancellation);
+        (answer, failure, _) = await OnceOverPsExecAsync(body, unicode, progress, live, cancellation);
+        return failure is null ? answer : throw failure;
+    }
+
+    /// <returns>With a failure, whether the command may have begun on the target.</returns>
+    private async Task<(RemoteAnswer Answer, RemoteFailure? Failure, bool Begun)> OnceOverPsExecAsync(string body, bool unicode, bool progress, IProgress<string>? live, CancellationToken cancellation)
+    {
         var file = $"BerAdmin-{Guid.NewGuid():N}.txt";
         var path = $@"\\{Endpoint.Fqdn}\ADMIN$\Temp\{file}";
         var script = RemoteScript.ToFile(body, file, unicode);
@@ -144,37 +159,28 @@ internal sealed class RemoteComputer : IConnectedComputer
         var started = false;
         try
         {
-            // PsExec answers 13 at once when the same computer was reached under another of its names moments ago. That passes
-            // within some ten seconds, so one more try after a pause gets through.
-            for (var attempt = 0; ; attempt++)
+            using var process = Start(PsExecStart(script, capture: true));
+            started = true;
+            process.StandardInput.Close();
+            var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellation);
+            var errors = process.StandardError.ReadToEndAsync(cancellation);
+            var finished = Task.WhenAll(output, errors, process.WaitForExitAsync(cancellation));
+            try
             {
-                using var process = Start(PsExecStart(script, capture: true));
-                started = true;
-                process.StandardInput.Close();
-                var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellation);
-                var errors = process.StandardError.ReadToEndAsync(cancellation);
-                var finished = Task.WhenAll(output, errors, process.WaitForExitAsync(cancellation));
-                try
+                while (live is not null && await Task.WhenAny(finished, Task.Delay(700, cancellation)) != finished)
                 {
-                    while (live is not null && await Task.WhenAny(finished, Task.Delay(700, cancellation)) != finished)
-                    {
-                        cancellation.ThrowIfCancellationRequested();
-                        if (await PeekAsync(path, cancellation) is { Length: > 0 } soFar) live.Report(RemoteScript.Read(soFar, progress).Text);
-                    }
-                    await finished;
+                    cancellation.ThrowIfCancellationRequested();
+                    if (await PeekAsync(path, cancellation) is { Length: > 0 } soFar) live.Report(RemoteScript.Read(soFar, progress).Text);
                 }
-                finally { Kill(process); }
-                started = false;
-
-                var answer = RemoteScript.Read(await FilesAsync(token, () => ReadShared(path), cancellation), progress);
-                if (answer.Exit is not null) return answer;
-                if (process.ExitCode == 13 && attempt == 0)
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(15), cancellation);
-                    continue;
-                }
-                throw Failure(process.ExitCode, await errors, answer.Text);
+                await finished;
             }
+            finally { Kill(process); }
+            started = false;
+
+            var answer = RemoteScript.Read(await FilesAsync(token, () => ReadShared(path), cancellation), progress);
+            if (answer.Exit is not null) return (answer, null, true);
+            var begun = !await FilesAsync(token, () => TakeUnused(path), cancellation);
+            return (answer, Failure(process.ExitCode, await errors, answer.Text), begun);
         }
         finally
         {
@@ -204,6 +210,20 @@ internal sealed class RemoteComputer : IConnectedComputer
         try { return await FilesAsync(token, () => ReadShared(path), cancellation); }
         // Only a look in between; the answer itself is read at the end.
         catch (RemoteFailure) { return null; }
+    }
+
+    /// <summary>
+    /// Removes the file if no command has opened it. A command holds it open from its first moment to its last, and one that
+    /// arrives too late does nothing without it.
+    /// </summary>
+    private static bool TakeUnused(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return file.Length == 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static string ReadShared(string path)

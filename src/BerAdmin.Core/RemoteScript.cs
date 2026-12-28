@@ -18,10 +18,10 @@ public static partial class RemoteScript
     /// <summary>
     /// The answer goes to a file in the target's Windows\Temp: PsExec loses most of what a program prints when nobody but
     /// another program is reading it. BerAdmin has created the file beforehand, which proves that the account may work
-    /// there, and reads it while the command still writes.
+    /// there, and reads it while the command still writes. Without the file nothing runs: BerAdmin has given the command up.
     /// </summary>
     public static string ToFile(string body, string file, bool unicode = false) =>
-        "$file = New-Object IO.FileStream(($env:SystemRoot + '\\Temp\\" + file + "'), 'Open', 'Write', 'ReadWrite, Delete'); " +
+        "$file = New-Object IO.FileStream(($env:SystemRoot + '\\Temp\\" + file + "'), 'Open', 'Write', 'ReadWrite, Delete'); if (-not $file) { exit 1 }; " +
         "$out = New-Object IO.StreamWriter($file, (New-Object Text.UTF8Encoding($false))); $out.AutoFlush = $true; " +
         "function Say($line) { $out.WriteLine($line) }; " + Run(body, unicode) + "; $out.Dispose()";
 
