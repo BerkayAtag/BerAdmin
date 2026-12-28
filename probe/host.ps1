@@ -10,12 +10,15 @@ Set-NetFirewallRule -DisplayGroup 'File and Printer Sharing' -Enabled True -Erro
 Get-NetFirewallProfile | Format-Table Name,Enabled
 $tag = if([Environment]::OSVersion.Version.Build -ge 26100){'ltsc2025'}else{'ltsc2022'}
 $c=[Diagnostics.Stopwatch]::StartNew(); docker pull -q mcr.microsoft.com/windows/servercore:$tag; "pull $($c.Elapsed.TotalSeconds) s"
-$ip=(Get-NetIPAddress -InterfaceAlias '*nat*' -AddressFamily IPv4).IPAddress | Select-Object -First 1; "gateway $ip"
-$script=@('powershell','-NoProfile','-ExecutionPolicy','Bypass','-File','c:\w\inside.ps1',$env:COMPUTERNAME)
-foreach($policy in $null,1){
-  if($policy -ne $null){ New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Out-Null }
-  else { Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' LocalAccountTokenFilterPolicy -ErrorAction SilentlyContinue }
-  foreach($user in 'ContainerAdministrator','ContainerUser'){ "######## policy $policy as $user"
-    docker run --rm --user $user --add-host "target.lab.test:$ip" -v "${w}:c:\w" mcr.microsoft.com/windows/servercore:$tag @script }
-}
+Set-NetFirewallProfile -All -Enabled False
+$all=(Get-NetIPAddress -AddressFamily IPv4 | Where-Object IPAddress -ne '127.0.0.1'); $all | Format-Table InterfaceAlias,IPAddress
+Get-NetTCPConnection -LocalPort 445 -State Listen | Format-Table LocalAddress
+Get-NetAdapterBinding -ComponentID ms_server -AllBindings -ErrorAction SilentlyContinue | Format-Table Name,Enabled
+Get-CimInstance Win32_ComputerSystem | Format-List HypervisorPresent,Model; (Get-WindowsFeature Hyper-V).InstallState; Get-Service vmms -ErrorAction SilentlyContinue | Format-List Status
+$ips=$all.IPAddress -join ','; $ip=($all | Where-Object InterfaceAlias -like '*nat*').IPAddress | Select-Object -First 1
+$image="mcr.microsoft.com/windows/servercore:$tag"
+foreach($way in 'process','hyperv'){ foreach($user in 'ContainerAdministrator','ContainerUser'){ "######## $way as $user"
+  docker run --rm --isolation=$way --user $user --add-host "target.lab.test:$ip" -v "${w}:c:\w" $image powershell -NoProfile -ExecutionPolicy Bypass -File c:\w\inside.ps1 $env:COMPUTERNAME $ips } }
+"######## process, transparent"
+docker network create -d transparent t1; docker run --rm --network t1 --add-host "target.lab.test:$ip" -v "${w}:c:\w" $image powershell -NoProfile -ExecutionPolicy Bypass -File c:\w\inside.ps1 $env:COMPUTERNAME $ips
 exit 0
