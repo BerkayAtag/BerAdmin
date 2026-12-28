@@ -30,20 +30,20 @@ try {
         $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         Start-Sleep -Milliseconds 650
     }
-    Select-Page 'Uzak bilgisayar'
-    $console = Find 'Bilgisayar Yönetimi'
-    if (!$console -or $console.Current.IsEnabled) { throw 'TR console missing or enabled without consent.' }
+    foreach ($name in 'Bağlan', 'Hesap ekle') { if (!(Find $name)) { throw "The first page lacks: $name" } }
+    if (Find 'Hazır komutlar') { throw 'Pages of a computer are offered before one was chosen.' }
     Invoke-UiButton 'TR / EN'
-    $console = Find 'Computer Management'
-    $service = Find 'Service console'
-    if (!$console -or !$service -or $console.Current.IsEnabled -or $service.Current.IsEnabled) { throw 'EN consoles missing or enabled without consent.' }
+    foreach ($name in 'Connect', 'Add account') { if (!(Find $name)) { throw "Not in English: $name" } }
     [xml]$en = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../src/BerAdmin.Desktop/Strings/EN.xaml') -Raw -Encoding utf8
     $themeName=$en.SelectSingleNode("//*[@*[local-name()='Key']='Theme']").InnerText
     Invoke-UiButton $themeName
-    if (!(Find 'Computer Management')) { throw 'Console missing after theme switch.' }
+    if (!(Find 'Connect')) { throw 'Page missing after theme switch.' }
     Invoke-UiButton $themeName
-    foreach ($page in 'Overview','Ready commands','Windows tools','Session log') { Select-Page $page }
-    Write-Output 'PASS WPF startup, Turkish to English, disabled native console controls, theme action, page navigation'
+    foreach ($page in 'Administrator accounts','Session log','Remote computer') { Select-Page $page }
+    Invoke-UiButton 'Work on this computer'
+    foreach ($page in 'Ready commands','Windows tools','Overview') { Select-Page $page }
+    if (!(Find $env:COMPUTERNAME)) { throw 'The overview does not name this computer.' }
+    Write-Output 'PASS WPF startup, Turkish to English, theme, accounts, session log, and the pages for this computer'
     $p.CloseMainWindow() | Out-Null
     if (!$p.WaitForExit(20000)) { throw 'The app kept running after its window was closed.' }
     Write-Output 'PASS closing the window ends the app'

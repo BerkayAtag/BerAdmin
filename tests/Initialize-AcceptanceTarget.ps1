@@ -24,11 +24,17 @@ Export-Certificate -Cert $certificate -FilePath $file | Out-Null
 Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
 Get-ChildItem WSMan:\localhost\Listener | Where-Object { $_.Keys -contains 'Transport=HTTPS' } | Remove-Item -Recurse
 New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * -CertificateThumbPrint $certificate.Thumbprint -Force | Out-Null
-# Only the test copy of the script signs in with Negotiate; the app itself insists on Kerberos.
+# Without a domain there is no Kerberos, and Windows then wants to be told which computers it may sign in to.
 Set-Item WSMan:\localhost\Client\TrustedHosts -Value "$Name,$short" -Force
 
 Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0
 Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28752' -ErrorAction SilentlyContinue
+
+# The administrator account that BerAdmin is given. Nobody signs in with it.
+$password = 'Test1!' + [guid]::NewGuid().ToString('N')
+New-LocalUser remoteadmin -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+Add-LocalGroupMember -SID S-1-5-32-544 -Member remoteadmin
+Set-Content (Join-Path $env:RUNNER_TEMP 'remoteadmin.txt') $password -NoNewline
 
 # Back to what Windows ships with: no execution policy value at all.
 & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command {

@@ -3,7 +3,7 @@
   <DockPanel>
     <StackPanel DockPanel.Dock="Top">
       <TextBlock Text="{DynamicResource NavCommands}" Style="{StaticResource PageTitle}"/>
-      <TextBlock Text="{DynamicResource CommandsHelp}" Style="{StaticResource Subtitle}"/>
+      <TextBlock x:Name="Help" Style="{StaticResource Subtitle}"/>
       <DockPanel Margin="0,0,0,10">
         <TextBlock DockPanel.Dock="Left" Text="{DynamicResource Search}" VerticalAlignment="Center" Margin="0,0,10,0" x:Name="SearchLabel"/>
         <TextBox x:Name="Search" Width="320" HorizontalAlignment="Left" TextChanged="SearchChanged" AutomationProperties.LabeledBy="{Binding ElementName=SearchLabel}"/>

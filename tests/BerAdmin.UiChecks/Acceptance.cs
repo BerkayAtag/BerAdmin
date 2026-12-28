@@ -1,12 +1,14 @@
-// Drives the parts of the app that leave its own window: consoles on a target, Windows tools, inventory over WinRM
-// and the commands that change settings. The machine is its own target; see tests/Initialize-AcceptanceTarget.ps1.
+// Drives the parts of the app that leave its own window, on a real target: signing in with an administrator account,
+// lists and commands through PsExec and WinRM, consoles, command windows, and the commands that change settings.
+// The machine is its own target; see tests/Initialize-AcceptanceTarget.ps1. Windows recognises such a target and uses the
+// current user whatever account was chosen, so Separate.cs asks the one thing this cannot: does the chosen account count?
 using System.Diagnostics;
 using System.IO;
 using System.Net;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using BerAdmin.Core;
 using BerAdmin.Desktop;
@@ -15,134 +17,325 @@ using Microsoft.Win32;
 
 internal static class Acceptance
 {
-    private const string PolicyKey = @"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell";
-    private const string Closed = "No session on the target; press Enter.";
+    private const string AccountName = "Test yönetici";
     private static Action<string, bool> check = null!;
+    private static AdminAccount account = null!;
+    private static string tool = "";
 
-    internal static void Run(Action<string, bool> report, string target)
+    internal static void Run(Action<string, bool> report, string target, string passwordFile)
     {
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
             throw new InvalidOperationException("Acceptance changes settings and closes windows. Disposable CI machines only.");
         check = report;
-        // The app registers the console code pages in its own start-up.
-        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(App).TypeHandle);
         // The step runs in PowerShell 7. Its module path would follow into every Windows PowerShell window opened from here.
         Environment.SetEnvironmentVariable("PSModulePath", null);
-        // Settings first: a Winsock reset at the end is the only step that wants a restart.
-        ThroughPsExec(target);
-        Inventory(target);
+        ThroughTheWindow(target, File.ReadAllText(passwordFile).Trim());
+        tool = Wait(PsExec.FindAsync()) ?? throw new InvalidOperationException("PsExec did not arrive.");
+        Forged();
+        // From here on no window of BerAdmin is needed. Whatever starts must not write into the output of these checks.
+        FreeConsole();
+        Remote(target);
         Consoles(target);
         Misdirected();
+        ThroughPsExec(target);
+        ThroughWinRm(target);
         NoLocalPrompt();
         Tools();
-        ChangingCommands();
+        ChangingCommands(target);
     }
 
     private static T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();
 
-    // ---- Inventory ----
+    private static RemoteComputer Connect(string name, AdminAccount? as_, string? program = null) => Wait(Task.Run(() =>
+        RemoteComputer.ConnectAsync(name, as_, App.Accounts.Password, () => Task.FromResult<string?>(program ?? tool), _ => { }, CancellationToken.None)));
 
-    private static void Inventory(string target)
+    private static WindowsClientLauncher Launcher(bool signedIn, bool winRm = false) =>
+        new(signedIn ? new(Environment.MachineName, account.User, () => App.Accounts.Password(account)) : null, winRm ? null : tool);
+
+    private static string[] AnswerFiles() => Directory.GetFiles(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\Temp"), "BerAdmin-*");
+
+    // ---- The way an administrator goes: account, computer, connect, and every list and command from the pages ----
+
+    /// <summary>From a computer that has never seen PsExec, with the real buttons.</summary>
+    private static void ThroughTheWindow(string target, string password)
     {
-        var endpoint = new InventoryEndpoint(target, Dns.GetHostAddresses(target).Single());
-        string Provider()
+        var folder = PsExec.Folder;
+        check("this computer has never used PsExec", !PsExec.Accepted && !Directory.Exists(folder));
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        var app = new App();
+        app.InitializeComponent();
+        app.ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
+        App.SetLanguage(true);
+        var window = new MainWindow { Width = 1280, Height = 1000, Left = 0, Top = 0 };
+        window.Show();
+        var (page, accounts) = (window.TargetPage, window.AccountsPage);
+        Program.Press(page.AddAccount);
+        Program.Pump(300);
+        (accounts.AccountName.Text, accounts.User.Text, accounts.Password.Password) = (AccountName, Environment.MachineName + @"\remoteadmin", password);
+        Program.Press(accounts.Save);
+        Program.Pump(300);
+        account = App.Accounts.Find(AccountName)!;
+        check("the account is saved and offered", account is { User: "remoteadmin" } && account.Domain == Environment.MachineName && page.Account.SelectedItem is AccountChoice { Name: AccountName });
+        var file = File.ReadAllBytes(Path.Combine(folder, "accounts.dat"));
+        check("the file with the accounts shows neither user nor password", new[] { password, "remoteadmin", AccountName }.All(secret =>
+            new[] { Encoding.UTF8, Encoding.Unicode }.All(encoding => file.AsSpan().IndexOf(encoding.GetBytes(secret)) < 0)));
+
+        // The first-use window is modal, so it is answered from a timer.
+        page.Host.Text = target;
+        var steps = new List<string>();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) =>
         {
-            try { Wait(Task.Run(() => new WindowsInventoryProvider().ReadAsync(endpoint, CancellationToken.None))); return "read"; }
-            catch (InventoryFailure e) { return e.Key; }
+            if (app.Windows.OfType<PsExecWindow>().FirstOrDefault() is not { } dialog) return;
+            if (steps.Count == 0) { steps.Add(dialog.FolderPath.Text); Program.Press(dialog.Accept); }
+            else if (dialog.Accept.IsEnabled) { steps.Add(dialog.State.Text); timer.Stop(); dialog.Close(); }
+        };
+        timer.Start();
+        var clock = Stopwatch.StartNew();
+        Program.Press(page.Connect);
+        Program.Until(() => page.Connect.IsEnabled, 300);
+        timer.Stop();
+        Console.WriteLine($"  first use: {string.Join(" / ", steps)}; {page.Result.Text}; {clock.Elapsed.TotalSeconds:N0} s");
+        check("the first-use window names the folder", steps.FirstOrDefault() == folder && folder.EndsWith(@"AppData\Local\BerAdmin"));
+        check("connecting downloads PsExec and opens the computer", steps.Count == 1 && window.Workspace.IsVisible && window.WorkspaceName.Text == Environment.MachineName);
+        if (!window.Workspace.IsVisible) throw new InvalidOperationException("Not connected: " + page.Result.Text);
+
+        var here = HealthCollector.Collect();
+        var stats = Program.Find<TextBlock>(window.Overview.Stats).Select(t => t.Text).ToArray();
+        Console.WriteLine("  overview: " + string.Join(" / ", stats));
+        check("the overview was read on the target", stats.Contains(Environment.MachineName) && stats.Any(s => s.Contains(here.Windows.Split('(')[0].Trim(), StringComparison.OrdinalIgnoreCase)) &&
+            window.Overview.Disks.Children.Count == here.Disks.Length * 2);
+        Shot(window, "gercek-genel-bakis");
+
+        window.Navigate(AppPage.Tools);
+        Program.Pump(300);
+        foreach (var wanted in Toolbox.TargetTools.Where(t => t.List is not null))
+        {
+            var list = window.Tools.List;
+            clock.Restart();
+            Program.Press(Named(window.Tools.Groups, "Open_" + wanted.Id));
+            Program.Until(() => list.Reload.IsEnabled, 200);
+            var rows = list.Grid.Items.OfType<ListRow>().ToArray();
+            Console.WriteLine($"  list {wanted.Id}: {list.State.Text}, {clock.Elapsed.TotalSeconds:N1} s; {(rows.Length > 0 ? string.Join(" | ", rows[0].Cells) : "no row")}");
+            // Only the event logs may be quiet.
+            check("list on the target " + wanted.Id, list.State.Text.StartsWith(Environment.MachineName) && (rows.Length > 0 || wanted.Id.EndsWith("Events")) && Complete(wanted.List!, rows));
+            if (wanted.List == "Applications") Shot(window, "gercek-liste");
+            Program.Press(list.Back);
         }
-        // This machine has no domain, so Kerberos cannot succeed. What matters is that the script got as far as signing in.
-        var outcome = Provider();
-        Console.WriteLine("  inventory with the Windows default script policy: " + outcome);
-        check("default script policy does not stop inventory", outcome is "InvChannel" or "AuthenticationFailed");
-        foreach (var policy in new[] { "Restricted", "AllSigned" })
+
+        window.Navigate(AppPage.Commands);
+        Program.Pump(300);
+        var commands = window.Commands;
+        foreach (var command in Toolbox.Commands.Where(c => !c.NeedsTarget && !c.ChangesSystem))
         {
-            using (var key = Registry.LocalMachine.OpenSubKey(PolicyKey, writable: true)!) key.SetValue("ExecutionPolicy", policy);
-            try { check("a chosen script policy is respected: " + policy, Provider() == "InvPrereq"); }
-            finally { using var key = Registry.LocalMachine.OpenSubKey(PolicyKey, writable: true)!; key.DeleteValue("ExecutionPolicy"); }
+            var before = App.Log.Entries.Count;
+            clock.Restart();
+            Program.Press(Named(commands.List, "Run_" + command.Id));
+            Program.Until(() => App.Log.Entries.Count > before, 600);
+            var printed = commands.Output.Body.Text;
+            Console.WriteLine($"  on the target {command.Id}: {commands.Output.State.Text}, {clock.Elapsed.TotalSeconds:N1} s: {Head(printed)}");
+            // BitLocker is an option of Windows Server that is not installed there.
+            var works = commands.Output.State.Text == App.Text("OutcomeDone") || command.Id == "BitLockerStatus" && !File.Exists(Path.Combine(Environment.SystemDirectory, "manage-bde.exe"));
+            check("ready command on the target " + command.Id, works && printed.Length > 40 + command.Id.Length &&
+                !new[] { "ParserError", "is not recognized as", "ParameterBindingException" }.Any(printed.Contains));
+            if (command.Id == "DismCheck") Console.WriteLine(printed);
         }
+        Program.Press(window.Session.Close);
+        Program.Pump(500);
+        check("disconnecting closes the pages", !window.Workspace.IsVisible && page.IsVisible);
 
-        // The same script over real WinRM, with the one change that lets a machine without a domain sign in.
-        var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReadInventory.ps1"));
-        var copy = Path.Combine(Path.GetTempPath(), "ReadInventory-negotiate.ps1");
-        File.WriteAllText(copy, script.Replace("-Authentication Kerberos", "-Authentication Negotiate"), new UTF8Encoding(true));
-        // The certificate carries the full name only. A mismatch must stop the read, not send it to the other port.
-        var (mismatch, _) = Execute("powershell.exe", Arguments(target.Split('.')[0], "Overview"));
-        Console.WriteLine("  inventory with a certificate for another name: exit " + mismatch);
-        check("certificate problem does not fall back to 5985", mismatch == 7);
+        page.Host.Text = target.Split('.')[0];
+        Program.Press(page.Connect);
+        Program.Until(() => page.Connect.IsEnabled, 120);
+        check("nothing is asked the second time", steps.Count == 1 && PsExec.Accepted && window.Workspace.IsVisible);
+        window.Leave();
+        page.Host.Text = "no-such-machine.lab.test";
+        Program.Press(page.Connect);
+        Program.Until(() => page.Connect.IsEnabled, 60);
+        Console.WriteLine("  a missing computer: " + page.Result.Text);
+        check("a missing computer is reported", !window.Workspace.IsVisible && page.Result.Text == App.Text("InventoryDns"));
+        window.Close();
+        SynchronizationContext.SetSynchronizationContext(null);
+        check("no answer file stays on the target", AnswerFiles().Length == 0);
+    }
 
-        foreach (var port in new[] { 5986, 5985 })
+    private static Button Named(System.Windows.DependencyObject root, string id) =>
+        Program.Find<Button>(root).First(b => AutomationProperties.GetAutomationId(b) == id);
+
+    private static void Shot(MainWindow window, string name)
+    {
+        if (Environment.GetEnvironmentVariable("BERADMIN_SHOTS") is { Length: > 0 } shots) Program.Shot(window, Directory.CreateDirectory(shots).FullName, name);
+    }
+
+    /// <summary>The target is this machine, so what a list says can be held against what Windows says here.</summary>
+    private static bool Complete(string list, ListRow[] rows)
+    {
+        bool All(IEnumerable<string> expected, int column)
         {
-            if (port == 5985) PowerShell("Get-ChildItem WSMan:\\localhost\\Listener | Where-Object { $_.Keys -contains 'Transport=HTTPS' } | Remove-Item -Recurse -Force");
-            foreach (var section in new[] { "Overview" }.Concat(Enum.GetNames<ListKind>())) Section(section, port);
-            ThroughWinRm(target, port);
-            // The certificate carries the full name only, so the short name belongs to the default listener.
-            if (port == 5985) ThroughWinRm(target.Split('.')[0], port);
+            var missing = expected.Except(rows.Select(r => Convert.ToString(r.Cells[column]) ?? ""), StringComparer.OrdinalIgnoreCase).ToArray();
+            if (missing.Length > 0) Console.WriteLine($"  {list} lacks: {string.Join("; ", missing.Take(8))}");
+            return missing.Length == 0;
         }
-
-        string[] Arguments(string name, string section) => ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", copy,
-            "-Name", name, "-ExpectedAddress", endpoint.Address.ToString(), "-Section", section];
-
-        void Section(string section, int port)
+        return list switch
         {
+            "Services" => All(["EventLog", "LanmanServer", "Schedule", "WinRM", "Winmgmt"], 1),
+            "Processes" => All(["explorer", "BerAdmin.UiChecks", "lsass"], 0) && rows.Count(r => r.Cells[4] is string { Length: > 0 }) > rows.Length / 2,
+            "Disks" => All(DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.Name[..2]), 0),
+            "Adapters" => rows.Any(r => ((string)r.Cells[4]!).Contains('.')),
+            "Firewall" => rows.Length > 100, "Tasks" => rows.Length > 50, "Certificates" => rows.Length > 10, "Devices" => rows.Length > 30,
+            _ => true
+        };
+    }
+
+    /// <summary>What the pages cannot show from outside: work side by side, giving up, ending a process, both ways in.</summary>
+    private static void Remote(string target)
+    {
+        using (var computer = Connect(target, account))
+        {
+            check("connected through PsExec with the account", computer is { Route: "PsExec", AccountName: AccountName } && computer.Endpoint.Fqdn == target);
             var clock = Stopwatch.StartNew();
-            var (code, output) = Execute("powershell.exe", Arguments(endpoint.Fqdn, section));
-            var name = $"inventory {section} over {port}";
-            var seconds = clock.Elapsed.TotalSeconds.ToString("N1");
-            if (code != 0)
+            var both = new[] { TargetLists.Services, TargetLists.Applications }.Select(l => Task.Run(() => computer.ReadAsync(l, CancellationToken.None))).ToArray();
+            Matches(Wait(both[1]), target);
+            check("two lists are read at the same time", Wait(both[0]).Rows.Length > 50);
+            Console.WriteLine($"  both lists: {clock.Elapsed.TotalSeconds:N1} s");
+
+            // Turkish letters, a failing program and an error must arrive as they were on the target.
+            var answer = Wait(Run(computer, "Write-Output 'ğüşıöç İ'; & ([Environment]::SystemDirectory + '\\cmd.exe') /c exit 3"));
+            check("text and exit code arrive unchanged", answer is { Text: "ğüşıöç İ", Exit: 3 });
+            answer = Wait(Run(computer, "Get-Item 'C:\\no such file'"));
+            check("an error on the target is reported", answer.Exit == 1 && answer.Text.Contains("no such file"));
+
+            using (var victim = Process.Start(new ProcessStartInfo("ping.exe", "-n 600 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!)
             {
-                Console.WriteLine($"  {name}: exit {code}, {seconds} s");
-                // The management clients and, on some editions, BitLocker or RSoP are not there; the app has a message for each.
-                check(name, section switch
-                {
-                    "ConfigMgr" or "BigFix" => code == 11, "BitLocker" => code is 9 or 12, "ComputerPolicy" => code == 9, _ => false
-                });
-                return;
+                answer = Wait(Run(computer, TargetLists.EndProcess(victim.Id, "notepad")));
+                check("a process that has another name by now is left alone", answer.Exit == 1 && !victim.HasExited);
+                var listed = Wait(Task.Run(() => computer.ReadAsync(TargetLists.Processes, CancellationToken.None))).Rows.Any(r => r.Cells[1] is decimal id && id == victim.Id);
+                answer = Wait(Run(computer, TargetLists.EndProcess(victim.Id, "ping")));
+                check("a process from the list can be ended", listed && answer.Exit == 0 && victim.WaitForExit(5000));
             }
-            try
-            {
-                if (section == "Overview")
-                {
-                    var data = MachineInventory.Parse(output);
-                    Console.WriteLine($"  {name}: {data.Windows} {data.Version}, {data.Disks.Length} disks, {seconds} s");
-                    check(name, data.Disks.Length > 0 && Environment.OSVersion.Version.ToString().StartsWith(data.Version));
-                    return;
-                }
-                var kind = Enum.Parse<ListKind>(section);
-                var page = ListPage.Parse(kind, output);
-                Console.WriteLine($"  {name}: {page.Rows.Length} rows{(page.Truncated ? " (cut)" : "")}, {seconds} s; {page.Rows.FirstOrDefault()}");
-                check(name, page.Rows.Length > 0 || kind is not (ListKind.Services or ListKind.Processes or ListKind.Applications or ListKind.ScheduledTasks));
-            }
-            catch (FormatException e) { check($"{name}: {e.Message}", false); }
+            GivenUp(computer);
         }
+        foreach (var (name, signedIn) in new[] { (target.Split('.')[0], false), (Dns.GetHostAddresses(target).Single().ToString(), true) })
+            using (var computer = Connect(name, signedIn ? account : null))
+                check($"connected through PsExec to {name}", computer.Route == "PsExec" && computer.Snapshot.ComputerName == Environment.MachineName &&
+                    computer.AccountName == (signedIn ? AccountName : Environment.UserDomainName + "\\" + Environment.UserName));
+
+        var failure = "";
+        try { Connect(target, account, Path.Combine(Environment.SystemDirectory, "no-such-program.exe")).Dispose(); failure = "connected"; }
+        catch (RemoteFailure e) { failure = e.Key; }
+        Console.WriteLine("  with a PsExec that does not start: " + failure);
+        check("no answer file stays on the target after all this", Until(30, () => AnswerFiles().Length == 0));
+    }
+
+    private static Task<RemoteAnswer> Run(RemoteComputer computer, string body, IProgress<string>? live = null, CancellationToken cancellation = default) =>
+        Task.Run(() => computer.RunAsync(body, TimeSpan.FromMinutes(2), cancellation, live: live));
+
+    /// <summary>A command that is given up must end on the target too, and take its answer file along.</summary>
+    private static void GivenUp(RemoteComputer computer)
+    {
+        using var stop = new CancellationTokenSource();
+        var before = Ids("PING");
+        var seen = "";
+        var clock = Stopwatch.StartNew();
+        var run = Run(computer, "Write-Output 'started'; & ([Environment]::SystemDirectory + '\\ping.exe') -n 600 127.0.0.1", new Now(text => seen = text), stop.Token);
+        var live = Until(40, () => seen.Contains("started") && seen.Contains("127.0.0.1"));
+        var running = Ids("PING").Except(before).Count();
+        Console.WriteLine($"  live output after {clock.Elapsed.TotalSeconds:N1} s: {Head(seen)}; {running} running");
+        check("output arrives while the command runs", live && running == 1 && !run.IsCompleted);
+        clock.Restart();
+        stop.Cancel();
+        var canceled = false;
+        try { Wait(run); } catch (OperationCanceledException) { canceled = true; }
+        check("giving up returns at once", canceled && clock.Elapsed.TotalSeconds < 5);
+        check("the command ends on the target and leaves nothing", Until(60, () => !Ids("PING").Except(before).Any() && AnswerFiles().Length == 0));
+        Console.WriteLine($"  ended there after {clock.Elapsed.TotalSeconds:N1} s");
+    }
+
+    private sealed class Now(Action<string> report) : IProgress<string> { public void Report(string value) => report(value); }
+
+    /// <summary>The target is this machine, so the list can be held against its registry.</summary>
+    private static void Matches(Listing read, string name)
+    {
+        var expected = new List<string>();
+        void Add(RegistryKey root, string path)
+        {
+            using var list = root.OpenSubKey(path);
+            foreach (var id in list?.GetSubKeyNames() ?? [])
+            {
+                using var app = list!.OpenSubKey(id);
+                if (app?.GetValue("DisplayName")?.ToString() is { } text && text.Trim().Length > 0) expected.Add(text.Trim() + "|" + app.GetValue("DisplayVersion"));
+            }
+        }
+        const string path = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view)) Add(machine, path);
+        using var users = RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Default);
+        foreach (var sid in users.GetSubKeyNames().Where(s => s.StartsWith("S-1-5-21-") && !s.EndsWith("_Classes"))) Add(users, sid + @"\" + path);
+        var got = read.Rows.Select(r => r.Cells[0] + "|" + r.Cells[1]).ToArray();
+        var missing = expected.Except(got).Concat(got.Except(expected)).ToArray();
+        if (missing.Length > 0) Console.WriteLine("  differs: " + string.Join("; ", missing.Take(10)));
+        check($"application list on {name} is complete", read.Machine == Environment.MachineName && got.Length == expected.Count && missing.Length == 0);
+    }
+
+    /// <summary>Only the program that Microsoft signed is started, whatever lies in the folder.</summary>
+    private static void Forged()
+    {
+        var folder = PsExec.Folder;
+        PsExec.Folder = Directory.CreateTempSubdirectory("beradmin").FullName;
+        try
+        {
+            var place = Path.Combine(PsExec.Folder, "PsExec64.exe");
+            check("an empty folder has no PsExec", Wait(PsExec.FindAsync()) is null);
+            File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), place);
+            check("another Microsoft program under its name is refused", Wait(PsExec.FindAsync()) is null);
+            var bytes = File.ReadAllBytes(tool);
+            bytes[bytes.Length / 2] ^= 1;
+            File.WriteAllBytes(place, bytes);
+            check("a changed PsExec is refused", Wait(PsExec.FindAsync()) is null);
+            var message = "";
+            try { Wait(Task.Run(async () => { await PsExec.DownloadAsync(CancellationToken.None, "https://download.sysinternals.com/files/no-such-file.zip"); return 0; })); }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException or InvalidDataException) { message = e.Message; }
+            Console.WriteLine("  failed download: " + message);
+            check("a failed download is reported and leaves nothing behind", message.Length > 0 && Directory.GetFiles(PsExec.Folder).SequenceEqual([place]));
+            File.Copy(tool, Path.Combine(PsExec.Folder, "PsExec.exe"));
+            check("a copy put there by hand is taken", Wait(PsExec.FindAsync())?.EndsWith(@"\PsExec.exe") == true);
+        }
+        finally { Directory.Delete(PsExec.Folder, true); PsExec.Folder = folder; }
     }
 
     // ---- Consoles on the target ----
 
     private static void Consoles(string target)
     {
-        var shortName = target.Split('.')[0];
-        var address = Dns.GetHostAddresses(target).Single().ToString();
-        check("administrative share answers under the target name", Directory.Exists($@"\\{target}\C$\Windows"));
-
-        foreach (var input in new[] { target, shortName, address })
+        var address = Dns.GetHostAddresses(target).Single();
+        foreach (var (name, signedIn) in new[] { (target, true), (target.Split('.')[0], false), (address.ToString(), false) })
             foreach (var kind in Enum.GetValues<HandoffKind>())
             {
-                if (kind is HandoffKind.PowerShell or HandoffKind.CommandPrompt) continue; // Shells() types into these.
+                if (Handoff.IsShell(kind)) continue; // Shells() types into these.
                 if (kind == HandoffKind.ShareD && !Directory.Exists(@"D:\")) continue;
                 if (kind == HandoffKind.RemoteAssistance && !File.Exists(Path.Combine(Environment.SystemDirectory, "msra.exe")))
                 {
-                    if (input == target) Console.WriteLine("  Remote Assistance is not part of this Windows edition");
+                    if (name == target) Console.WriteLine("  Remote Assistance is not part of this Windows edition");
                     continue;
                 }
                 // Remote Assistance allows one session at a time, and the last one can outlive its window.
                 foreach (var last in Process.GetProcessesByName("msra")) { last.Kill(); last.WaitForExit(10_000); }
-                InventoryEndpoint? shown = null;
-                var windows = Opened(() => Wait(Task.Run(() => Handoff.RunAsync(input, true, kind, e => { shown = e; return true; },
-                    new WindowsClientLauncher(Closed), CancellationToken.None))), window => Names(kind, window, shown!.Fqdn), out var seen);
-                Console.WriteLine($"  {kind} on {input}: {seen}");
-                check($"console {kind} on {input}", windows);
+                var label = $"{kind} on {name}{(signedIn ? " with the account" : "")}";
+                using var launcher = Launcher(signedIn);
+                var endpoint = Wait(TargetResolver.ResolveAsync(name, CancellationToken.None));
+                var windows = Opened(() => Wait(Task.Run(async () => { await Handoff.RunAsync(endpoint, kind, launcher, CancellationToken.None); return 0; })),
+                    window => Names(kind, window, endpoint.Fqdn) && Saved(kind, endpoint.Fqdn, signedIn), out var seen);
+                Console.WriteLine($"  {label}: {seen}");
+                check("console " + label, windows);
+                if (signedIn && kind == HandoffKind.Rdp) check("the account for Remote Desktop is forgotten with its window", Until(20, () => SavedCredential.Read("TERMSRV/" + endpoint.Fqdn) is null));
             }
+        var (_, connections) = Execute("net.exe", ["use"]);
+        Console.WriteLine("  connections afterwards: " + Head(connections));
+        check("no connection to the share stays behind", !connections.Contains(target, StringComparison.OrdinalIgnoreCase));
     }
+
+    private static bool Saved(HandoffKind kind, string name, bool signedIn) => kind != HandoffKind.Rdp || !signedIn ||
+        SavedCredential.Read("TERMSRV/" + name) is { Persist: SavedCredential.Session } saved && saved.User.EndsWith(@"\remoteadmin");
 
     /// <summary>The console names the target itself, so a console that quietly shows this computer does not pass.</summary>
     private static bool Names(HandoffKind kind, IntPtr window, string name)
@@ -153,8 +346,10 @@ internal static class Acceptance
         {
             HandoffKind.ShareC => title.Contains("C$", StringComparison.OrdinalIgnoreCase),
             HandoffKind.ShareD => title.Contains("D$", StringComparison.OrdinalIgnoreCase),
-            // Event Viewer finds out that the target is this very machine. Misdirected() shows that it does follow a name.
+            // These find out that the target is this very machine. Misdirected() shows that they do follow a name.
             HandoffKind.EventViewer => Labels(window).Any(text => Has(text) || text == "Event Viewer (Local)"),
+            HandoffKind.LocalUsers => Has(title) || title.Contains("Users and Groups (Local)"),
+            HandoffKind.SystemInformation => title == "System Information" && Labels(window).Any(text => text.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)),
             // Windows 11 refuses a desktop session to the machine it runs on. Misdirected() shows that the name is followed.
             HandoffKind.Rdp => Has(title) || Labels(window).Any(text => Has(text) || text.Contains("already have a console session in progress")),
             // It never shows the name. By address the offer is accepted: the target opens its own side, and because that is this
@@ -168,15 +363,19 @@ internal static class Acceptance
     /// <summary>A name that does not exist must reach the console. One that ignores it would show this computer instead.</summary>
     private static void Misdirected()
     {
-        const string nobody = "no-such-machine.lab.test";
-        foreach (var kind in new[] { HandoffKind.ComputerManagement, HandoffKind.ServiceConsole, HandoffKind.EventViewer, HandoffKind.Rdp })
-        {
-            var follows = Opened(() => new WindowsClientLauncher(Closed).Start(kind, Handoff.Argument(kind, nobody)),
-                window => Labels(window).Any(text => text.Contains(nobody, StringComparison.OrdinalIgnoreCase)), out var seen);
-            Console.WriteLine($"  {kind} on a missing computer: {seen}");
-            check($"console {kind} never shows this computer instead", follows);
-        }
+        foreach (var signedIn in new[] { true, false })
+            foreach (var kind in new[] { HandoffKind.ComputerManagement, HandoffKind.ServiceConsole, HandoffKind.EventViewer, HandoffKind.LocalUsers,
+                HandoffKind.GroupPolicy, HandoffKind.SystemInformation, HandoffKind.Rdp })
+            {
+                using var launcher = Launcher(signedIn);
+                var follows = Opened(() => launcher.Start(kind, Nobody),
+                    window => Labels(window).Append(Title(window)).Any(text => text.Contains(Nobody.Fqdn, StringComparison.OrdinalIgnoreCase)), out var seen);
+                Console.WriteLine($"  {kind} on a missing computer: {seen}");
+                check($"console {kind} never shows this computer instead{(signedIn ? ", with the account" : "")}", follows);
+            }
     }
+
+    private static InventoryEndpoint Nobody { get; } = new("no-such-machine.lab.test", IPAddress.Parse("10.255.255.1"));
 
     /// <summary>The texts of a window. A console's lists are left out of UI Automation, which takes minutes to read them.</summary>
     private static string[] Labels(IntPtr window)
@@ -203,142 +402,67 @@ internal static class Acceptance
 
     // ---- Remote command windows ----
 
-    /// <summary>The way in when the target has WinRM but no administrative share.</summary>
-    private static void ThroughWinRm(string name, int port) => Shells(name, $"over {port}", null,
-        // Each window has a process of its own on the target side, which exists only while a remote session is open.
-        (HandoffKind.PowerShell, "wsmprovhost", "\"$((Get-Process -Id $PID).ProcessName) $($PSSenderInfo.ConnectionString)\" | Set-Content '{0}'", $"wsmprovhost http{(port == 5986 ? "s" : "")}://{name}:{port}/"),
-        (HandoffKind.CommandPrompt, "winrshost", "echo %COMPUTERNAME% %PROMPT%> \"{0}\"", $"{Environment.MachineName} [{Environment.MachineName}] $P$G"));
+    private const string Where = "\"$((Get-Process -Id (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId).ProcessName) $env:USERNAME $($PWD.Path)\" | Set-Content '{0}'";
+    private const string Over = "\"$((Get-Process -Id $PID).ProcessName) $($PSSenderInfo.ConnectionString)\" | Set-Content '{0}'";
+    private const string Prompt = "echo %COMPUTERNAME% %PROMPT%> \"{0}\"";
+    private static string Prompted => $"{Environment.MachineName} [{Environment.MachineName}] $P$G";
 
-    /// <summary>The usual way, from the first press of a button on a computer that has never seen PsExec.</summary>
     private static void ThroughPsExec(string target)
     {
-        var names = new[] { target, target.Split('.')[0], Dns.GetHostAddresses(target).Single().ToString() };
-        FirstUse(target);
-        var tool = Wait(PsExec.FindAsync());
-        if (tool is null) return;
-        Forged(tool);
-
-        foreach (var name in names)
-        {
-            var clock = Stopwatch.StartNew();
-            var read = Wait(InventoryReader.ReadApplicationsAsync(name, true, (host, token) => PsExec.ReadApplicationsAsync(tool, host, token), CancellationToken.None));
-            Console.WriteLine($"  applications on {name}: {read.Apps.Length}, {read.Apps.Count(a => a.Hidden)} hidden, {clock.Elapsed.TotalSeconds:N1} s; {read.Apps.FirstOrDefault(a => a.SizeKb is not null)}");
-            Matches(read, name);
-        }
-        var failure = "";
-        try { Wait(PsExec.ReadApplicationsAsync(tool, "no-such-machine.lab.test", CancellationToken.None)); }
-        catch (PsExecFailure e) { failure = $"code {e.Code}: {e.Message}"; }
-        Console.WriteLine("  applications on a missing computer: " + failure);
-        check("a missing computer is reported", failure.Length > 10);
-        check("no answer file stays on the target", Directory.GetFiles(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\Temp"), "BerAdmin-*").Length == 0);
-
-        foreach (var name in names)
-            Shells(name, "through PsExec", tool,
-                (HandoffKind.PowerShell, "powershell", "\"$((Get-Process -Id (Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId).ProcessName) $env:USERNAME\" | Set-Content '{0}'", $"PSEXESVC {Environment.UserName}"),
-                (HandoffKind.CommandPrompt, "cmd", "echo %COMPUTERNAME% %PROMPT%> \"{0}\"", $"{Environment.MachineName} [{Environment.MachineName}] $P$G"));
-        ClosedWithTheMouse(target, tool);
-        NoLocalPrompt(tool);
+        foreach (var (name, signedIn) in new[] { (target, true), (target.Split('.')[0], false), (Dns.GetHostAddresses(target).Single().ToString(), true) })
+            Shells(name, "through PsExec" + (signedIn ? " with the account" : ""), signedIn, false,
+                (HandoffKind.PowerShell, "powershell", Where, $@"PSEXESVC {Environment.UserName} C:\"),
+                (HandoffKind.Registry, "powershell", Where, $@"PSEXESVC {Environment.UserName} HKLM:\"),
+                (HandoffKind.CommandPrompt, "cmd", Prompt, Prompted));
+        ClosedWithTheMouse(target);
     }
 
-    /// <summary>Presses the real button: the window that asks for consent, the download, the check and the list.</summary>
-    private static void FirstUse(string target)
+    /// <summary>The way in when the target has WinRM but no administrative share, on both of its ports.</summary>
+    private static void ThroughWinRm(string target)
     {
-        var folder = PsExec.Folder;
-        check("this computer has never used PsExec", !PsExec.Accepted && !Directory.Exists(folder));
-        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
-        var app = new App();
-        app.InitializeComponent();
-        app.ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
-        var window = new MainWindow { Width = 1280, Height = 1000, Left = 0, Top = 0 };
-        window.Show();
-        window.Navigate(AppPage.Target);
-        var page = window.TargetPage;
-        page.Host.Text = target;
-        page.Consent.IsChecked = true;
-
-        // The window is modal, so it is answered from a timer.
-        var steps = new List<string>();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        timer.Tick += (_, _) =>
+        foreach (var port in new[] { 5986, 5985 })
         {
-            if (app.Windows.OfType<PsExecWindow>().FirstOrDefault() is not { } dialog) return;
-            if (steps.Count == 0) { steps.Add(dialog.FolderPath.Text); Program.Press(dialog.Accept); }
-            else if (dialog.Accept.IsEnabled) { steps.Add(dialog.State.Text); timer.Stop(); dialog.Close(); }
-        };
-        timer.Start();
-        Program.Press(page.InstalledAppsButton);
-        Program.Until(() => page.ListGrid.Items.Count > 0 || page.Inventory.IsEnabled, 240);
-        timer.Stop();
-        Console.WriteLine($"  first use: {string.Join(" / ", steps)}; {page.InventoryResultText.Text}");
-        check("the first-use window names the folder", steps.FirstOrDefault() == folder && folder.EndsWith(@"AppData\Local\BerAdmin"));
-        check("the button downloads PsExec and lists the applications", steps.Count == 1 && page.ListGrid.Items.Count > 5 && page.InventoryResultText.Text.StartsWith(Environment.MachineName));
-        Program.Press(page.InstalledAppsButton);
-        Program.Until(() => page.ListGrid.Items.Count > 0, 60);
-        check("nothing is asked the second time", steps.Count == 1 && PsExec.Accepted && page.ListGrid.Items.Count > 5);
-        if (Environment.GetEnvironmentVariable("BERADMIN_SHOTS") is { Length: > 0 } shots) Program.Shot(window, Directory.CreateDirectory(shots).FullName, "gercek-liste");
-        window.Close();
-        SynchronizationContext.SetSynchronizationContext(null);
-    }
-
-    /// <summary>Only the program that Microsoft signed is started, whatever lies in the folder.</summary>
-    private static void Forged(string tool)
-    {
-        var folder = PsExec.Folder;
-        PsExec.Folder = Directory.CreateTempSubdirectory("beradmin").FullName;
-        try
-        {
-            var place = Path.Combine(PsExec.Folder, "PsExec64.exe");
-            check("an empty folder has no PsExec", Wait(PsExec.FindAsync()) is null);
-            File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), place);
-            check("another Microsoft program under its name is refused", Wait(PsExec.FindAsync()) is null);
-            var bytes = File.ReadAllBytes(tool);
-            bytes[bytes.Length / 2] ^= 1;
-            File.WriteAllBytes(place, bytes);
-            check("a changed PsExec is refused", Wait(PsExec.FindAsync()) is null);
-            var message = "";
-            try { Wait(Task.Run(async () => { await PsExec.DownloadAsync(CancellationToken.None, "https://download.sysinternals.com/files/no-such-file.zip"); return 0; })); }
-            catch (Exception e) when (e is System.Net.Http.HttpRequestException or InvalidDataException) { message = e.Message; }
-            Console.WriteLine("  failed download: " + message);
-            check("a failed download is reported and leaves nothing behind", message.Length > 0 && Directory.GetFiles(PsExec.Folder).SequenceEqual([place]));
-            File.Copy(tool, Path.Combine(PsExec.Folder, "PsExec.exe"));
-            check("a copy put there by hand is taken", Wait(PsExec.FindAsync())?.EndsWith(@"\PsExec.exe") == true);
-        }
-        finally { Directory.Delete(PsExec.Folder, true); PsExec.Folder = folder; }
-    }
-
-    /// <summary>The target is this machine, so the list can be held against its registry.</summary>
-    private static void Matches(InstalledApps read, string name)
-    {
-        var expected = new List<string>();
-        void Add(RegistryKey root, string path)
-        {
-            using var list = root.OpenSubKey(path);
-            foreach (var id in list?.GetSubKeyNames() ?? [])
+            if (port == 5985) PowerShell("Get-ChildItem WSMan:\\localhost\\Listener | Where-Object { $_.Keys -contains 'Transport=HTTPS' } | Remove-Item -Recurse -Force");
+            foreach (var signedIn in new[] { true, false })
             {
-                using var app = list!.OpenSubKey(id);
-                if (app?.GetValue("DisplayName")?.ToString() is { } text && text.Trim().Length > 0) expected.Add(text.Trim() + "|" + app.GetValue("DisplayVersion"));
+                // Another program in PsExec's place stands for a target where PsExec is blocked.
+                using (var computer = Connect(target, signedIn ? account : null, Path.Combine(Environment.SystemDirectory, "whoami.exe")))
+                {
+                    check($"WinRM on {port} takes over when PsExec does not work", computer.Route == "WinRM" && computer.Snapshot.ComputerName == Environment.MachineName);
+                    foreach (var list in TargetLists.All)
+                    {
+                        var clock = Stopwatch.StartNew();
+                        int rows;
+                        try { rows = Wait(Task.Run(() => computer.ReadAsync(list, CancellationToken.None))).Rows.Length; }
+                        catch (Exception e) when (e is RemoteFailure or FormatException) { Console.WriteLine("  " + ConnectedComputerExtensions.Explain(e)); rows = -1; }
+                        Console.WriteLine($"  list {list.Id} over {port}: {rows} rows, {clock.Elapsed.TotalSeconds:N1} s");
+                        check($"list {list.Id} over {port}", rows > 0 || rows == 0 && list.Id.EndsWith("Events"));
+                    }
+                    foreach (var id in new[] { "IpConfig", "WhoAmI", "Users", "GpResult", "Klist" })
+                    {
+                        var answer = Wait(Run(computer, Toolbox.Command(id).TargetBody));
+                        Console.WriteLine($"  {id} over {port}: {answer.Exit}: {Head(answer.Text)}");
+                        check($"ready command {id} over {port}", answer.Exit == 0);
+                    }
+                }
+                Shells(target, $"over {port}{(signedIn ? " with the account" : "")}", signedIn, true,
+                    // Each window has a process of its own on the target side, which exists only while a remote session is open.
+                    (HandoffKind.PowerShell, "wsmprovhost", Over, $"wsmprovhost http{(port == 5986 ? "s" : "")}://{target}:{port}/"),
+                    (HandoffKind.CommandPrompt, "winrshost", Prompt, Prompted));
             }
         }
-        const string path = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
-        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
-            using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view)) Add(machine, path);
-        using var users = RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Default);
-        foreach (var sid in users.GetSubKeyNames().Where(s => s.StartsWith("S-1-5-21-") && !s.EndsWith("_Classes"))) Add(users, sid + @"\" + path);
-        var got = read.Apps.Select(a => a.Name + "|" + a.Version).ToArray();
-        var missing = expected.Except(got).Concat(got.Except(expected)).ToArray();
-        if (missing.Length > 0) Console.WriteLine("  differs: " + string.Join("; ", missing.Take(10)));
-        check($"application list on {name} is complete", read.Machine == Environment.MachineName && got.Length == expected.Count && missing.Length == 0);
     }
 
     /// <summary>
     /// The cross in the corner gives PsExec no time to tidy up. The shell on the target must end all the same, and the
     /// service that stays behind must go with the next use.
     /// </summary>
-    private static void ClosedWithTheMouse(string name, string tool)
+    private static void ClosedWithTheMouse(string name)
     {
         var before = Windows();
         var shells = Ids("cmd");
-        new WindowsClientLauncher(Closed, tool, "Trying again").Start(HandoffKind.CommandPrompt, name);
+        using var launcher = Launcher(signedIn: true);
+        launcher.Start(HandoffKind.CommandPrompt, new(name, IPAddress.Loopback));
         var open = Until(40, () => Ids("cmd").Except(shells).Any());
         Thread.Sleep(3000);
         var window = Windows().Except(before).FirstOrDefault(w => Title(w).Contains(name));
@@ -349,12 +473,12 @@ internal static class Acceptance
         Console.WriteLine($"  closing the window '{title}': shell {(ended ? "ended" : "still there")} after {clock.Elapsed.TotalSeconds:N0} s; " +
             $"here {Ids("PsExec64").Count} PsExec, on the target {Ids("PSEXESVC").Count} service");
         check("closing the window ends the shell on the target", open && window != IntPtr.Zero && ended);
-        Wait(PsExec.ReadApplicationsAsync(tool, name, CancellationToken.None));
+        Connect(name, account).Dispose();
         check("the next use leaves no service behind", Until(20, () => Ids("PSEXESVC").Count == 0 && !File.Exists(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\PSEXESVC.exe"))));
     }
 
     /// <summary>Opens a remote PowerShell and CMD window the way the app does, types a command and reads what it wrote.</summary>
-    private static void Shells(string name, string way, string? psExec, params (HandoffKind Kind, string Host, string Command, string Expected)[] cases)
+    private static void Shells(string name, string way, bool signedIn, bool winRm, params (HandoffKind Kind, string Host, string Command, string Expected)[] cases)
     {
         foreach (var (kind, host, command, expected) in cases)
         {
@@ -362,7 +486,9 @@ internal static class Acceptance
             var file = Path.Combine(Path.GetTempPath(), $"beradmin-{Guid.NewGuid():N}.txt");
             var hosts = Ids(host);
             var windows = Ids("powershell");
-            check("opens " + label, Wait(Task.Run(() => Handoff.RunAsync(name, true, kind, _ => true, new WindowsClientLauncher(Closed, psExec, "Trying again"), CancellationToken.None))));
+            using var launcher = Launcher(signedIn, winRm);
+            var endpoint = Wait(TargetResolver.ResolveAsync(name, CancellationToken.None));
+            Wait(Task.Run(async () => { await Handoff.RunAsync(endpoint, kind, launcher, CancellationToken.None); return 0; }));
             var window = 0;
             Until(20, () => (window = Newest(windows)) != 0);
             // The other end of the session, which runs on this machine too.
@@ -384,20 +510,23 @@ internal static class Acceptance
     }
 
     /// <summary>A window that could not connect must not take the next command on this computer.</summary>
-    private static void NoLocalPrompt(string? psExec = null)
+    private static void NoLocalPrompt()
     {
-        foreach (var kind in new[] { HandoffKind.PowerShell, HandoffKind.CommandPrompt })
-        {
-            var windows = Ids("powershell");
-            new WindowsClientLauncher(Closed, psExec, "Trying again").Start(kind, "no-such-machine.lab.test");
-            Until(20, () => Ids("powershell").Except(windows).Any());
-            StaysRemote(Newest(windows), $"{kind}{(psExec is null ? "" : " through PsExec")} on a missing computer");
-        }
+        foreach (var winRm in new[] { false, true })
+            foreach (var kind in Enum.GetValues<HandoffKind>().Where(Handoff.IsShell))
+            {
+                var signedIn = kind != HandoffKind.CommandPrompt;
+                var windows = Ids("powershell");
+                using var launcher = Launcher(signedIn, winRm);
+                launcher.Start(kind, Nobody);
+                Until(20, () => Ids("powershell").Except(windows).Any());
+                StaysRemote(Newest(windows), $"{kind}{(winRm ? "" : " through PsExec")} on a missing computer");
+            }
     }
 
     private static void StaysRemote(int window, string label)
     {
-        var told = Until(60, () => Screen(window).Contains(Closed));
+        var told = Until(60, () => Closed(Screen(window)));
         if (!told || label.EndsWith("missing computer")) Console.WriteLine($"  {label} shows:{Environment.NewLine}{Screen(window)}");
         check("says that there is no session: " + label, told);
         var file = Path.Combine(Path.GetTempPath(), $"beradmin-local-{Guid.NewGuid():N}.txt");
@@ -405,20 +534,23 @@ internal static class Acceptance
         check("closes instead of running a command here: " + label, Until(20, () => !Ids("powershell").Contains(window)) && !File.Exists(file));
     }
 
+    /// <summary>The message is longer than a line of the window.</summary>
+    internal static bool Closed(string screen) => screen.Contains(App.Text("ShellClosed").Split('.')[0]);
+
     /// <summary>The window. A PowerShell on the target runs on this machine as well, but starts later.</summary>
-    private static int Newest(HashSet<int> before) =>
+    internal static int Newest(HashSet<int> before) =>
         Process.GetProcessesByName("powershell").Where(p => !before.Contains(p.Id)).MinBy(p => p.StartTime)?.Id ?? 0;
 
-    private static HashSet<int> Ids(string process) => Process.GetProcessesByName(process).Select(p => p.Id).ToHashSet();
+    internal static HashSet<int> Ids(string process) => Process.GetProcessesByName(process).Select(p => p.Id).ToHashSet();
 
-    private static bool Until(int seconds, Func<bool> done)
+    internal static bool Until(int seconds, Func<bool> done)
     {
         for (var clock = Stopwatch.StartNew(); clock.Elapsed.TotalSeconds < seconds; Thread.Sleep(500)) if (done()) return true;
         return done();
     }
 
     /// <summary>Types a line into another process's console window, as a person would.</summary>
-    private static void Type(int process, string line) => InConsole(process, "CONIN$", console =>
+    internal static void Type(int process, string line) => InConsole(process, "CONIN$", console =>
     {
         foreach (var c in line + "\r")
             foreach (var down in new[] { 1, 0 })
@@ -430,7 +562,7 @@ internal static class Acceptance
         return "";
     });
 
-    private static string Screen(int process) => InConsole(process, "CONOUT$", console =>
+    internal static string Screen(int process) => InConsole(process, "CONOUT$", console =>
     {
         if (!GetConsoleScreenBufferInfo(console, out var info)) return "";
         var text = new StringBuilder();
@@ -467,7 +599,7 @@ internal static class Acceptance
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct ScreenInfo { public short Width, Height, CursorX, CursorY, Attributes, Left, Top, Right, Bottom, MaxWidth, MaxHeight; }
-    [DllImport("kernel32.dll")] private static extern bool FreeConsole();
+    [DllImport("kernel32.dll")] internal static extern bool FreeConsole();
     [DllImport("kernel32.dll")] private static extern bool AttachConsole(int process);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "WriteConsoleInputW")] private static extern bool WriteConsoleInput(IntPtr console, ref KeyRecord record, int count, out int written);
@@ -489,7 +621,7 @@ internal static class Acceptance
 
     // ---- Commands that change settings ----
 
-    private static void ChangingCommands()
+    private static void ChangingCommands(string target)
     {
         foreach (var command in Toolbox.Commands.Where(c => c.ChangesSystem && c.CapturesOutput))
         {
@@ -504,7 +636,8 @@ internal static class Acceptance
             _ => true, out var window));
         Console.WriteLine("  administrator window: " + window);
 
-        foreach (var command in Toolbox.Commands.Where(c => c.NeedsElevation).OrderBy(c => c.Id == "WinsockReset"))
+        // The long repairs run once, on the target; here only the way into the administrator window differs.
+        foreach (var command in Toolbox.Commands.Where(c => c.NeedsElevation && c.Id is not ("SfcScan" or "DismRestore" or "DismCleanup" or "WinsockReset")))
         {
             var clock = Stopwatch.StartNew();
             var (code, output) = Execute("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
@@ -513,6 +646,27 @@ internal static class Acceptance
             // No ConfigMgr or Intune client here: those two can only show that the failure is reported.
             if (command.Id is "SccmMachinePolicy" or "RestartIntune") check($"{command.Id} reports a missing client", code != 0);
             else check("administrator command " + command.Id, code == 0);
+        }
+
+        using var computer = Connect(target, account);
+        // Settings first: a Winsock reset at the end is the only step that wants a restart.
+        foreach (var command in Toolbox.Commands.Where(c => c.ChangesSystem).OrderBy(c => c.Id == "WinsockReset"))
+        {
+            var clock = Stopwatch.StartNew();
+            string text;
+            int? exit = null;
+            var reports = 0;
+            try
+            {
+                var answer = Wait(Task.Run(() => computer.RunAsync(command.TargetBody, OutputPanel.Budget(command, true), CancellationToken.None, command.PrintsUnicode,
+                    command.ShowsProgress, new Now(_ => reports++))));
+                (text, exit) = (answer.Text, answer.Exit);
+            }
+            catch (Exception e) when (e is RemoteFailure or TimeoutException) { text = ConnectedComputerExtensions.Explain(e); }
+            Console.WriteLine($"  on the target {command.Id}: exit {exit}, {clock.Elapsed.TotalSeconds:N0} s, {reports} looks in between");
+            foreach (var line in text.Split('\n').Take(command.ShowsProgress ? 20 : 4)) Console.WriteLine("    | " + line.TrimEnd());
+            if (command.Id is "SccmMachinePolicy" or "RestartIntune") check($"{command.Id} on the target reports a missing client", exit is > 0 && text.Length > 20);
+            else check("changing command on the target " + command.Id, exit == 0 && text.Length > 10 && text.Split('\n').Length < 40);
         }
     }
 

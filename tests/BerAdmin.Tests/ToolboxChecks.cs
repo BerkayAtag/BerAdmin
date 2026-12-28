@@ -18,7 +18,7 @@ internal static class ToolboxChecks
                 c.Category == CommandCategory.RemoteTarget));
         check("remote category always takes a target",
             Toolbox.Commands.Where(c => c.Category == CommandCategory.RemoteTarget).All(c => c.NeedsTarget));
-        foreach (var id in new[] { "FlushDns", "GpUpdate", "KlistPurge", "WinsockReset", "SfcScan", "DismRestore",
+        foreach (var id in new[] { "FlushDns", "GpUpdate", "KlistPurge", "WinsockReset", "SfcScan", "DismRestore", "DismCleanup",
                                    "RestartSpooler", "RestartIntune", "SccmMachinePolicy" })
             check("asks before changing " + id, Toolbox.Command(id).ChangesSystem);
 
@@ -32,11 +32,15 @@ internal static class ToolboxChecks
         check("target name is resolved once, fully qualified", names.Names.SequenceEqual(["pc-07.corp.example."]));
         check("port test goes to the validated address",
             (await Remote("Ports", "pc-07"))!.Display.Contains("ConnectAsync('10.4.5.6', $port)"));
-        check("name stays for DNS lookup and Windows sign-in",
-            (await Remote("NsLookup", "pc-07"))!.Arguments.SequenceEqual(["pc-07"]) &&
-            (await Remote("RemoteUsers", "pc-07"))!.Arguments.SequenceEqual(["/server:pc-07"]));
-        check("private address used as typed",
-            (await Remote("RemoteUsers", "10.1.2.3"))!.Arguments.SequenceEqual(["/server:10.1.2.3"]));
+        check("name stays for DNS lookup", (await Remote("NsLookup", "pc-07"))!.Arguments.SequenceEqual(["pc-07"]));
+        check("private address used as typed", (await Remote("Tracert", "10.1.2.3"))!.Arguments[^1] == "10.1.2.3");
+
+        check("every command that needs no target runs on a connected one",
+            Toolbox.Commands.Where(c => !c.NeedsTarget).All(c => c.TargetBody.Length > 0 && c.TargetPlan().Display.Length > 0));
+        check("a target's own policies and tickets", Toolbox.Command("GpResult").TargetPlan().Display == "gpresult /r /scope computer" &&
+            Toolbox.Command("GpUpdate").TargetPlan().Display == "gpupdate /target:computer /force" &&
+            Toolbox.Command("KlistPurge").TargetPlan().Display == "klist -li 0x3e7 purge" && Toolbox.Command("Klist").Plan().Display == "klist");
+        check("what is shown is what runs", Toolbox.Commands.Where(c => c.IsPowerShell && !c.NeedsTarget).All(c => c.TargetBody == c.TargetPlan().Display));
 
         foreach (var (answers, expected) in new (string[], ProbeState)[] {
             (["8.8.8.8"], ProbeState.OutsideLab), (["10.0.0.1", "8.8.8.8"], ProbeState.Ambiguous), ([], ProbeState.DnsFailed) })
@@ -68,7 +72,12 @@ internal static class ToolboxChecks
             Toolbox.Scenarios.All(s => s.CommandIds.Length > 0 && s.CommandIds.All(ids.Contains)));
         check("scenarios need no target",
             Toolbox.Scenarios.All(s => s.CommandIds.All(i => !Toolbox.Command(i).NeedsTarget)));
-        check("tool ids unique", Toolbox.Tools.Select(t => t.Id).Distinct().Count() == Toolbox.Tools.Count);
+        check("tool ids unique", Toolbox.Tools.Select(t => t.Id).Distinct().Count() == Toolbox.Tools.Count &&
+            Toolbox.TargetTools.Select(t => t.Id).Distinct().Count() == Toolbox.TargetTools.Count);
+        check("every Windows tool works on a connected target", Toolbox.Tools.All(t => Toolbox.TargetTools.Any(r => r.Id == t.Id)));
+        check("each of them has one way to do it", Toolbox.TargetTools.All(t => new object?[] { t.Console, t.List, t.Command }.Count(w => w is not null) == 1 &&
+            (t.List is null || TargetLists.All.Any(l => l.Id == t.List)) && (t.Command is null || ids.Contains(t.Command))));
+        check("every list is offered", TargetLists.All.All(l => Toolbox.TargetTools.Any(t => t.List == l.Id)));
 
         var disk = new DiskVolume("C:", 1000, 500);
         var healthy = new HealthSnapshot("pc", "Windows", TimeSpan.FromDays(1), 100, 50, [disk], false);

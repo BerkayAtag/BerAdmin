@@ -5,65 +5,45 @@
       <TextBlock Text="{DynamicResource NavTarget}" Style="{StaticResource PageTitle}"/>
       <TextBlock Text="{DynamicResource TargetHelp}" Style="{StaticResource Subtitle}"/>
       <Border Style="{StaticResource Panel}">
-        <StackPanel>
-          <TextBlock Text="{DynamicResource ConnectionLabel}" Style="{StaticResource CardTitle}"/>
-          <TextBlock Text="{DynamicResource Help}" Style="{StaticResource Caption}" Margin="0,0,0,8"/>
-          <Label Target="{Binding ElementName=Host}" Content="{DynamicResource Address}" Foreground="{DynamicResource Text}" Padding="0,0,0,4"/>
-          <DockPanel>
-            <Button x:Name="Probe" DockPanel.Dock="Right" Content="{DynamicResource Action}" Click="CheckClick" IsEnabled="False" Margin="10,0,0,0" Style="{StaticResource Primary}"/>
-            <TextBox x:Name="Host" MaxLength="254" TextChanged="InputChanged"/>
-          </DockPanel>
-          <CheckBox x:Name="Consent" Margin="0,12,0,0" Checked="ConsentChanged" Unchecked="ConsentChanged">
-            <TextBlock Text="{DynamicResource ConsentText}" TextWrapping="Wrap"/>
-          </CheckBox>
-          <TextBlock x:Name="Result" Text="{DynamicResource Idle}" FontWeight="SemiBold" Margin="0,10,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+          <StackPanel x:Name="Form">
+            <Label Target="{Binding ElementName=Host}" Content="{DynamicResource Address}" Foreground="{DynamicResource Text}" Padding="0,0,0,4"/>
+            <TextBox x:Name="Host" Width="520" HorizontalAlignment="Left" MaxLength="254" FontSize="15" TextChanged="HostChanged"/>
+            <Label Target="{Binding ElementName=Account}" Content="{DynamicResource ConnectAs}" Foreground="{DynamicResource Text}" Padding="0,14,0,4"/>
+            <StackPanel Orientation="Horizontal">
+              <ComboBox x:Name="Account" Width="380" AutomationProperties.Name="{DynamicResource ConnectAs}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                      <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Muted}" Margin="10,0,0,0"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button x:Name="AddAccount" Content="{DynamicResource AccountAdd}" Click="AddAccountClick" Margin="10,0,0,0" Width="130"/>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+            <Button x:Name="Connect" Content="{DynamicResource Connect}" IsDefault="True" Click="ConnectClick" Style="{StaticResource Primary}" Padding="28,9" Margin="0,0,10,0"/>
+            <Button x:Name="Cancel" Content="{DynamicResource ConnectCancel}" Click="CancelClick" Padding="18,9" Visibility="Collapsed"/>
+          </StackPanel>
+          <TextBlock x:Name="Result" FontWeight="SemiBold" Margin="0,14,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock Text="{DynamicResource ConnectNote}" Style="{StaticResource Caption}" Margin="0,12,0,0"/>
         </StackPanel>
       </Border>
       <Border Style="{StaticResource Panel}">
         <StackPanel>
-          <TextBlock Text="{DynamicResource ConsolesLabel}" Style="{StaticResource CardTitle}"/>
-          <WrapPanel x:Name="Clients" IsEnabled="False">
-            <Button x:Name="RemotePowerShell" Content="PowerShell" ToolTip="{DynamicResource ShellHelp}" Click="ClientClick" Margin="0,0,8,8"/>
-            <Button x:Name="RemoteCmd" Content="CMD" ToolTip="{DynamicResource ShellHelp}" Click="ClientClick" Margin="0,0,8,8"/>
-            <Button x:Name="InstalledAppsButton" Content="{DynamicResource Applications}" ToolTip="{DynamicResource ApplicationsHelp}" Click="ApplicationsClick" Margin="0,0,8,8"/>
-            <Button x:Name="ComputerManagement" Content="{DynamicResource ComputerManagementLabel}" Click="ClientClick" Margin="0,0,8,8"/>
-            <Button x:Name="ServiceConsole" Content="{DynamicResource ServiceConsoleLabel}" Click="ClientClick" Margin="0,0,8,8"/>
-            <Button x:Name="EventViewer" Content="{DynamicResource EventViewerLabel}" Click="ClientClick" Margin="0,0,8,8"/>
-            <Button x:Name="ShareC" Content="Explorer · C$" Click="ClientClick" Margin="0,0,8,8"/>
-            <Button x:Name="ShareD" Content="Explorer · D$" Click="ClientClick" Margin="0,0,8,8"/>
-            <Button x:Name="Rdp" Content="{DynamicResource RdpClient}" Click="ClientClick" Margin="0,0,8,8"/>
-            <Button x:Name="Assist" Content="{DynamicResource AssistLabel}" Click="ClientClick" Margin="0,0,8,8"/>
-          </WrapPanel>
+          <TextBlock Text="{DynamicResource Cat_RemoteTarget}" Style="{StaticResource CardTitle}" Margin="0,0,0,2"/>
+          <TextBlock Text="{DynamicResource TestsHelp}" Style="{StaticResource Caption}" Margin="0,0,0,10"/>
+          <WrapPanel x:Name="Tests"/>
+          <v:OutputPanel x:Name="TestOutput" Height="240" Margin="0,6,0,0" Visibility="Collapsed"/>
         </StackPanel>
       </Border>
-      <Border Style="{StaticResource Panel}">
-        <StackPanel>
-          <TextBlock Text="{DynamicResource Cat_RemoteTarget}" Style="{StaticResource CardTitle}"/>
-          <WrapPanel x:Name="RemoteCommands" IsEnabled="False"/>
-          <v:OutputPanel x:Name="RemoteOutput" Height="260" Margin="0,6,0,0"/>
-        </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Panel}">
-        <StackPanel>
-          <TextBlock Text="{DynamicResource InventoryLabel}" Style="{StaticResource CardTitle}"/>
-          <TabControl x:Name="Sections" SelectionChanged="SectionChanged">
-            <TabItem Header="{DynamicResource Overview}"/><TabItem Header="{DynamicResource Services}"/><TabItem Header="{DynamicResource Processes}"/><TabItem Header="{DynamicResource Applications}"/><TabItem Header="{DynamicResource Sessions}"/>
-            <TabItem Header="{DynamicResource SystemEvents}"/><TabItem Header="{DynamicResource ApplicationEvents}"/><TabItem Header="{DynamicResource ConfigMgr}"/><TabItem Header="{DynamicResource BigFix}"/><TabItem Header="{DynamicResource BitLocker}"/>
-            <TabItem Header="{DynamicResource Updates}"/><TabItem Header="{DynamicResource ScheduledTasks}"/><TabItem Header="{DynamicResource ComputerPolicy}"/>
-          </TabControl>
-          <TextBlock x:Name="SectionHelp" Text="{DynamicResource InventoryHelp}" Style="{StaticResource Caption}" Margin="0,4,0,10"/>
-          <Button x:Name="Inventory" Content="{DynamicResource InventoryAction}" Click="InventoryClick" IsEnabled="False" HorizontalAlignment="Left" Style="{StaticResource Primary}"/>
-          <TextBlock x:Name="InventoryResultText" FontWeight="SemiBold" Margin="0,12,0,4" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-          <TextBlock x:Name="Details" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-          <DockPanel x:Name="AppTools" Visibility="Collapsed" Margin="0,8,0,10">
-            <Button x:Name="AppCopy" DockPanel.Dock="Right" Content="{DynamicResource CopyList}" Click="AppCopyClick" Margin="10,0,0,0"/>
-            <CheckBox x:Name="AppHidden" DockPanel.Dock="Right" Content="{DynamicResource ShowHiddenApps}" Checked="AppFilterChanged" Unchecked="AppFilterChanged" VerticalAlignment="Center" Margin="12,0,0,0"/>
-            <TextBlock x:Name="AppSearchLabel" DockPanel.Dock="Left" Text="{DynamicResource Search}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-            <TextBox x:Name="AppSearch" TextChanged="AppSearchChanged" AutomationProperties.LabeledBy="{Binding ElementName=AppSearchLabel}"/>
-          </DockPanel>
-          <DataGrid x:Name="ListGrid" Visibility="Collapsed" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" MaxHeight="320" HeadersVisibility="Column"/>
-        </StackPanel>
-      </Border>
+      <DockPanel Margin="4,0,0,0">
+        <Button x:Name="Local" DockPanel.Dock="Right" Content="{DynamicResource LocalOpen}" Click="LocalClick"/>
+        <TextBlock Text="{DynamicResource LocalHelp}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+      </DockPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

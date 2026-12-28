@@ -11,6 +11,7 @@ public partial class CommandsView : UserControl
 {
     private CommandCategory? category;
     private Scenario? scenario;
+    private IConnectedComputer? computer;
 
     public CommandsView()
     {
@@ -22,7 +23,22 @@ public partial class CommandsView : UserControl
         Render();
     }
 
+    /// <summary>The computer the commands run on; null for this one.</summary>
+    internal void Attach(IConnectedComputer? next)
+    {
+        computer = next;
+        Output.Clear();
+        ((RadioButton)Categories.Children[0]).IsChecked = true;
+        Search.Text = "";
+        Render();
+    }
+
     public void Stop() => Output.Stop();
+
+    private CommandPlan Plan(ReadyCommand command) => computer is null ? command.Plan() : command.TargetPlan();
+
+    /// <summary>Starts one command that was chosen on another page. It asks first, as always, when it changes something.</summary>
+    public async void Run(string id) => await Output.RunAsync(Plan(Toolbox.Command(id)), computer);
 
     /// <summary>Shows only the steps of one common support case, in order.</summary>
     public void ShowScenario(string id)
@@ -56,13 +72,15 @@ public partial class CommandsView : UserControl
         var term = Search.Text.Trim();
         if (term.Length == 0) return true;
         var culture = CultureInfo.GetCultureInfo(App.English ? "en-US" : "tr-TR");
-        return new[] { App.Text("Cmd_" + command.Id), App.Text("Cmd_" + command.Id + "_Desc"), command.Plan().Display }
+        return new[] { App.Text("Cmd_" + command.Id), App.Text("Cmd_" + command.Id + "_Desc"), Plan(command).Display }
             .Any(text => culture.CompareInfo.IndexOf(text, term, CompareOptions.IgnoreCase) >= 0);
     }
 
     private void Render()
     {
         if (List is null) return;
+        Help.Text = computer is null ? App.Text("CommandsHelp")
+            : string.Format(App.Text("CommandsHelpRemote"), computer.Snapshot.ComputerName, computer.AccountName);
         List.Children.Clear();
         var commands = scenario is not null
             ? scenario.CommandIds.Select(Toolbox.Command)
@@ -78,7 +96,7 @@ public partial class CommandsView : UserControl
 
     private Border Card(ReadyCommand command, int? step)
     {
-        var plan = command.Plan();
+        var plan = Plan(command);
         var panel = new StackPanel();
         var title = Ui.Text("Cmd_" + command.Id, "CardTitle", new Thickness(0, 0, 0, 2));
         if (step is null) panel.Children.Add(title);
@@ -100,13 +118,13 @@ public partial class CommandsView : UserControl
         panel.Children.Add(line);
 
         var actions = new WrapPanel();
-        var run = Ui.Button("Run", async (_, _) => await Output.RunAsync(plan), primary: true);
+        var run = Ui.Button("Run", async (_, _) => await Output.RunAsync(plan, computer), primary: true);
         System.Windows.Automation.AutomationProperties.SetAutomationId(run, "Run_" + command.Id);
         actions.Children.Add(run);
         var copy = Ui.Button("Copy", (sender, _) =>
             ((Button)sender).SetResourceReference(ContentControl.ContentProperty, Ui.TryCopy(plan.Display) ? "Copied" : "CopyFailed"));
         actions.Children.Add(copy);
-        if (command.NeedsElevation) actions.Children.Add(Ui.Badge("BadgeAdmin", "Warn"));
+        if (command.NeedsElevation && computer is null) actions.Children.Add(Ui.Badge("BadgeAdmin", "Warn"));
         if (command.ChangesSystem) actions.Children.Add(Ui.Badge("BadgeChanges", "Bad"));
         foreach (var badge in actions.Children.OfType<Border>()) badge.VerticalAlignment = VerticalAlignment.Center;
         panel.Children.Add(actions);

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows;
@@ -11,6 +12,8 @@ public partial class App : Application
     static App() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     public static SessionLog Log { get; } = new();
+    internal static AccountBook Accounts { get; set; } = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BerAdmin", "accounts.dat"), new WindowsProtector());
     public static bool English { get; private set; }
     public static bool Dark { get; private set; }
 
@@ -32,7 +35,7 @@ public partial class App : Application
     public static void SetLanguage(bool english)
     {
         English = english;
-        Swap("ConsentText", $"Strings/{(english ? "EN" : "TR")}.xaml");
+        Swap("WorkspaceLabel", $"Strings/{(english ? "EN" : "TR")}.xaml");
         LanguageChanged?.Invoke();
     }
 

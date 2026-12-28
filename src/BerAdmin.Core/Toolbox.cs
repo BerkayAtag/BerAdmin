@@ -16,6 +16,22 @@ public sealed record ReadyCommand(string Id, CommandCategory Category, string Pr
     /// <summary>Kerberos and DNS tools need the name; network probes get the checked address.</summary>
     public bool KeepsTargetName { get; init; }
 
+    /// <summary>Other arguments on a target, where the command runs for the computer and not for somebody's session.</summary>
+    public string[]? TargetArguments { get; init; }
+
+    /// <summary>Prints in UTF-16 when a program reads it.</summary>
+    public bool PrintsUnicode { get; init; }
+
+    /// <summary>Shows a percentage that counts up.</summary>
+    public bool ShowsProgress => Category == CommandCategory.Repair && !IsPowerShell;
+
+    /// <summary>What runs on a connected target. See <see cref="RemoteScript"/>.</summary>
+    public string TargetBody => NeedsTarget ? throw new InvalidOperationException("This command runs here, towards the target.")
+        : IsPowerShell ? Arguments[^1] : RemoteScript.Program(Program, TargetArguments ?? Arguments);
+
+    /// <summary>The same command with the arguments it gets on a connected target.</summary>
+    public CommandPlan TargetPlan() => new(this, NeedsTarget ? throw new InvalidOperationException("This command runs here, towards the target.") : TargetArguments ?? Arguments);
+
     /// <summary>For commands that run on this computer only.</summary>
     public CommandPlan Plan() => NeedsTarget
         ? throw new InvalidOperationException("A target command must go through PlanAsync.")
@@ -52,6 +68,12 @@ public sealed record Scenario(string Id, string[] CommandIds);
 /// <summary>A built-in Windows console opened on this computer.</summary>
 public sealed record LocalTool(string Id, string Program, string? Argument = null);
 
+/// <summary>
+/// The same tool for a connected target: Windows' own console where it can be pointed at another computer, otherwise a
+/// list or a command that does the work there and shows the result in the app.
+/// </summary>
+public sealed record TargetTool(string Id, HandoffKind? Console = null, string? List = null, string? Command = null);
+
 public static class Toolbox
 {
     private static ReadyCommand Cmd(string id, CommandCategory category, string program, string arguments,
@@ -78,25 +100,28 @@ public static class Toolbox
         Ps("TopProcesses", CommandCategory.System,
             "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 15 Name,Id,@{n='MemoryMB';e={[math]::Round($_.WorkingSet64/1MB)}},CPU | Format-Table -AutoSize | Out-String -Width 160"),
         Ps("StoppedServices", CommandCategory.System,
-            "Get-CimInstance Win32_Service -Filter \"StartMode='Auto' AND State<>'Running'\" | Select-Object Name,DisplayName,State | Format-Table -AutoSize | Out-String -Width 160"),
+            "Get-CimInstance Win32_Service | Where-Object { $_.StartMode -eq 'Auto' -and $_.State -ne 'Running' } | Select-Object Name,DisplayName,State | Format-Table -AutoSize | Out-String -Width 160"),
         Ps("RecentErrors", CommandCategory.System,
-            "try { $found = @(Get-WinEvent -FilterHashtable @{LogName='System';Level=1,2;StartTime=(Get-Date).AddDays(-1)} -MaxEvents 40 -ErrorAction Stop) } catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }; $found = @() }; if ($found) { $found | Select-Object TimeCreated,Id,ProviderName | Format-Table -AutoSize | Out-String -Width 160 } else { 'No critical or error events in the System log in the last 24 hours.' }; exit 0"),
+            "try { $found = @(Get-WinEvent -FilterHashtable @{LogName='System';Level=1,2;StartTime=(Get-Date).AddDays(-1)} -MaxEvents 40 -ErrorAction Stop) } catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw }; $found = @() }; if ($found) { $found | Select-Object TimeCreated,Id,ProviderName | Format-Table -AutoSize | Out-String -Width 160 } else { 'No critical or error events in the System log in the last 24 hours.' }"),
+        Cmd("Users", CommandCategory.System, "quser.exe", ""),
         Ps("Updates", CommandCategory.System,
             "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 25 HotFixID,Description,InstalledOn | Format-Table -AutoSize | Out-String -Width 160"),
 
         Cmd("WhoAmI", CommandCategory.Identity, "whoami.exe", "/all"),
-        Cmd("GpResult", CommandCategory.Identity, "gpresult.exe", "/r /scope user"),
-        Cmd("GpUpdate", CommandCategory.Identity, "gpupdate.exe", "/force", changes: true),
-        Cmd("Klist", CommandCategory.Identity, "klist.exe", ""),
-        Cmd("KlistPurge", CommandCategory.Identity, "klist.exe", "purge", changes: true),
+        Cmd("GpResult", CommandCategory.Identity, "gpresult.exe", "/r /scope user") with { TargetArguments = ["/r", "/scope", "computer"] },
+        Cmd("GpUpdate", CommandCategory.Identity, "gpupdate.exe", "/force", changes: true) with { TargetArguments = ["/target:computer", "/force"] },
+        // On a target these are the computer's own tickets (logon session 0x3e7). Purging them picks up new group memberships.
+        Cmd("Klist", CommandCategory.Identity, "klist.exe", "") with { TargetArguments = ["-li", "0x3e7"] },
+        Cmd("KlistPurge", CommandCategory.Identity, "klist.exe", "purge", changes: true) with { TargetArguments = ["-li", "0x3e7", "purge"] },
         Cmd("DsRegCmd", CommandCategory.Identity, "dsregcmd.exe", "/status"),
         Cmd("TimeSync", CommandCategory.Identity, "w32tm.exe", "/query /status"),
 
-        Cmd("SfcScan", CommandCategory.Repair, "sfc.exe", "/scannow", admin: true, changes: true),
+        Cmd("SfcScan", CommandCategory.Repair, "sfc.exe", "/scannow", admin: true, changes: true) with { PrintsUnicode = true },
         Cmd("DismCheck", CommandCategory.Repair, "dism.exe", "/Online /Cleanup-Image /CheckHealth", admin: true),
         Cmd("DismRestore", CommandCategory.Repair, "dism.exe", "/Online /Cleanup-Image /RestoreHealth", admin: true, changes: true),
+        Cmd("DismCleanup", CommandCategory.Repair, "dism.exe", "/Online /Cleanup-Image /StartComponentCleanup", admin: true, changes: true),
         Cmd("ChkdskScan", CommandCategory.Repair, "chkdsk.exe", "C: /scan", admin: true),
-        Ps("RestartSpooler", CommandCategory.Repair, "Restart-Service -Name Spooler -Force; Get-Service -Name Spooler", admin: true, changes: true),
+        Ps("RestartSpooler", CommandCategory.Repair, "Restart-Service -Name Spooler -Force; Get-Service -Name Spooler | Format-Table -AutoSize | Out-String", admin: true, changes: true),
 
         Cmd("BitLockerStatus", CommandCategory.Security, "manage-bde.exe", "-status", admin: true),
         Ps("Defender", CommandCategory.Security,
@@ -107,17 +132,16 @@ public static class Toolbox
         Ps("ClientServices", CommandCategory.Management,
             "Get-Service | Where-Object { 'CcmExec','BESClient','IntuneManagementExtension','wuauserv','BITS' -contains $_.Name } | Select-Object Name,Status,StartType | Format-Table -AutoSize | Out-String"),
         Ps("SccmMachinePolicy", CommandCategory.Management,
-            "Invoke-CimMethod -Namespace 'root/ccm' -ClassName SMS_Client -MethodName TriggerSchedule -Arguments @{sScheduleID='{00000000-0000-0000-0000-000000000021}'}",
+            "Invoke-CimMethod -Namespace 'root/ccm' -ClassName SMS_Client -MethodName TriggerSchedule -Arguments @{sScheduleID='{00000000-0000-0000-0000-000000000021}'} | Format-List | Out-String",
             admin: true, changes: true),
         Ps("RestartIntune", CommandCategory.Management,
-            "Restart-Service -Name IntuneManagementExtension -Force; Get-Service -Name IntuneManagementExtension", admin: true, changes: true),
+            "Restart-Service -Name IntuneManagementExtension -Force; Get-Service -Name IntuneManagementExtension | Format-Table -AutoSize | Out-String", admin: true, changes: true),
 
         Cmd("Ping", CommandCategory.RemoteTarget, "ping.exe", "-n 4 {target}"),
         Cmd("Tracert", CommandCategory.RemoteTarget, "tracert.exe", "-d -h 20 {target}"),
         Cmd("NsLookup", CommandCategory.RemoteTarget, "nslookup.exe", "{target}") with { KeepsTargetName = true },
         Ps("Ports", CommandCategory.RemoteTarget,
-            "foreach ($port in 135,445,3389,5985,5986) { $c = New-Object System.Net.Sockets.TcpClient; try { $open = $c.ConnectAsync('{target}', $port).Wait(1500) } catch { $open = $false } finally { $c.Dispose() }; $state = if ($open) { 'open' } else { 'closed/filtered' }; \"TCP $port  $state\" }"),
-        Cmd("RemoteUsers", CommandCategory.RemoteTarget, "quser.exe", "/server:{target}") with { KeepsTargetName = true }
+            "foreach ($port in 135,445,3389,5985,5986) { $c = New-Object System.Net.Sockets.TcpClient; try { $open = $c.ConnectAsync('{target}', $port).Wait(1500) } catch { $open = $false } finally { $c.Dispose() }; $state = if ($open) { 'open' } else { 'closed/filtered' }; \"TCP $port  $state\" }")
     ];
 
     public static IReadOnlyList<Scenario> Scenarios { get; } =
@@ -150,6 +174,35 @@ public static class Toolbox
         new("NetworkConnections", "control.exe", "ncpa.cpl"),
         new("SystemProperties", "control.exe", "system"),
         new("DiskCleanup", "cleanmgr.exe")
+    ];
+
+    /// <summary>Every tool above on a connected target, and what makes sense only there.</summary>
+    public static IReadOnlyList<TargetTool> TargetTools { get; } =
+    [
+        new("ComputerManagement", Console: HandoffKind.ComputerManagement),
+        new("Services", Console: HandoffKind.ServiceConsole),
+        new("EventViewer", Console: HandoffKind.EventViewer),
+        new("LocalUsers", Console: HandoffKind.LocalUsers),
+        new("GroupPolicy", Console: HandoffKind.GroupPolicy),
+        new("SystemInformation", Console: HandoffKind.SystemInformation),
+        new("Registry", Console: HandoffKind.Registry),
+        new("FilesC", Console: HandoffKind.ShareC),
+        new("FilesD", Console: HandoffKind.ShareD),
+        new("RemoteAssistance", Console: HandoffKind.RemoteAssistance),
+        new("ProgramsAndFeatures", List: "Applications"),
+        new("TaskManager", List: "Processes"),
+        new("DeviceManager", List: "Devices"),
+        new("DiskManagement", List: "Disks"),
+        new("TaskScheduler", List: "Tasks"),
+        new("NetworkConnections", List: "Adapters"),
+        new("SystemProperties", List: "System"),
+        new("ResourceMonitor", List: "Performance"),
+        new("Firewall", List: "Firewall"),
+        new("Certificates", List: "Certificates"),
+        new("ServiceList", List: "Services"),
+        new("SystemEvents", List: "SystemEvents"),
+        new("ApplicationEvents", List: "ApplicationEvents"),
+        new("DiskCleanup", Command: "DismCleanup")
     ];
 
     public static ReadyCommand Command(string id) => Commands.First(c => c.Id == id);

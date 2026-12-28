@@ -6,7 +6,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationIcon>BerAdmin.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>BerAdmin</Product>
     <Company>Berkay Atağ</Company>
     <AssemblyTitle>BerAdmin</AssemblyTitle>
@@ -15,6 +15,4 @@
   </PropertyGroup>
   <ItemGroup><InternalsVisibleTo Include="BerAdmin.UiChecks"/></ItemGroup>
   <ItemGroup><ProjectReference Include="../BerAdmin.Core/BerAdmin.Core.csproj"/></ItemGroup>
-  <ItemGroup><EmbeddedResource Include="ReadInventory.ps1" LogicalName="BerAdmin.FixedInventory"/>
-    <None Update="ReadInventory.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/></ItemGroup>
 </Project>

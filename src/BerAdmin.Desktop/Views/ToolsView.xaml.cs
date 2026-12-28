@@ -1,31 +1,96 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
+using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using BerAdmin.Core;
 
 namespace BerAdmin.Desktop.Views;
 
 public partial class ToolsView : UserControl
 {
+    private readonly Launch launch;
+    private IConnectedComputer? computer;
+    /// <summary>A tool whose work a ready command does.</summary>
+    public event Action<string>? CommandRequested;
+
     public ToolsView()
     {
         InitializeComponent();
-        foreach (var tool in Toolbox.Tools)
+        launch = new(Note);
+        List.Closed += () => ShowList(false);
+    }
+
+    internal void Attach(IConnectedComputer? next)
+    {
+        computer = next;
+        ShowList(false);
+        Note.Visibility = Visibility.Collapsed;
+        Help.SetResourceReference(TextBlock.TextProperty, next is null ? "ToolsHelp" : "ToolsHelpRemote");
+        Groups.Children.Clear();
+        if (next is null) { Group(null, Toolbox.Tools.Select(t => Tile(t.Id, t.Argument ?? t.Program, () => Open(t)))); return; }
+        var tools = Toolbox.TargetTools.Where(t => t.Console != HandoffKind.ShareD || next.Snapshot.Disks.Any(d => d.Name == "D:")).ToArray();
+        Group("ToolsConsoles", tools.Where(t => t.Console is not null).Select(t => Tile(t.Id, null, () => Open(next, t))));
+        Group("ToolsLists", tools.Where(t => t.Console is null).Select(t => Tile(t.Id, null, () => Open(next, t))));
+    }
+
+    public void Stop()
+    {
+        launch.Stop();
+        List.Stop();
+    }
+
+    private void ShowList(bool shown)
+    {
+        List.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        Overview.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void Group(string? key, IEnumerable<Button> tiles)
+    {
+        if (key is not null)
         {
-            var panel = new StackPanel();
-            panel.Children.Add(Ui.Text("Tool_" + tool.Id, "CardTitle", new Thickness(0, 0, 0, 2)));
-            panel.Children.Add(new TextBlock { Text = tool.Argument ?? tool.Program, FontSize = 11, Opacity = 0.65 });
-            var button = new Button
-            {
-                Content = panel, HorizontalContentAlignment = HorizontalAlignment.Left,
-                Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 10, 10)
-            };
-            button.SetResourceReference(BackgroundProperty, "Surface");
-            button.SetResourceReference(System.Windows.Automation.AutomationProperties.NameProperty, "Tool_" + tool.Id);
-            button.Click += (_, _) => Open(tool);
-            Tiles.Children.Add(button);
+            Groups.Children.Add(Ui.Text(key, "CardTitle", new Thickness(0, 4, 0, 2)));
+            Groups.Children.Add(Ui.Text(key + "Help", "Caption", new Thickness(0, 0, 0, 10)));
         }
+        var grid = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, -10, 12) };
+        foreach (var tile in tiles) grid.Children.Add(tile);
+        Groups.Children.Add(grid);
+    }
+
+    /// <param name="program">Names the program for this computer; a target's tools say what they do there instead.</param>
+    private static Button Tile(string id, string? program, Action open)
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Ui.Text("Tool_" + id, "CardTitle", new Thickness(0, 0, 0, 2)));
+        panel.Children.Add(program is null ? Ui.Text("Tool_" + id + "_Desc", "Caption")
+            : new TextBlock { Text = program, FontSize = 11, Opacity = 0.65 });
+        var button = new Button
+        {
+            Content = panel, HorizontalContentAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 10, 10)
+        };
+        button.SetResourceReference(BackgroundProperty, "Surface");
+        button.SetResourceReference(AutomationProperties.NameProperty, "Tool_" + id);
+        AutomationProperties.SetAutomationId(button, "Open_" + id);
+        button.Click += (_, _) => open();
+        return button;
+    }
+
+    private async void Open(IConnectedComputer target, TargetTool tool)
+    {
+        if (target != computer) return;
+        if (tool.Console is { } console) await launch.RunAsync(target, console, App.Text("Tool_" + tool.Id));
+        else if (tool.List is { } list)
+        {
+            ShowList(true);
+            await List.OpenAsync(target, tool.Id, TargetLists.Get(list));
+        }
+        else CommandRequested?.Invoke(tool.Command!);
     }
 
     private void Open(LocalTool tool)

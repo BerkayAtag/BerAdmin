@@ -16,13 +16,9 @@ public sealed record InstalledApp(string Name, string Version, string Publisher,
 public sealed record InstalledApps(string Machine, InstalledApp[] Apps)
 {
     /// <summary>
-    /// Runs on the target in Windows PowerShell and only reads the registry. It holds no double quote, because it travels
-    /// inside one. The answer goes to a file in the target's Windows\Temp: PsExec loses most of what a program prints when
-    /// nobody but another program is reading it.
+    /// Runs on the target in Windows PowerShell and only reads the registry. See <see cref="RemoteScript"/>.
     /// </summary>
-    public static string Script(string file) => Read + " [IO.File]::WriteAllText($env:SystemRoot + '\\Temp\\" + file + "', $json)";
-
-    private static readonly string Read = Regex.Replace("""
+    internal static string Body { get; } = Regex.Replace("""
         $ErrorActionPreference = 'Stop';
         $rows = New-Object System.Collections.ArrayList;
         function ReadApps($root, $path, $scope) {
@@ -51,7 +47,7 @@ public sealed record InstalledApps(string Machine, InstalledApp[] Apps)
             try { $user = ([Security.Principal.SecurityIdentifier]$sid).Translate([Security.Principal.NTAccount]).Value } catch { $user = $sid };
             try { ReadApps $users ($sid + '\' + $path) $user } catch [Security.SecurityException] { }
         };
-        $json = ConvertTo-Json -Compress -Depth 3 -InputObject @{ Machine = [Environment]::MachineName; Apps = [object[]]$rows.ToArray() };
+        ConvertTo-Json -Compress -Depth 3 -InputObject @{ Machine = [Environment]::MachineName; Apps = [object[]]$rows.ToArray() }
         """, @"\s*\n\s*", " ").Trim();
 
     private sealed record Row(string Name, string Version, string Publisher, string Installed, string Size, string Scope,
@@ -75,8 +71,6 @@ public sealed record InstalledApps(string Machine, InstalledApp[] Apps)
             .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToArray());
     }
 
-    /// <summary>What the list shows for a search text: every word must appear in the name, publisher or version.</summary>
-    public static bool Matches(InstalledApp app, string search, bool hidden) => (hidden || !app.Hidden) &&
-        search.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word =>
-            new[] { app.Name, app.Publisher, app.Version, app.Scope }.Any(text => text.Contains(word, StringComparison.CurrentCultureIgnoreCase)));
+    public Listing ToListing() => new(Machine, Apps.Select(a =>
+        new ListRow([a.Name, a.Version, a.Publisher, a.Installed, a.SizeMb, a.Scope, a.Uninstall], a.Hidden)).ToArray());
 }

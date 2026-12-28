@@ -43,15 +43,4 @@ public sealed class Target
             parts.Any(x=>!Label.IsMatch(x)) || parts[^1].All(char.IsAsciiDigit)) return null;
         return new Target(host.ToLowerInvariant());
     }
-
-    public string SharePath => @"\\" + (Address?.AddressFamily == AddressFamily.InterNetworkV6
-        ? Host.Replace(':','-')+".ipv6-literal.net" : Host) + @"\C$";
-
-    public string? WinRmHost(string? ptr, IEnumerable<IPAddress> forward)
-    {
-        if (!IsIp) return Host;
-        var dns = Parse(ptr);
-        var destinations = forward.Distinct().ToArray();
-        return dns is { IsIp: false } && destinations.Length == 1 && destinations[0].Equals(Address) ? dns.Host : null;
-    }
 }

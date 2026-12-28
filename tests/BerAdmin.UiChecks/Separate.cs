@@ -1,0 +1,138 @@
+// The one question a machine that is its own target cannot answer: is it really the chosen account that arrives there?
+// Runs as an ordinary user in a Windows container and connects to the machine that hosts it, which is a different computer
+// on the network. See tests/Test-SeparateAccount.ps1.
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Text;
+using BerAdmin.Core;
+using BerAdmin.Desktop;
+
+internal static class Separate
+{
+    /// <summary>The accounts file is checked elsewhere; a container user has no key of its own to encrypt it with.</summary>
+    private static AdminAccount Account(string user, string password, string domain = "") => new(user, domain, user, Encoding.UTF8.GetBytes(password));
+
+    internal static void Run(Action<string, bool> check, string target, string passwordFile)
+    {
+        Environment.SetEnvironmentVariable("PSModulePath", null);
+        var app = new App();
+        app.InitializeComponent();
+        App.SetLanguage(true);
+        var password = File.ReadAllText(passwordFile).Trim();
+        var tool = Path.Combine(Path.GetDirectoryName(passwordFile)!, "PsExec64.exe");
+        var address = Dns.GetHostAddresses(target).Single().ToString();
+        Console.WriteLine($"  {Environment.UserDomainName}\\{Environment.UserName} on {Environment.MachineName}, towards {target} = {address}");
+        check("the target is another computer", !target.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase));
+
+        string Try(string name, AdminAccount? account, Action<RemoteComputer>? use = null)
+        {
+            var clock = Stopwatch.StartNew();
+            var outcome = "connected";
+            try
+            {
+                using var computer = Task.Run(() => RemoteComputer.ConnectAsync(name, account, a => Encoding.UTF8.GetString(a.Secret),
+                    () => Task.FromResult<string?>(tool), _ => { }, CancellationToken.None)).GetAwaiter().GetResult();
+                Console.WriteLine($"  {computer.Snapshot.ComputerName}: {computer.Snapshot.Windows}, {computer.Snapshot.Model}, through {computer.Route}");
+                use?.Invoke(computer);
+            }
+            catch (Exception e) when (e is RemoteFailure or InventoryNameException or TimeoutException)
+            {
+                outcome = e is RemoteFailure failure ? failure.Key : e.GetType().Name;
+                Console.WriteLine("  " + ConnectedComputerExtensions.Explain(e));
+            }
+            Console.WriteLine($"  {name} as {account?.Display ?? "the current user"}: {outcome}, {clock.Elapsed.TotalSeconds:N1} s");
+            return outcome;
+        }
+
+        check("the current user is not let in", Try(target, null).StartsWith("SignIn"));
+        check("a wrong password is named", Try(target, Account("remoteadmin", "wrong")) == "SignInWrong");
+        check("an unknown user is named", Try(target, Account("nobody-here", password)) == "SignInWrong");
+        check("an account without administrator rights is named", Try(target, Account("remoteuser", password)) == "SignInDenied");
+        check("a disabled account is named", Try(target, Account("remotedisabled", password)) == "SignInDisabled");
+        check("the account works with the computer's name as its domain", Try(target, Account("remoteadmin", password, target)) == "connected");
+        check("the account works by address", Try(address, Account("remoteadmin", password), computer => Identity(check, computer, target)) == "connected");
+        check("the account works", Try(target, Account("remoteadmin", password), computer => Work(check, computer, target)) == "connected");
+        Windows(check, target, address, password, tool);
+        Share(check, target, password);
+        check("the current user is still not let in", Try(target, null).StartsWith("SignIn"));
+    }
+
+    private static RemoteAnswer Ask(RemoteComputer computer, string body, IProgress<string>? live = null, CancellationToken cancellation = default) =>
+        Task.Run(() => computer.RunAsync(body, TimeSpan.FromMinutes(4), cancellation, live: live)).GetAwaiter().GetResult();
+
+    private static void Identity(Action<string, bool> check, RemoteComputer computer, string target)
+    {
+        var answer = Ask(computer, "[Environment]::MachineName + ' ' + [Environment]::UserName + ' ' + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')");
+        Console.WriteLine("  there: " + answer.Text);
+        check("commands run on the target as the chosen account, as administrator", answer.Text.Equals($"{target} remoteadmin True", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void Work(Action<string, bool> check, RemoteComputer computer, string target)
+    {
+        Identity(check, computer, target);
+        check("the overview is the target's", computer.Snapshot.ComputerName.Equals(target, StringComparison.OrdinalIgnoreCase) && computer.Snapshot.Disks.Length > 0);
+        foreach (var list in TargetLists.All)
+        {
+            var clock = Stopwatch.StartNew();
+            Listing? read = null;
+            try { read = Task.Run(() => computer.ReadAsync(list, CancellationToken.None)).GetAwaiter().GetResult(); }
+            catch (Exception e) when (e is RemoteFailure or FormatException) { Console.WriteLine("  " + ConnectedComputerExtensions.Explain(e)); }
+            Console.WriteLine($"  list {list.Id}: {read?.Rows.Length} rows, {clock.Elapsed.TotalSeconds:N1} s");
+            check("list " + list.Id, read is not null && read.Machine.Equals(target, StringComparison.OrdinalIgnoreCase) && (read.Rows.Length > 0 || list.Id.EndsWith("Events")));
+        }
+        foreach (var command in Toolbox.Commands.Where(c => !c.NeedsTarget && !c.ChangesSystem && c.Id is not ("BitLockerStatus" or "ChkdskScan")))
+        {
+            var answer = Ask(computer, command.TargetBody);
+            Console.WriteLine($"  {command.Id}: {answer.Exit}: {answer.Text.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim()}");
+            check("ready command " + command.Id, answer.Exit == 0);
+        }
+
+        using var stop = new CancellationTokenSource();
+        var seen = "";
+        var run = Task.Run(() => computer.RunAsync("Write-Output 'started'; & ([Environment]::SystemDirectory + '\\ping.exe') -n 600 127.0.0.9", TimeSpan.FromMinutes(4), stop.Token,
+            live: new Now(text => seen = text)));
+        const string left = "@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*127.0.0.9*' -and $_.Name -eq 'PING.EXE' }).Count";
+        check("output arrives while the command runs", Acceptance.Until(40, () => seen.Contains("127.0.0.9")) && Ask(computer, left).Text == "1");
+        stop.Cancel();
+        try { run.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
+        check("a command that is given up ends on the target", Acceptance.Until(60, () => Ask(computer, left).Text == "0"));
+    }
+
+    private sealed class Now(Action<string> report) : IProgress<string> { public void Report(string value) => report(value); }
+
+    /// <summary>The command windows, by typing into them. A container has consoles, though nobody sees them.</summary>
+    private static void Windows(Action<string, bool> check, string target, string address, string password, string tool)
+    {
+        foreach (var (kind, command) in new[] { (HandoffKind.PowerShell, "[Environment]::MachineName + '/' + [Environment]::UserName"), (HandoffKind.Registry, "(Get-Location).Path + [Environment]::UserName"),
+            (HandoffKind.CommandPrompt, "echo %COMPUTERNAME%/%USERNAME%") })
+        {
+            var expected = kind == HandoffKind.Registry ? @"HKLM:\remoteadmin" : target + "/remoteadmin";
+            var before = Acceptance.Ids("powershell");
+            using var launcher = new WindowsClientLauncher(new(target, "remoteadmin", () => password), tool);
+            launcher.Start(kind, new(target, IPAddress.Parse(address)));
+            var window = 0;
+            Acceptance.Until(20, () => (window = Acceptance.Newest(before)) != 0);
+            bool Shows(string text) => Acceptance.Screen(window).Contains(text, StringComparison.OrdinalIgnoreCase);
+            Acceptance.Until(60, () => Shows("[" + target + "]"));
+            Acceptance.Type(window, command);
+            check($"{kind} window works on the target as the chosen account", Acceptance.Until(20, () => Shows(expected)));
+            Acceptance.Type(window, "exit");
+            check($"{kind} window says when the session is over", Acceptance.Until(30, () => Acceptance.Closed(Acceptance.Screen(window))));
+            Console.WriteLine(Acceptance.Screen(window));
+            try { using var process = Process.GetProcessById(window); process.Kill(entireProcessTree: true); } catch (ArgumentException) { }
+        }
+    }
+
+    /// <summary>What Explorer relies on when C$ is opened with the account.</summary>
+    private static void Share(Action<string, bool> check, string target, string password)
+    {
+        var share = $@"\\{target}\C$";
+        check("a wrong password for the share is reported", new NetworkSignIn(target, "remoteadmin", () => "wrong").Connect(share) is 86 or 1326);
+        var signIn = new NetworkSignIn(target, "remoteadmin", () => password);
+        var code = signIn.Connect(share);
+        check($"the current user reads C$ with the account ({code})", code == 0 && Directory.Exists(share + @"\Windows"));
+        NetworkSignIn.Disconnect(share);
+        check("and no longer afterwards", !Directory.Exists(share + @"\Windows"));
+    }
+}
