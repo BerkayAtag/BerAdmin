@@ -1,7 +1,7 @@
 name: Windows CI
 on:
   push:
-    branches: [main, 'beradmin-**', 'claude/project-thread-havv9j']
+    branches: [main, 'beradmin-**']
   pull_request:
 permissions:
   contents: read
@@ -71,7 +71,7 @@ jobs:
   # A real Windows Server and a real Windows 11 client, each acting as its own remote target. The repair commands make
   # this the long part, so it runs before merging and not once more on the same code afterwards.
   acceptance:
-    if: github.ref != 'refs/heads/main'
+    if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -106,7 +106,7 @@ jobs:
   # A machine that is its own target ignores the chosen account. Here an ordinary user in a Windows container works on the
   # machine that hosts it, so the account is the only way in.
   separate-account:
-    if: github.ref != 'refs/heads/main'
+    if: github.event_name == 'pull_request'
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
