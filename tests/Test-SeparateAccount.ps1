@@ -16,12 +16,17 @@ foreach ($user in 'remoteadmin', 'remoteuser', 'remotedisabled') { New-LocalUser
 foreach ($user in 'remoteadmin', 'remotedisabled') { Add-LocalGroupMember -SID S-1-5-32-544 -Member $user }
 Disable-LocalUser remotedisabled
 New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Out-Null
-Set-NetFirewallProfile -All -Enabled False
 
 $release = if ([Environment]::OSVersion.Version.Build -ge 26100) { 'ltsc2025' } else { 'ltsc2022' }
 $image = "mcr.microsoft.com/windows/servercore:$release"
 docker pull -q $image
 if ($LASTEXITCODE) { throw 'No container image.' }
+# Only now, because the network that containers use is set up on first use.
+Set-NetFirewallRule -DisplayGroup 'File and Printer Sharing' -Enabled True
+Set-NetFirewallProfile -All -Enabled False
 $address = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -like '*nat*' | Select-Object -First 1).IPAddress
-docker run --rm --user ContainerUser --add-host "${env:COMPUTERNAME}:$address" -v "${work}:c:\work" $image c:\work\app\BerAdmin.UiChecks.exe separate $env:COMPUTERNAME c:\work\password.txt
+Get-NetIPAddress -AddressFamily IPv4 | Format-Table InterfaceAlias, IPAddress | Out-String
+$container = @('run', '--rm', '--user', 'ContainerUser', '--add-host', "${env:COMPUTERNAME}:$address", '-v', "${work}:c:\work", $image)
+docker @container powershell -NoProfile -Command "Get-Content c:\windows\system32\drivers\etc\hosts | Select-String $env:COMPUTERNAME; [Net.Dns]::GetHostAddresses('$env:COMPUTERNAME'); foreach (`$ip in '$address', '$env:COMPUTERNAME') { `$c = [Net.Sockets.TcpClient]::new(); try { `$ip + ' ' + `$c.ConnectAsync(`$ip, 445).Wait(5000) } catch { `$_.Exception.InnerException.InnerException.Message } }"
+docker @container c:\work\app\BerAdmin.UiChecks.exe separate $env:COMPUTERNAME c:\work\password.txt
 if ($LASTEXITCODE) { throw "The checks in the container failed: $LASTEXITCODE" }
