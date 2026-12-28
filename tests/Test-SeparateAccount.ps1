@@ -38,8 +38,10 @@ if ($LASTEXITCODE) { throw 'No container image.' }
 Set-NetFirewallRule -DisplayGroup 'File and Printer Sharing' -Enabled True
 Set-NetFirewallProfile -All -Enabled False
 $address = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -like '*nat*' | Select-Object -First 1).IPAddress
-Get-NetIPAddress -AddressFamily IPv4 | Format-Table InterfaceAlias, IPAddress | Out-String
-$container = @('run', '--rm', '--user', 'ContainerUser', '--add-host', "${env:COMPUTERNAME}:$address", '-v', "${work}:c:\work", $image)
-docker @container powershell -NoProfile -Command "Get-Content c:\windows\system32\drivers\etc\hosts | Select-String $env:COMPUTERNAME; [Net.Dns]::GetHostAddresses('$env:COMPUTERNAME'); foreach (`$ip in '$address', '$env:COMPUTERNAME') { `$c = [Net.Sockets.TcpClient]::new(); try { `$ip + ' ' + `$c.ConnectAsync(`$ip, 445).Wait(5000) } catch { `$_.Exception.InnerException.InnerException.Message } }"
-docker @container c:\work\app\BerAdmin.UiChecks.exe separate $env:COMPUTERNAME c:\work\password.txt
+docker run -d --name separate --user ContainerAdministrator -v "${work}:c:\work" $image ping.exe -t 127.0.0.1 | Out-Null
+if ($LASTEXITCODE) { throw 'The container did not start.' }
+# The name leads to the address that containers reach this machine under. Docker's own --add-host has no effect here.
+docker exec separate cmd.exe /c "(echo.& echo $address $env:COMPUTERNAME)>> %SystemRoot%\System32\drivers\etc\hosts"
+docker exec --user ContainerUser separate powershell.exe -NoProfile -Command "'$env:COMPUTERNAME is ' + [Net.Dns]::GetHostAddresses('$env:COMPUTERNAME') + ', TCP 445 open: ' + [Net.Sockets.TcpClient]::new().ConnectAsync('$env:COMPUTERNAME', 445).Wait(5000)"
+docker exec --user ContainerUser separate c:\work\app\BerAdmin.UiChecks.exe separate $env:COMPUTERNAME c:\work\password.txt
 if ($LASTEXITCODE) { throw "The checks in the container failed: $LASTEXITCODE" }
