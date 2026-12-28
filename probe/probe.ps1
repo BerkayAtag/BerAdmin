@@ -38,7 +38,7 @@ Invoke-WebRequest https://download.sysinternals.com/files/PSTools.zip -OutFile "
 $ps="$folder\PsExec64.exe"
 function Net($run,$tag){ $envs=[Collections.Generic.Dictionary[string,string]]::new(); $envs['BERADMIN_RUN']=$run
   $clock=[Diagnostics.Stopwatch]::StartNew()
-  try{ $p=[P]::Start('remoteadmin',$machine,$pw,"$s\cmd.exe",[string[]]@('/d','/s','/c','"%BERADMIN_RUN%"'),$envs,$true,$true) }catch{ "== $tag FAILED $($_.Exception.InnerException.Message)"; return }
+  try{ $p=[P]::Start('remoteadmin',$machine,$pw,"$s\cmd.exe",[string[]]@('raw','/d /s /c "%BERADMIN_RUN%"'),$envs,$true,$true) }catch{ "== $tag FAILED $($_.Exception.InnerException.Message)"; return }
   $p.StandardInput.Close(); $o=$p.StandardOutput.ReadToEndAsync(); $e=$p.StandardError.ReadToEndAsync(); if(!$p.WaitForExit(90000)){"timeout"; $p.Kill($true)}
   "== $tag exit $($p.ExitCode) in $($clock.Elapsed.TotalSeconds) s; out: $($o.Result.Trim()); err: $(($e.Result -split "`r|`n" | Where-Object {$_.Trim()}) -join ' | ')" }
 # cmd quoting variants

@@ -10,7 +10,7 @@ public static class P {
       foreach(AutomationElement e in root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.TreeItem))) { r.Add(e.Current.Name); if(r.Count>15)break; } }catch(Exception e){r.Add("uia "+e.GetType().Name);} return r.ToArray(); }
   public static Process Start(string user,string domain,string password,string file,string[] args,IDictionary<string,string> env,bool hidden,bool redirect){
     var s=new ProcessStartInfo(file){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
-    foreach(var a in args) s.ArgumentList.Add(a);
+    if(args.Length>0&&args[0]=="raw") s.Arguments=args[1]; else foreach(var a in args) s.ArgumentList.Add(a);
     if(user!=null){ s.UserName=user; s.Domain=domain; s.PasswordInClearText=password; s.UseCredentialsForNetworkingOnly=true; }
     if(env!=null) foreach(var e in env) s.Environment[e.Key]=e.Value;
     if(hidden) s.WindowStyle=ProcessWindowStyle.Hidden;
