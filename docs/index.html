@@ -50,20 +50,20 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
   <section class="hero">
     <span class="tag">Windows 11 · Ajansız · Türkçe / English</span>
     <h1>Destek için gereken her şey<br>tek pencerede.</h1>
-    <p class="lead">BerAdmin, Windows yöneticilerine hazır komutlar, yerleşik yönetim araçları ve uzak bilgisayar desteğini bir arada sunar. Hedef bilgisayara ajan kurulmaz.</p>
+    <p class="lead">Bilgisayarın adını ve yetkili hesabınızı seçin; o bilgisayarın araçları, hazır komutları ve komut satırı açılsın. Hedef bilgisayara ajan kurulmaz.</p>
     <a class="cta main" href="https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe">Windows için indir</a><a class="cta" href="#ekranlar">Ekranları gör</a>
-    <img class="shot" src="images/genel-bakis.png" alt="BerAdmin genel bakış ekranı: bilgisayar bilgisi, uyarılar, diskler ve sık sorun kısayolları">
+    <img class="shot" src="images/uzak-bilgisayar.png" alt="BerAdmin'in ilk sayfası: bilgisayar adı, yetkili hesap ve Bağlan düğmesi">
   </section>
 
   <section id="ozellikler">
     <h2>Neler hazır geliyor</h2>
     <p class="sub">Komutları aramanız ya da ezberlemeniz gerekmez.</p>
     <div class="grid">
-      <article class="card"><h3>37 hazır komut</h3><p>Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Çıktı uygulamada görünür, tek tıkla kopyalanır.</p></article>
-      <article class="card"><h3>6 hazır çözüm akışı</h3><p>Ağ yok, bilgisayar yavaş, yazıcı kuyruğu, grup ilkesi, bozuk Windows dosyaları, yönetim istemcisi.</p></article>
-      <article class="card"><h3>18 Windows aracı</h3><p>Olay Görüntüleyicisi, Aygıt ve Disk Yönetimi, Hizmetler, Kayıt Defteri ve diğerleri.</p></article>
-      <article class="card"><h3>Uzak bilgisayar</h3><p>Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım, uzak PowerShell ve CMD, kurulu uygulamaların listesi; ping, rota, DNS, port testleri.</p></article>
-      <article class="card"><h3>Salt okunur envanter</h3><p>13 bölüm: donanım, servisler, süreçler, uygulamalar, oturumlar, olaylar, BitLocker, güncellemeler, görevler, GPO.</p></article>
+      <article class="card"><h3>Bilgisayarı ve hesabı seçin</h3><p>Kısa ad, tam ad ya da özel IP yazın, hesabı verdiğiniz adla seçin, bağlanın. Windows'a yönetici hesabıyla girmeniz gerekmez.</p></article>
+      <article class="card"><h3>Yetkili hesaplar</h3><p>Birden fazla yönetici hesabı tanımlayın. Şifreler Windows'un veri koruma özelliğiyle şifreli saklanır.</p></article>
+      <article class="card"><h3>24 Windows aracı</h3><p>Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, C$ ve ötekiler uzak bilgisayara bağlı açılır. Programlar, işlemler, aygıtlar ve diskler aranabilir listeler hâlinde gelir.</p></article>
+      <article class="card"><h3>33 hazır komut</h3><p>Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Uzak bilgisayarda çalışır, çıktısı uygulamada canlı görünür.</p></article>
+      <article class="card"><h3>PowerShell ve CMD</h3><p>Hedefe bağlı, istediğiniz komutu yazabileceğiniz ayrı pencere.</p></article>
       <article class="card"><h3>Genel bakış ve rapor</h3><p>Disk, bellek ve bekleyen yeniden başlatma uyarıları. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür.</p></article>
     </div>
   </section>
@@ -76,22 +76,24 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
 
   <section id="ekranlar">
     <h2>Ekranlar</h2>
-    <p class="sub">Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alındı. Uygulama listesindeki kayıtlar örnektir.</p>
+    <p class="sub">Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alındı. Bilgisayar, hesap ve liste kayıtları örnektir.</p>
     <div class="pair">
-      <figure><img class="shot" src="images/hazir-komutlar.png" alt="Hazır komutlar ve komut çıktısı"><figcaption>Hazır komutlar</figcaption></figure>
-      <figure><img class="shot" src="images/uzak-bilgisayar.png" alt="Uzak bilgisayar ekranı: hedef, konsollar ve hızlı testler"><figcaption>Uzak bilgisayar</figcaption></figure>
-      <figure><img class="shot" src="images/uygulama-listesi.png" alt="Hedefteki kurulu uygulamalar: ad, sürüm, yayımcı, kurulum tarihi, boyut"><figcaption>Hedefteki kurulu uygulamalar</figcaption></figure>
-      <figure><img class="shot" src="images/windows-araclari.png" alt="Windows araçları ekranı"><figcaption>Windows araçları</figcaption></figure>
+      <figure><img class="shot" src="images/genel-bakis.png" alt="Uzak bilgisayarın durumu, uyarılar, diskler ve sık sorun kısayolları"><figcaption>Genel bakış</figcaption></figure>
+      <figure><img class="shot" src="images/windows-araclari.png" alt="Uzak bilgisayar için Windows araçları"><figcaption>Windows araçları</figcaption></figure>
+      <figure><img class="shot" src="images/hazir-komutlar.png" alt="Uzak bilgisayarda çalışan komut ve çıktısı"><figcaption>Hazır komutlar</figcaption></figure>
+      <figure><img class="shot" src="images/yetkili-hesaplar.png" alt="Yetkili hesap tanımlama ekranı"><figcaption>Yetkili hesaplar</figcaption></figure>
+      <figure><img class="shot" src="images/uygulama-listesi.png" alt="Uzak bilgisayardaki programlar: ad, sürüm, yayımcı, kurulum tarihi, boyut"><figcaption>Programlar</figcaption></figure>
+      <figure><img class="shot" src="images/islemler.png" alt="Uzak bilgisayardaki işlemler: bellek, işlemci süresi, hesap"><figcaption>Görev Yöneticisi</figcaption></figure>
     </div>
   </section>
 
   <section id="guvenlik">
     <h2>Yönetim ilkeleriniz değişmez</h2>
     <div class="grid">
-      <article class="card"><h3>Serbest komut ayrı pencerede</h3><p>BerAdmin'in kendisi yalnız sabit komut çalıştırır. İstediğiniz komutu, hedefe bağlı PowerShell ya da CMD penceresine yazarsınız.</p></article>
-      <article class="card"><h3>PsExec Microsoft'tan gelir</h3><p>Uzak komut pencereleri ve uygulama listesi Microsoft'un PsExec aracını kullanır. BerAdmin onu ilk kullanımda onayınızla indirir ve her seferinde Microsoft imzasını denetler.</p></article>
-      <article class="card"><h3>Önce onay</h3><p>Ayar değiştiren ya da yönetici isteyen komutlar sorar. Yönetici yetkisi Windows'un UAC penceresinden alınır.</p></article>
-      <article class="card"><h3>Parola saklanmaz</h3><p>Mevcut Windows kimliğiniz kullanılır. Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.</p></article>
+      <article class="card"><h3>Hangi bilgisayarda olduğunuz hep görünür</h3><p>Üstteki çubuk bilgisayarı, adresini ve hesabı gösterir. Ayar değiştiren her komut önce sorar.</p></article>
+      <article class="card"><h3>Şifre açıkta durmaz</h3><p>Şifreli dosyayı yalnız sizin Windows hesabınız, yalnız o bilgisayarda açabilir. Şifre hiçbir komut satırına yazılmaz.</p></article>
+      <article class="card"><h3>PsExec Microsoft'tan gelir</h3><p>Uzak işler Microsoft'un PsExec aracıyla yapılır. BerAdmin onu ilk bağlantıda onayınızla indirir ve Microsoft imzasını denetler.</p></article>
+      <article class="card"><h3>Kurumun kuralları aşılmaz</h3><p>Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.</p></article>
     </div>
   </section>
 
@@ -99,11 +101,11 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
     <h2>Kurulum</h2>
     <div class="grid">
       <article class="card"><h3>1. Kurun</h3><p><a href="https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe">BerAdmin-Setup.exe</a> dosyasını indirip çalıştırın. .NET kurmanız gerekmez.</p></article>
-      <article class="card"><h3>2. Bağlanın</h3><p>Uzak bilgisayar sayfasında kısa adı, tam adı ya da özel IP adresini yazın ve açmak istediğiniz konsolu seçin.</p></article>
+      <article class="card"><h3>2. Bağlanın</h3><p>Yönetici hesabınızı tanımlayın, bilgisayarın kısa adını, tam adını ya da özel IP adresini yazın ve Bağlan düğmesine basın.</p></article>
       <article class="card"><h3>Not: paket imzasız</h3><p>SmartScreen uyarı gösterebilir. Akıllı Uygulama Denetimi ya da App Control açık bilgisayarlar uygulamayı engeller. <a href="https://github.com/BerkayAtag/BerAdmin#kurulum">Ayrıntılar</a></p></article>
     </div>
   </section>
 </main>
-<footer><div class="wrap">BerAdmin 1.1.0 · Berkay Atağ · <a href="https://github.com/BerkayAtag/BerAdmin/blob/main/LICENSE">MIT lisansı</a></div></footer>
+<footer><div class="wrap">BerAdmin 1.2.0 · Berkay Atağ · <a href="https://github.com/BerkayAtag/BerAdmin/blob/main/LICENSE">MIT lisansı</a></div></footer>
 </body>
 </html>

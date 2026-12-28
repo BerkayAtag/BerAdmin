@@ -2,7 +2,7 @@
 
 # Destek için gereken her şey tek pencerede
 
-**BerAdmin**, Windows yöneticilerine hazır komutlar, yerleşik yönetim araçları ve uzak bilgisayar desteğini bir arada sunar.<br>
+**BerAdmin**, bilgisayarın adını ve yetkili hesabınızı seçince o bilgisayarın araçlarını, hazır komutlarını ve komut satırını açar.<br>
 Hedef bilgisayara ajan kurulmaz.
 
 `Windows 11` · `Ajansız` · `Türkçe / English` · `Açık ve koyu tema`
@@ -11,7 +11,7 @@ Hedef bilgisayara ajan kurulmaz.
 
 [**Özellikler**](#neler-hazır-geliyor) · [**Ekranlar**](#ekranlar) · [**Güvenlik**](#yönetim-ilkeleriniz-değişmez) · [**Kurulum**](#kurulum)
 
-![BerAdmin genel bakış ekranı: bilgisayar bilgisi, uyarılar, diskler ve sık sorun kısayolları](images/genel-bakis.png)
+![BerAdmin'in ilk sayfası: bilgisayar adı, yetkili hesap ve Bağlan düğmesi](images/uzak-bilgisayar.png)
 
 </div>
 
@@ -21,12 +21,12 @@ Komutları aramanız ya da ezberlemeniz gerekmez.
 
 | | |
 |---|---|
-| **37 hazır komut** | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Çıktı uygulamada görünür, tek tıkla kopyalanır. |
-| **6 hazır çözüm akışı** | Ağ yok, bilgisayar yavaş, yazıcı kuyruğu, grup ilkesi, bozuk Windows dosyaları, yönetim istemcisi. |
-| **18 Windows aracı** | Olay Görüntüleyicisi, Aygıt ve Disk Yönetimi, Hizmetler, Kayıt Defteri ve diğerleri. |
-| **Uzak bilgisayar** | Bilgisayar Yönetimi, Servisler, Olay Görüntüleyicisi, C$ / D$, Uzak Masaüstü, Uzaktan Yardım, **uzak PowerShell ve CMD**, hedefteki **kurulu uygulamaların listesi**; ping, rota, DNS, port testleri. Kısa ad, tam ad ya da özel IP yazmanız yeter. |
-| **Salt okunur envanter** | 13 bölüm: donanım, servisler, süreçler, uygulamalar, oturumlar, olaylar, BitLocker, güncellemeler, görevler, GPO. |
-| **Genel bakış ve rapor** | Disk, bellek ve bekleyen yeniden başlatma uyarıları. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür. |
+| **Bilgisayarı ve hesabı seçin** | Kısa ad, tam ad ya da özel IP yazın, hesabı verdiğiniz adla seçin, **Bağlan**'a basın. Windows'a yönetici hesabıyla girmeniz gerekmez. |
+| **Yetkili hesaplar** | Birden fazla yönetici hesabı tanımlayın. Şifreler Windows'un veri koruma özelliğiyle şifreli saklanır. |
+| **24 Windows aracı** | Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, C$ ve ötekiler uzak bilgisayara bağlı açılır. Programlar, işlemler, aygıtlar, diskler, görevler, sertifikalar aranabilir listeler hâlinde gelir. |
+| **33 hazır komut** | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Uzak bilgisayarda çalışır, çıktısı uygulamada canlı görünür. |
+| **PowerShell ve CMD** | Hedefe bağlı, istediğiniz komutu yazabileceğiniz ayrı pencere. |
+| **Genel bakış ve rapor** | Disk, bellek ve bekleyen yeniden başlatma uyarıları, 6 sık sorun akışı. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür. |
 
 ## Sık karşılaşılan sorunlar
 
@@ -36,26 +36,28 @@ Bir sorun seçin, adımlar sırayla gelsin.
 
 ## Ekranlar
 
-Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alındı. Uygulama listesindeki kayıtlar örnektir.
+Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alındı. Bilgisayar, hesap ve liste kayıtları örnektir.
 
-| Hazır komutlar | Uzak bilgisayar |
+| Genel bakış | Windows araçları |
 |:---:|:---:|
-| ![Hazır komutlar ve komut çıktısı](images/hazir-komutlar.png) | ![Uzak bilgisayar ekranı: hedef, konsollar ve hızlı testler](images/uzak-bilgisayar.png) |
-| **Hedefteki kurulu uygulamalar** | **Windows araçları** |
-| ![Hedefteki kurulu uygulamalar: ad, sürüm, yayımcı, kurulum tarihi, boyut](images/uygulama-listesi.png) | ![Windows araçları ekranı](images/windows-araclari.png) |
+| ![Uzak bilgisayarın durumu, uyarılar, diskler ve sık sorun kısayolları](images/genel-bakis.png) | ![Uzak bilgisayar için Windows araçları](images/windows-araclari.png) |
+| **Hazır komutlar** | **Yetkili hesaplar** |
+| ![Uzak bilgisayarda çalışan komut ve çıktısı](images/hazir-komutlar.png) | ![Yetkili hesap tanımlama ekranı](images/yetkili-hesaplar.png) |
+| **Programlar** | **Görev Yöneticisi** |
+| ![Uzak bilgisayardaki programlar: ad, sürüm, yayımcı, kurulum tarihi, boyut](images/uygulama-listesi.png) | ![Uzak bilgisayardaki işlemler: bellek, işlemci süresi, hesap](images/islemler.png) |
 
 ## Yönetim ilkeleriniz değişmez
 
-- **Serbest komut ayrı pencerede:** BerAdmin'in kendisi yalnız sabit komut çalıştırır. İstediğiniz komutu, hedefe bağlı PowerShell ya da CMD penceresine yazarsınız; BerAdmin onu görmez ve kaydetmez.
-- **PsExec Microsoft'tan gelir:** Uzak komut pencereleri ve uygulama listesi Microsoft'un PsExec aracını kullanır. BerAdmin onu ilk kullanımda onayınızla indirir ve her seferinde Microsoft imzasını denetler.
-- **Önce onay:** Ayar değiştiren ya da yönetici isteyen komutlar sorar. Yönetici yetkisi Windows'un UAC penceresinden alınır.
-- **Parola saklanmaz:** Mevcut Windows kimliğiniz kullanılır. Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.
+- **Hangi bilgisayarda olduğunuz hep görünür:** Üstteki çubuk bilgisayarı, adresini ve hesabı gösterir. Ayar değiştiren her komut önce sorar.
+- **Şifre açıkta durmaz:** Şifreli dosyayı yalnız sizin Windows hesabınız, yalnız o bilgisayarda açabilir. Şifre hiçbir komut satırına yazılmaz.
+- **PsExec Microsoft'tan gelir:** Uzak işler Microsoft'un PsExec aracıyla yapılır. BerAdmin onu ilk bağlantıda onayınızla indirir ve Microsoft imzasını denetler.
+- **Kurumun kuralları aşılmaz:** Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.
 
 ## Kurulum
 
 1. [**BerAdmin-Setup.exe**](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe) dosyasını indirip çalıştırın. .NET kurmanız gerekmez.
 2. Başlat menüsünden **BerAdmin**'i açın.
-3. **Uzak bilgisayar** sayfasında bilgisayarın adını yazın, yetki kutusunu işaretleyin ve açmak istediğiniz konsolu ya da komut penceresini seçin.
+3. **Hesap ekle** ile yönetici hesabınızı tanımlayın, bilgisayarın adını yazın ve **Bağlan**'a basın.
 
 Kurulum istemiyorsanız [taşınabilir paketi](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) kullanın.
 
@@ -66,6 +68,6 @@ Kurulum istemiyorsanız [taşınabilir paketi](https://github.com/BerkayAtag/Ber
 
 <div align="center">
 
-BerAdmin 1.1.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
+BerAdmin 1.2.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
 
 </div>
