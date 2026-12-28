@@ -39,6 +39,8 @@ internal static class Acceptance
         Misdirected();
         ThroughPsExec(target);
         ThroughWinRm(target);
+        WithoutAdminShare(target);
+        TakenBack();
         NoLocalPrompt();
         Tools();
         ChangingCommands(target);
@@ -417,7 +419,52 @@ internal static class Acceptance
         ClosedWithTheMouse(target);
     }
 
-    /// <summary>The way in when the target has WinRM but no administrative share, on both of its ports.</summary>
+    private static void WithoutAdminShare(string target)
+    {
+        PowerShell("net.exe share 'ADMIN$' /delete /y");
+        try
+        {
+            using var computer = Connect(target, account);
+            check("WinRM takes over when the target has no administrative share", computer.Route == "WinRM" && computer.Snapshot.ComputerName == Environment.MachineName);
+        }
+        catch (Exception e) when (e is RemoteFailure or TimeoutException)
+        {
+            Console.WriteLine("  " + ConnectedComputerExtensions.Explain(e));
+            check("WinRM takes over when the target has no administrative share", false);
+        }
+        // Windows sets the administrative shares up again with the service.
+        finally { PowerShell("Restart-Service LanmanServer -Force"); }
+        check("the administrative share is back", Until(20, () => Directory.Exists($@"\\{target}\ADMIN$\Temp")));
+    }
+
+    /// <summary>The credential for Remote Desktop makes way for whatever was there, unless the user has changed it since.</summary>
+    private static void TakenBack()
+    {
+        const string place = "TERMSRV/beradmin-check.lab.test";
+        var signIn = new NetworkSignIn(null, "remoteadmin", () => App.Accounts.Password(account));
+        var (old, later) = (new SavedCredential("before", [1, 2, 3, 4], SavedCredential.Session), new SavedCredential("later", [5, 6, 7, 8], SavedCredential.Session));
+        try
+        {
+            signIn.Save(place)();
+            check("a credential that was not there before is gone afterwards", SavedCredential.Read(place) is null);
+            old.Write(place);
+            var takeBack = signIn.Save(place);
+            check("Remote Desktop finds the chosen account", SavedCredential.Read(place)?.User == "remoteadmin");
+            takeBack();
+            check("the credential from before is back", SavedCredential.Read(place)?.Mark == old.Mark);
+            takeBack = signIn.Save(place);
+            later.Write(place);
+            takeBack();
+            check("a credential that the user changed meanwhile stays", SavedCredential.Read(place)?.Mark == later.Mark);
+            takeBack = signIn.Save(place);
+            SavedCredential.Delete(place);
+            takeBack();
+            check("a credential that the user removed meanwhile stays away", SavedCredential.Read(place) is null);
+        }
+        finally { SavedCredential.Delete(place); }
+    }
+
+    /// <summary>The way in when PsExec does not work on the target, on both ports of WinRM.</summary>
     private static void ThroughWinRm(string target)
     {
         foreach (var port in new[] { 5986, 5985 })

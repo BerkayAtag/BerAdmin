@@ -47,23 +47,25 @@ internal sealed class NetworkSignIn(string? domain, string user, Func<string> pa
 
     public static void Disconnect(string share) => _ = WNetCancelConnection2(share, 0, force: false);
 
-    /// <summary>Remote Desktop takes a saved credential. This one lasts until <see cref="Forget"/> or the end of the Windows session.</summary>
-    /// <returns>What was saved for the same computer before.</returns>
-    public SavedCredential? Save(string target)
+    /// <summary>Remote Desktop takes a saved credential. This one lasts until it is taken back or the Windows session ends.</summary>
+    /// <returns>Takes it back: what was saved for the same computer before is there again.</returns>
+    public Action Save(string target)
     {
         var before = SavedCredential.Read(target);
-        new SavedCredential(User, System.Text.Encoding.Unicode.GetBytes(password()), SavedCredential.Session).Write(target);
-        return before;
-    }
-
-    public static void Forget(string target, SavedCredential? before)
-    {
-        try
+        var own = new SavedCredential(User, System.Text.Encoding.Unicode.GetBytes(password()), SavedCredential.Session);
+        own.Write(target);
+        var mark = own.Mark;
+        return () =>
         {
-            if (before is null) SavedCredential.Delete(target);
-            else before.Write(target);
-        }
-        catch (Win32Exception) { /* The user has changed it in the meantime. */ }
+            // What the user saved or removed there in the meantime stays as it is.
+            if (SavedCredential.Read(target)?.Mark != mark) return;
+            try
+            {
+                if (before is null) SavedCredential.Delete(target);
+                else before.Write(target);
+            }
+            catch (Win32Exception) { /* Windows takes no entry now; this one goes with the session. */ }
+        };
     }
 
     private const int NewCredentials = 9, WinNt50 = 3, Disk = 1, Temporary = 4;
@@ -88,6 +90,9 @@ internal sealed record SavedCredential(string User, byte[] Secret, int Persist)
 {
     public const int Session = 1;
     private const int Generic = 1;
+
+    /// <summary>Tells two entries apart without keeping a password.</summary>
+    public string Mark => $"{Persist} {Convert.ToHexString(SHA256.HashData(Secret))} {User}";
 
     public void Write(string target)
     {

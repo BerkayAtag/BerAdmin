@@ -69,7 +69,12 @@ internal sealed class RemoteComputer : IConnectedComputer
             {
                 step("StepSignIn");
                 // Before anything is downloaded or started: does the target take this account as an administrator?
-                await FilesAsync(token, () => File.GetAttributes($@"\\{endpoint.Fqdn}\ADMIN$\Temp"), cancellation);
+                try { await FilesAsync(token, () => File.GetAttributes($@"\\{endpoint.Fqdn}\ADMIN$\Temp"), cancellation); }
+                // A target can share files and still have no administrative share.
+                catch (RemoteFailure e) when (!e.IsSignIn) { first = e; }
+            }
+            if (share == ProbeState.Connected && first is null)
+            {
                 step("PsExecWorking");
                 var program = await obtainPsExec() ?? throw new RemoteFailure("PsExecMissing");
                 cancellation.ThrowIfCancellationRequested();
@@ -176,8 +181,12 @@ internal sealed class RemoteComputer : IConnectedComputer
             // The target carries on without PsExec, so whatever was given up is ended there as well. That also removes the file.
             if (started) Abandon(file);
             else
-                try { await FilesAsync(token, () => { File.Delete(path); return true; }, CancellationToken.None); }
-                catch (RemoteFailure) { /* No longer in reach. */ }
+            {
+                // A target that has just gone would hold this up until Windows gives up on it.
+                using var brief = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await FilesAsync(token, () => { File.Delete(path); return true; }, brief.Token); }
+                catch (Exception e) when (e is RemoteFailure or OperationCanceledException) { /* No longer in reach. */ }
+            }
         }
     }
 

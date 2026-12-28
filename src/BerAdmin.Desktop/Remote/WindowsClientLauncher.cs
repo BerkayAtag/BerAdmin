@@ -11,7 +11,7 @@ namespace BerAdmin.Desktop;
 internal sealed class WindowsClientLauncher(NetworkSignIn? signIn, string? psExec) : IClientLauncher, IDisposable
 {
     private readonly HashSet<string> shares = [];
-    private readonly Dictionary<string, SavedCredential?> saved = [];
+    private readonly Dictionary<string, Action> saved = [];
 
     public void Start(HandoffKind kind, InventoryEndpoint target)
     {
@@ -109,7 +109,7 @@ internal sealed class WindowsClientLauncher(NetworkSignIn? signIn, string? psExe
     private void Forget(string target)
     {
         lock (saved)
-            if (saved.Remove(target, out var before)) NetworkSignIn.Forget(target, before);
+            if (saved.Remove(target, out var takeBack)) takeBack();
     }
 
     public void Dispose()
