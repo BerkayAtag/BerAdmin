@@ -53,6 +53,7 @@ internal static class Separate
         check("the account works with the computer's name as its domain", Try(target, Account("remoteadmin", password, target)) == "connected");
         check("the account works by address", Try(address, Account("remoteadmin", password), computer => Identity(check, computer, target)) == "connected");
         check("the account works", Try(target, Account("remoteadmin", password), computer => Work(check, computer, target)) == "connected");
+        Consoles(check, target, password);
         Windows(check, target, address, password, tool);
         Share(check, target, password);
         check("the current user is still not let in", Try(target, null).StartsWith("SignIn"));
@@ -101,6 +102,29 @@ internal static class Separate
 
     private sealed class Now(Action<string> report) : IProgress<string> { public void Report(string value) => report(value); }
 
+    /// <summary>
+    /// A container shows no consoles. These programs ask the target for the same things in the same way as Services and
+    /// Event Viewer do, started the way BerAdmin starts those.
+    /// </summary>
+    private static void Consoles(Action<string, bool> check, string target, string password)
+    {
+        foreach (var (what, program, arguments, expected) in new[] { ("services", "sc.exe", new[] { @"\\" + target, "qc", "LanmanServer" }, "LanmanWorkstation|SERVICE_START_NAME"),
+            ("event logs", "wevtutil.exe", ["qe", "System", "/c:1", "/f:text", "/r:" + target], "Event[0]|Log Name") })
+            foreach (var signIn in new[] { null, new NetworkSignIn(target, "remoteadmin", () => password) })
+            {
+                var start = new ProcessStartInfo(CommandRunner.ProgramPath(program)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, WorkingDirectory = Environment.SystemDirectory };
+                foreach (var argument in arguments) start.ArgumentList.Add(argument);
+                _ = start.Environment;
+                signIn?.Apply(start);
+                using var process = Process.Start(start)!;
+                var printed = process.StandardOutput.ReadToEnd();
+                process.WaitForExit();
+                Console.WriteLine($"  {program} as {signIn?.User ?? "the current user"}: {process.ExitCode}: {string.Join(" | ", printed.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Take(3))}");
+                var works = process.ExitCode == 0 && expected.Split('|').Any(printed.Contains);
+                check(signIn is null ? $"the {what} are closed to the current user" : $"the {what} are open to the chosen account", works == signIn is not null);
+            }
+    }
+
     /// <summary>The command windows, by typing into them. A container has consoles, though nobody sees them.</summary>
     private static void Windows(Action<string, bool> check, string target, string address, string password, string tool)
     {
@@ -132,22 +156,9 @@ internal static class Separate
         var signIn = new NetworkSignIn(target, "remoteadmin", () => password);
         var code = signIn.Connect(share);
         check($"the current user reads C$ with the account ({code})", code == 0 && Directory.Exists(share + @"\Windows"));
-        // Temporary: how long does the sign-in outlive the connection?
-        void Look(string when)
-        {
-            Console.WriteLine($"  {when}: C$ {(Directory.Exists(share + @"\Windows") ? "open" : "closed")}");
-            foreach (var line in Acceptance.Output("powershell.exe", "-NoProfile", "-Command", "Get-SmbConnection | Format-Table ServerName, ShareName, UserName, Credential, NumOpens | Out-String -Width 200; net.exe use").Split('\n').Where(l => l.Trim().Length > 0)) Console.WriteLine("    | " + line.TrimEnd());
-        }
-        Look("connected");
-        Console.WriteLine("  let go: " + NetworkSignIn.Disconnect(share));
-        Look("at once");
-        foreach (var pause in new[] { 5, 15, 30, 60 }) { Thread.Sleep(pause * 1000); Look($"after {pause} s without a look"); }
-        Console.WriteLine("  let go of IPC$: " + NetworkSignIn.Disconnect($@"\\{target}\IPC$", force: true));
-        Look("after IPC$");
-        Console.WriteLine("  again: " + signIn.Connect(share) + ", by force " + NetworkSignIn.Disconnect(share, force: true));
-        Look("after force");
-        Console.WriteLine("  again: " + signIn.Connect(share) + ", without a look " + NetworkSignIn.Disconnect(share));
-        Look("connected, never read");
+        check("the connection ends", NetworkSignIn.Disconnect(share) == 0);
+        // Windows keeps the sign-in for some ten seconds after its last use, so nobody may look in between.
+        Thread.Sleep(20_000);
         check("and no longer afterwards", !Directory.Exists(share + @"\Windows"));
     }
 }

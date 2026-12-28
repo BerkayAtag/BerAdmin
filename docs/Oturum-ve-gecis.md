@@ -49,7 +49,7 @@ Windows'un bazı konsolları başka bilgisayara yönlendirilebilir, bazıları v
 | Araç | Uzakta nasıl açılır |
 |---|---|
 | Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Yerel Kullanıcılar, Grup İlkesi, Sistem Bilgisi, Uzaktan Yardım | Windows'un kendi penceresi, uzak bilgisayara bağlı |
-| C$, D$ | Dosya Gezgini. Paylaşım bağlantısı BerAdmin'de bağlantıyı kesince kaldırılır. |
+| C$, D$ | Dosya Gezgini. Paylaşım bağlantısı BerAdmin'de bağlantıyı kesince kaldırılır; Windows oturumu yaklaşık 15 saniye daha tanır. Önce açık Dosya Gezgini pencerelerini kapatın: paylaşımda açık dosya veya pencere varsa Windows bağlantıyı siz oturumu kapatana kadar korur. |
 | Kayıt Defteri | `HKLM:` konumunda açılan uzak PowerShell penceresi. Regedit komut satırından başka bilgisayar almaz. |
 | Programlar ve Özellikler, Görev Yöneticisi, Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı, Ağ Bağlantıları, Sistem, Kaynak İzleyicisi, Güvenlik duvarı, Sertifikalar, Hizmet listesi, Sistem ve Uygulama olayları | Aranabilir, sıralanabilir ve Excel'e kopyalanabilir liste |
 | Disk Temizleme | Bileşen deposu temizliği (`dism /StartComponentCleanup`), Hazır komutlar sayfasında |
