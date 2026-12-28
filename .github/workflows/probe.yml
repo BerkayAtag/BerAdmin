@@ -2,25 +2,13 @@ name: Probe
 on:
   push:
     branches: [claude/project-thread-havv9j]
+    paths: ['probe/**']
 concurrency: { group: probe, cancel-in-progress: false }
 jobs:
   probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, windows-11-arm]
-        part: [account]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
-        run: tests/Initialize-AcceptanceTarget.ps1
-      - shell: pwsh
-        run: probe/probe.ps1 -Part ${{ matrix.part }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots-${{ matrix.os }}-${{ matrix.part }}
-          path: shots
-          if-no-files-found: ignore
+        run: probe/host.ps1
