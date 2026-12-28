@@ -19,6 +19,19 @@ New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Syste
 
 $release = if ([Environment]::OSVersion.Version.Build -ge 26100) { 'ltsc2025' } else { 'ltsc2022' }
 $image = "mcr.microsoft.com/windows/servercore:$release"
+# The container service of a fresh machine may not be running yet.
+$until = (Get-Date).AddMinutes(3)
+while ($true) {
+    Start-Service docker -ErrorAction Continue
+    docker version *> $null
+    if (-not $LASTEXITCODE) { break }
+    if ((Get-Date) -gt $until) {
+        Get-Service docker | Format-List Name, Status, StartType | Out-String
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'docker' } -MaxEvents 20 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message | Out-String
+        throw 'The container service does not answer.'
+    }
+    Start-Sleep 3
+}
 docker pull -q $image
 if ($LASTEXITCODE) { throw 'No container image.' }
 # Only now, because the network that containers use is set up on first use.
