@@ -47,6 +47,8 @@ internal static class Program
         App.Accounts = new(Path.Combine(accounts, "accounts.dat"), new WindowsProtector());
         var window = new MainWindow { Width = 1280, Height = 860, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0 };
         window.Show();
+        // Nothing on the pictures is highlighted by a pointer that happens to be there.
+        SetCursorPos(5000, 5000);
         try
         {
             Strings();
@@ -63,6 +65,9 @@ internal static class Program
 
         return Report();
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
 
     private static int Report()
     {
@@ -386,6 +391,7 @@ internal static class Program
 
         window.Navigate(AppPage.Tools);
         Pump(300);
+        Check("the message does not follow to the next page", !session.Note.IsVisible);
         var tools = window.Tools;
         Check("every tool is offered for the computer", Find<Button>(tools.Groups).Count() == Toolbox.TargetTools.Count && Find<Button>(tools.Groups).All(b => b.IsEnabled));
         shot("windows-araclari");
@@ -472,6 +478,7 @@ internal static class Program
         panel.Grid.Items.SortDescriptions.Add(new("[1]", System.ComponentModel.ListSortDirection.Ascending));
         Pump(200);
         Check("numbers are sorted as numbers", panel.Grid.Items.Cast<ListRow>().Select(r => (decimal)r[1]!).ToArray() is [3312m, 5880m, 7044m, 9120m]);
+        Check("a process number has no separators", Find<TextBlock>(panel.Grid).Any(t => t.Text == "3312"));
         panel.Grid.SelectedIndex = 0;
         Check("a chosen process can be ended", panel.End.IsEnabled);
         shot("islemler");

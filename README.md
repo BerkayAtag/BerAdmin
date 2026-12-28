@@ -25,7 +25,7 @@
 1. Windows'ta her gün kullandığınız hesapla oturum açın ve BerAdmin'i normal şekilde başlatın. "Farklı kullanıcı olarak çalıştır" gerekmez.
 2. **Yetkili hesaplar** sayfasında yönetici hesabınızı bir kez tanımlayın: ona vereceğiniz ad, etki alanı, kullanıcı adı ve şifre. İstediğiniz kadar hesap ekleyebilirsiniz.
 3. **Uzak bilgisayar** sayfasında bilgisayarın kısa adını (`PC-0142`), tam adını (`pc-0142.kurum.local`) veya özel IP adresini yazın, hesabı adıyla seçin ve **Bağlan**'a basın.
-4. O bilgisayarın sayfaları açılır: **Genel bakış**, **Windows araçları**, **Hazır komutlar**; üstteki çubukta **PowerShell**, **CMD**, **C$** ve **Uzak Masaüstü**. Hepsi uzak bilgisayarda, seçtiğiniz hesapla çalışır.
+4. O bilgisayarın sayfaları açılır: **Genel bakış**, **Windows araçları**, **Hazır komutlar**; üstteki çubukta **PowerShell**, **CMD**, **Dosyalar** (C$) ve **Uzak Masaüstü**. Hepsi uzak bilgisayarda, seçtiğiniz hesapla çalışır.
 
 Hesap seçmezseniz BerAdmin, onu açan Windows hesabının yetkilerini kullanır. Kendi bilgisayarınız için aynı sayfadaki **Bu bilgisayarda çalış** düğmesini kullanın.
 

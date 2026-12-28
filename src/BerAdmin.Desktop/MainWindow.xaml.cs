@@ -101,6 +101,7 @@ public partial class MainWindow : Window
         Commands.Visibility = When(sender == NavCommands);
         AccountsPage.Visibility = When(sender == NavAccounts);
         History.Visibility = When(sender == NavHistory);
+        Session.ClearNote();
         ShowSession();
     }
 

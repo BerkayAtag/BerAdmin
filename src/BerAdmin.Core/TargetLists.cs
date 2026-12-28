@@ -6,7 +6,8 @@ namespace BerAdmin.Core;
 
 /// <param name="Key">The localized heading.</param>
 /// <param name="Number">Sorted as a number.</param>
-public sealed record ListColumn(string Key, double Width = 140, bool Number = false);
+/// <param name="Id">A number that names something, so it is shown without separators.</param>
+public sealed record ListColumn(string Key, double Width = 140, bool Number = false, bool Id = false);
 
 /// <param name="Hidden">Shown only on request.</param>
 public sealed record ListRow(object?[] Cells, bool Hidden = false)
@@ -66,7 +67,7 @@ public static partial class TargetLists
         InstalledApps.Body);
 
     public static TargetList Processes { get; } = new("Processes",
-        [new("ItemName", 220), new("ProcessId", 80, true), new("MemoryMb", 110, true), new("CpuSeconds", 110, true), new("Account", 190), new("StartedAt", 130), new("FilePath", 420)],
+        [new("ItemName", 220), new("ProcessId", 80, true, true), new("MemoryMb", 110, true), new("CpuSeconds", 110, true), new("Account", 190), new("StartedAt", 130), new("FilePath", 420)],
         Body("""
             $paths = @{};
             Get-CimInstance Win32_Process -Property ProcessId, ExecutablePath | ForEach-Object { $paths[[int]$_.ProcessId] = $_.ExecutablePath };
@@ -79,13 +80,13 @@ public static partial class TargetLists
             """));
 
     public static TargetList Services { get; } = new("Services",
-        [new("DisplayName", 300), new("ItemName", 190), new("ServiceState", 100), new("StartMode", 110), new("Account", 190), new("ProcessId", 80, true)],
+        [new("DisplayName", 300), new("ItemName", 190), new("ServiceState", 100), new("StartMode", 110), new("Account", 190), new("ProcessId", 80, true, true)],
         Body("""
             Get-CimInstance Win32_Service | Sort-Object DisplayName | ForEach-Object { Row $_.DisplayName $_.Name $_.State $_.StartMode $_.StartName $_.ProcessId };
             """));
 
     public static TargetList Devices { get; } = new("Devices",
-        [new("ItemName", 340), new("DeviceClass", 130), new("DeviceProblem", 100, true), new("Manufacturer", 200), new("DeviceDriver", 130), new("DeviceId", 380)],
+        [new("ItemName", 340), new("DeviceClass", 130), new("DeviceProblem", 100, true, true), new("Manufacturer", 200), new("DeviceDriver", 130), new("DeviceId", 380)],
         Body("""
             Get-CimInstance Win32_PnPEntity | Sort-Object @{ e = { [int]($_.ConfigManagerErrorCode -eq 0) } }, PNPClass, Name | ForEach-Object {
                 Row $_.Name $_.PNPClass $_.ConfigManagerErrorCode $_.Manufacturer $_.Service $_.DeviceID
@@ -93,7 +94,7 @@ public static partial class TargetLists
             """));
 
     public static TargetList Disks { get; } = new("Disks",
-        [new("Volume", 90), new("DiskNumber", 80, true), new("DiskModel", 230), new("VolumeLabel", 150), new("FileSystem", 90), new("SizeGb", 100, true), new("FreeGb", 100, true), new("DiskHealth", 110), new("PartitionType", 130)],
+        [new("Volume", 90), new("DiskNumber", 80, true, true), new("DiskModel", 230), new("VolumeLabel", 150), new("FileSystem", 90), new("SizeGb", 100, true), new("FreeGb", 100, true), new("DiskHealth", 110), new("PartitionType", 130)],
         Body("""
             $volumes = @{};
             Get-Volume | ForEach-Object { if ($_.UniqueId) { $volumes[$_.UniqueId] = $_ } };
@@ -207,7 +208,7 @@ public static partial class TargetLists
             """));
 
     private static TargetList Events(string id, string log) => new(id,
-        [new("TimeLocal", 130), new("EventLevel", 90), new("EventId", 80, true), new("EventSource", 230), new("EventMessage", 640)],
+        [new("TimeLocal", 130), new("EventLevel", 90), new("EventId", 80, true, true), new("EventSource", 230), new("EventMessage", 640)],
         Body($$"""
             $names = @{ 1 = 'Critical'; 2 = 'Error'; 3 = 'Warning' };
             $events = try { Get-WinEvent -FilterHashtable @{ LogName = '{{log}}'; Level = 1, 2, 3; StartTime = (Get-Date).AddDays(-7) } -MaxEvents 300 }

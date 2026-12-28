@@ -319,7 +319,7 @@
   <s:String x:Key="Tool_ServiceList">Hizmet listesi</s:String>
   <s:String x:Key="Tool_SystemEvents">Sistem olayları</s:String>
   <s:String x:Key="Tool_ApplicationEvents">Uygulama olayları</s:String>
-  <s:String x:Key="Tool_ComputerManagement_Desc">Kullanıcılar, paylaşımlar, görevler, diskler tek pencerede.</s:String>
+  <s:String x:Key="Tool_ComputerManagement_Desc">Kullanıcılar, paylaşımlar, görevler, diskler.</s:String>
   <s:String x:Key="Tool_Services_Desc">Hizmetleri başlatın, durdurun, ayarlayın.</s:String>
   <s:String x:Key="Tool_EventViewer_Desc">Tüm olay günlükleri.</s:String>
   <s:String x:Key="Tool_LocalUsers_Desc">Yerel hesaplar ve Administrators grubu.</s:String>

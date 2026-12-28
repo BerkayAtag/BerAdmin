@@ -31,6 +31,9 @@ public partial class SessionBar : UserControl
 
     public void Stop() => launch.Stop();
 
+    /// <summary>The last message belongs to the page on which it appeared.</summary>
+    public void ClearNote() => Note.Visibility = Visibility.Collapsed;
+
     private void Render()
     {
         if (computer is null)

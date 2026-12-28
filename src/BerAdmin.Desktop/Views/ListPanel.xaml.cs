@@ -95,7 +95,7 @@ public partial class ListPanel : UserControl
             Grid.Columns.Add(new DataGridTextColumn
             {
                 Header = App.Text(column.Key), Width = new DataGridLength(column.Width), SortMemberPath = $"[{i}]",
-                Binding = new Binding($"[{i}]") { ConverterCulture = Culture, StringFormat = column.Number ? "#,0.##" : null }
+                Binding = new Binding($"[{i}]") { ConverterCulture = Culture, StringFormat = !column.Number ? null : column.Id ? "0" : "#,0.##" }
             });
         }
         Filter();
