@@ -136,8 +136,15 @@ internal static class Acceptance
             Program.Until(() => App.Log.Entries.Count > before, 600);
             var printed = commands.Output.Body.Text;
             Console.WriteLine($"  on the target {command.Id}: {commands.Output.State.Text}, {clock.Elapsed.TotalSeconds:N1} s: {Head(printed)}");
-            // BitLocker is an option of Windows Server that is not installed there.
-            var works = commands.Output.State.Text == App.Text("OutcomeDone") || command.Id == "BitLockerStatus" && !File.Exists(Path.Combine(Environment.SystemDirectory, "manage-bde.exe"));
+            var works = commands.Output.State.Text == App.Text("OutcomeDone") || command.Id switch
+            {
+                // An option of Windows Server that is not installed there.
+                "BitLockerStatus" => !File.Exists(Path.Combine(Environment.SystemDirectory, "manage-bde.exe")),
+                // The time service of a Windows 11 without a domain runs now and then only, and then the answer is that it does not.
+                "TimeSync" => printed.Contains("0x80070426") && Output("sc.exe", "query", "W32Time").Contains("STOPPED"),
+                "WhoAmI" => OwnGroupsUnread(printed),
+                _ => false
+            };
             check("ready command on the target " + command.Id, works && printed.Length > 40 + command.Id.Length &&
                 !new[] { "ParserError", "is not recognized as", "ParameterBindingException" }.Any(printed.Contains));
             if (command.Id == "DismCheck") Console.WriteLine(printed);
@@ -489,7 +496,7 @@ internal static class Acceptance
                     {
                         var answer = Wait(Run(computer, Toolbox.Command(id).TargetBody));
                         Console.WriteLine($"  {id} over {port}: {answer.Exit}: {Head(answer.Text)}");
-                        check($"ready command {id} over {port}", answer.Exit == 0);
+                        check($"ready command {id} over {port}", answer.Exit == 0 || signedIn && id == "WhoAmI" && OwnGroupsUnread(answer.Text));
                     }
                 }
                 Shells(target, $"over {port}{(signedIn ? " with the account" : "")}", signedIn, true,
@@ -727,6 +734,14 @@ internal static class Acceptance
         var (code, output) = Execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script]);
         if (code != 0) throw new InvalidOperationException(output);
     }
+
+    /// <summary>
+    /// With an account chosen, a machine that is its own target signs in with a copy of the current user's sign-in, and
+    /// whoami cannot read the groups of that. Separate.cs has the same command read them from another computer.
+    /// </summary>
+    private static bool OwnGroupsUnread(string printed) => printed.Contains(@"\" + Environment.UserName, StringComparison.OrdinalIgnoreCase) && printed.Contains("Unable to get group membership information");
+
+    internal static string Output(string program, params string[] arguments) => Execute(program, arguments).Output;
 
     private static (int Code, string Output) Execute(string program, string[] arguments)
     {

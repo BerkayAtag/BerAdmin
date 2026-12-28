@@ -132,7 +132,22 @@ internal static class Separate
         var signIn = new NetworkSignIn(target, "remoteadmin", () => password);
         var code = signIn.Connect(share);
         check($"the current user reads C$ with the account ({code})", code == 0 && Directory.Exists(share + @"\Windows"));
-        NetworkSignIn.Disconnect(share);
+        // Temporary: how long does the sign-in outlive the connection?
+        void Look(string when)
+        {
+            Console.WriteLine($"  {when}: C$ {(Directory.Exists(share + @"\Windows") ? "open" : "closed")}");
+            foreach (var line in Acceptance.Output("powershell.exe", "-NoProfile", "-Command", "Get-SmbConnection | Format-Table ServerName, ShareName, UserName, Credential, NumOpens | Out-String -Width 200; net.exe use").Split('\n').Where(l => l.Trim().Length > 0)) Console.WriteLine("    | " + line.TrimEnd());
+        }
+        Look("connected");
+        Console.WriteLine("  let go: " + NetworkSignIn.Disconnect(share));
+        Look("at once");
+        foreach (var pause in new[] { 5, 15, 30, 60 }) { Thread.Sleep(pause * 1000); Look($"after {pause} s without a look"); }
+        Console.WriteLine("  let go of IPC$: " + NetworkSignIn.Disconnect($@"\\{target}\IPC$", force: true));
+        Look("after IPC$");
+        Console.WriteLine("  again: " + signIn.Connect(share) + ", by force " + NetworkSignIn.Disconnect(share, force: true));
+        Look("after force");
+        Console.WriteLine("  again: " + signIn.Connect(share) + ", without a look " + NetworkSignIn.Disconnect(share));
+        Look("connected, never read");
         check("and no longer afterwards", !Directory.Exists(share + @"\Windows"));
     }
 }

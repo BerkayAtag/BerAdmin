@@ -45,7 +45,7 @@ internal sealed class NetworkSignIn(string? domain, string user, Func<string> pa
         return WNetAddConnection2(ref resource, password(), User, Temporary);
     }
 
-    public static void Disconnect(string share) => _ = WNetCancelConnection2(share, 0, force: false);
+    public static int Disconnect(string share, bool force = false) => WNetCancelConnection2(share, 0, force);
 
     /// <summary>Remote Desktop takes a saved credential. This one lasts until it is taken back or the Windows session ends.</summary>
     /// <returns>Takes it back: what was saved for the same computer before is there again.</returns>

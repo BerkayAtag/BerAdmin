@@ -40,11 +40,14 @@ public static partial class RemoteScript
 
     private static string Run(string body, bool unicode) =>
         "$ProgressPreference = 'SilentlyContinue'; $global:LASTEXITCODE = 0; $bad = 0; " +
+        // Some of Windows' messages do not say what they are about: 'Invalid namespace'.
+        "function Why($e) { $m = ([string]$e.Exception.Message).Trim(); $t = [string]$e.CategoryInfo.TargetName; " +
+        "if ($t -and -not $m.Contains($t)) { $m + ' (' + $t + ')' } else { $m } }; " +
         (unicode ? "try { [Console]::OutputEncoding = [Text.Encoding]::Unicode } catch { }; " : "") +
         // What a program writes to its error stream arrives as an error record as well; only a cmdlet's own error counts.
         "try { & { " + body + " } 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { " +
-        "if ($_.FullyQualifiedErrorId -notlike 'NativeCommandError*') { $bad = 1 }; Say $_.Exception.Message } else { Say ([string]$_) } } } " +
-        "catch { $bad = 1; Say $_.Exception.Message }; " +
+        "if ($_.FullyQualifiedErrorId -like 'NativeCommandError*') { Say $_.Exception.Message } else { $bad = 1; Say (Why $_) } } else { Say ([string]$_) } } } " +
+        "catch { $bad = 1; Say (Why $_) }; " +
         "if ($LASTEXITCODE) { $bad = $LASTEXITCODE }; Say ('" + End + "' + $bad)";
 
     /// <summary>A program of the target's own System32 with fixed arguments.</summary>
