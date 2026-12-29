@@ -542,13 +542,26 @@ internal static class Program
     /// <summary>A real double click, as the pointer makes it.</summary>
     private static void DoubleClick(FrameworkElement on)
     {
-        var at = on.PointToScreen(new Point(Math.Min(40, on.ActualWidth / 2), on.ActualHeight / 2));
-        SetCursorPos((int)at.X, (int)at.Y);
+        var window = Window.GetWindow(on)!;
+        window.Topmost = true;
+        window.Activate();
         Pump(100);
-        for (var i = 0; i < 2; i++) { mouse_event(2 /* left down */, 0, 0, 0, 0); mouse_event(4 /* left up */, 0, 0, 0, 0); }
+        var at = on.PointToScreen(new Point(Math.Min(40, on.ActualWidth / 2), on.ActualHeight / 2));
+        // Pressed in a console window beside this one, it would mark text there and hold up everything that prints.
+        var mine = WindowFromPoint(new Spot { X = (int)at.X, Y = (int)at.Y }) == new System.Windows.Interop.WindowInteropHelper(window).Handle && SetCursorPos((int)at.X, (int)at.Y);
+        Console.WriteLine("  double click with the " + (mine ? "pointer" : "event only, because another window is in front"));
+        Pump(100);
+        if (mine) for (var i = 0; i < 2; i++) { mouse_event(2 /* left down */, 0, 0, 0, 0); mouse_event(4 /* left up */, 0, 0, 0, 0); }
+        else Ui.Above<DataGrid>(on)!.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent, Source = on });
         Pump(400);
+        window.Topmost = false;
         SetCursorPos(5000, 5000);
     }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct Spot { public int X, Y; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint WindowFromPoint(Spot at);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern void mouse_event(uint what, uint x, uint y, uint data, nint extra);
