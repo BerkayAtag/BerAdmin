@@ -16,19 +16,10 @@ Pol "$gp\Machine\Registry.pol" @(@('Software\Policies\Microsoft\Windows\WindowsU
 Pol "$gp\User\Registry.pol" @(@('Software\Policies\Microsoft\Windows\Explorer', 'DisableNotificationCenter', 4, 1), @('Software\Policies\Microsoft\Windows\Control Panel\Desktop', 'ScreenSaveTimeOut', 1, '900'), @('Software\Policies\Microsoft\Windows\Control Panel\Desktop', 'ScreenSaveActive', 1, '1'))
 Set-Content "$gp\gpt.ini" "[General]`r`ngPCMachineExtensionNames=[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F72-3407-48AE-BA88-E8213C6761F1}]`r`ngPCUserExtensionNames=[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F73-3407-48AE-BA88-E8213C6761F1}]`r`nVersion=65537"
 gpupdate /force
-foreach ($scope in 'computer', 'user') {
-  $clock = [Diagnostics.Stopwatch]::StartNew()
-  gpresult /scope $scope /x "$env:TEMP\$scope.xml" /f
-  "$scope exit $LASTEXITCODE after $($clock.ElapsedMilliseconds) ms, $((Get-Item "$env:TEMP\$scope.xml").Length) bytes"
-  $text = Get-Content "$env:TEMP\$scope.xml" -Raw
-  [regex]::Replace($text, '(<q\d+:(Explain|Supported)>)[^<]{60,}(</q\d+:(Explain|Supported)>)', '$1...$3')
-}
-"---- named user"
-gpresult /scope user /user "$env:USERDOMAIN\$env:USERNAME" /x "$env:TEMP\named.xml" /f; "exit $LASTEXITCODE"
-gpresult /scope user /user "nobody" /x "$env:TEMP\nobody.xml" /f; "exit $LASTEXITCODE"
-"---- HKU"
-[Microsoft.Win32.Registry]::Users.GetSubKeyNames()
-"---- rsop wmi"
-Get-CimInstance -Namespace root/rsop/computer -ClassName RSOP_GPO | Format-List | Out-String
-Get-CimInstance -Namespace root/rsop/computer -ClassName RSOP_RegistryPolicySetting | Select-Object -First 5 | Format-List | Out-String
-Get-CimInstance -Namespace root/rsop/user -ClassName __NAMESPACE | Format-List | Out-String
+"---- why denied"
+whoami /user /groups /fo list | Select-String 'Name|Label' | Out-String
+gpresult /r /scope computer 2>&1 | Select-Object -First 25 | Out-String
+foreach ($way in @('/x', "$env:TEMP\a.xml"), @('/h', "$env:TEMP\a.htm"), @('/x', "$env:SystemRoot\Temp\a.xml"), @('/x', 'C:\a.xml')) { "$way : " + (gpresult /scope computer $way[0] $way[1] /f 2>&1); Test-Path $way[1] }
+Get-CimInstance Win32_ComputerSystem | Format-List Name, UserName, Domain | Out-String
+Get-CimInstance Win32_UserProfile | Format-Table SID, Loaded, Special, LastUseTime | Out-String
+try { $m = Get-WmiObject -Namespace root/rsop -List RsopLoggingModeProvider; $m | Format-List * | Out-String } catch { "$_" }

@@ -75,8 +75,9 @@ internal static class ToolboxChecks
         check("tool ids unique", Toolbox.Tools.Select(t => t.Id).Distinct().Count() == Toolbox.Tools.Count &&
             Toolbox.TargetTools.Select(t => t.Id).Distinct().Count() == Toolbox.TargetTools.Count);
         check("every Windows tool works on a connected target", Toolbox.Tools.All(t => Toolbox.TargetTools.Any(r => r.Id == t.Id)));
-        check("each of them has one way to do it", Toolbox.TargetTools.All(t => new object?[] { t.Console, t.List, t.Command }.Count(w => w is not null) == 1 &&
+        check("each of them has one way to do it", Toolbox.TargetTools.All(t => new object?[] { t.Console, t.List, t.Command, t.Page }.Count(w => w is not null) == 1 &&
             (t.List is null || TargetLists.All.Any(l => l.Id == t.List)) && (t.Command is null || ids.Contains(t.Command))));
+        check("every page and console is offered", Enum.GetValues<TargetPage>().All(p => Toolbox.TargetTools.Any(t => t.Page == p)));
         check("every list is offered", TargetLists.All.All(l => Toolbox.TargetTools.Any(t => t.List == l.Id)));
 
         var disk = new DiskVolume("C:", 1000, 500);

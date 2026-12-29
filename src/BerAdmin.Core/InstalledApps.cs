@@ -6,8 +6,9 @@ namespace BerAdmin.Core;
 
 /// <param name="Installed">The date as yyyy-MM-dd, or whatever text the installer left.</param>
 /// <param name="Hidden">Windows leaves it out of its own list: a system component or an update of another entry.</param>
+/// <param name="More">What only the details show, in the order of the list's columns.</param>
 public sealed record InstalledApp(string Name, string Version, string Publisher, string Installed, long? SizeKb,
-    string Scope, string Uninstall, bool Hidden)
+    string Scope, string Uninstall, bool Hidden, string[] More)
 {
     public decimal? SizeMb => SizeKb / 1024m;
 }
@@ -33,6 +34,7 @@ public sealed record InstalledApps(string Machine, InstalledApp[] Apps)
                     Name = $name; Version = [string]$app.GetValue('DisplayVersion'); Publisher = [string]$app.GetValue('Publisher');
                     Installed = [string]$app.GetValue('InstallDate'); Size = [string]$app.GetValue('EstimatedSize'); Scope = $scope;
                     Uninstall = [string]$app.GetValue('UninstallString');
+                    More = [object[]]@(@('QuietUninstallString', 'ModifyPath', 'InstallLocation', 'InstallSource', 'HelpLink', 'Comments' | ForEach-Object { [string]$app.GetValue($_) }) + $app.Name);
                     Hidden = [bool]([string]$app.GetValue('SystemComponent') -eq '1' -or $app.GetValue('ParentKeyName'))
                 })
             }
@@ -47,11 +49,12 @@ public sealed record InstalledApps(string Machine, InstalledApp[] Apps)
             try { $user = ([Security.Principal.SecurityIdentifier]$sid).Translate([Security.Principal.NTAccount]).Value } catch { $user = $sid };
             try { ReadApps $users ($sid + '\' + $path) $user } catch [Security.SecurityException] { }
         };
-        ConvertTo-Json -Compress -Depth 3 -InputObject @{ Machine = [Environment]::MachineName; Apps = [object[]]$rows.ToArray() }
+        ConvertTo-Json -Compress -Depth 4 -InputObject @{ Machine = [Environment]::MachineName; Apps = [object[]]$rows.ToArray() }
         """, @"\s*\n\s*", " ").Trim();
 
     private sealed record Row(string Name, string Version, string Publisher, string Installed, string Size, string Scope,
-        string Uninstall, bool Hidden);
+        string Uninstall, bool Hidden, string[] More);
+    private const int MoreValues = 7;
     private sealed record Answer(string Machine, Row[] Apps);
 
     /// <summary>A cut or foreign answer is refused as a whole; a short list must never pass for the full one.</summary>
@@ -61,16 +64,16 @@ public sealed record InstalledApps(string Machine, InstalledApp[] Apps)
         try { answer = JsonSerializer.Deserialize<Answer>(json, JsonSerializerOptions.Strict); }
         catch (JsonException e) { throw new FormatException("Invalid application list.", e); }
         if (answer is null || string.IsNullOrWhiteSpace(answer.Machine) || answer.Apps is null ||
-            answer.Apps.Any(a => a is null || string.IsNullOrWhiteSpace(a.Name) || string.IsNullOrWhiteSpace(a.Scope)))
+            answer.Apps.Any(a => a is null || string.IsNullOrWhiteSpace(a.Name) || string.IsNullOrWhiteSpace(a.Scope) || a.More?.Length != MoreValues))
             throw new FormatException("Incomplete application list.");
         return new(answer.Machine, answer.Apps.Select(a => new InstalledApp(a.Name.Trim(), a.Version.Trim(), a.Publisher.Trim(),
                 DateOnly.TryParseExact(a.Installed, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
                     ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : a.Installed.Trim(),
                 long.TryParse(a.Size, NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size > 0 ? size : null,
-                a.Scope, a.Uninstall.Trim(), a.Hidden))
+                a.Scope, a.Uninstall.Trim(), a.Hidden, a.More.Select(m => m?.Trim() ?? "").ToArray()))
             .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToArray());
     }
 
     public Listing ToListing() => new(Machine, Apps.Select(a =>
-        new ListRow([a.Name, a.Version, a.Publisher, a.Installed, a.SizeMb, a.Scope, a.Uninstall], a.Hidden)).ToArray());
+        new ListRow([a.Name, a.Version, a.Publisher, a.Installed, a.SizeMb, a.Scope, a.Uninstall, .. a.More], a.Hidden)).ToArray());
 }

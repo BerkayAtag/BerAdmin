@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using BerAdmin.Core;
 
 internal static class HandoffChecks
@@ -8,7 +9,7 @@ internal static class HandoffChecks
     internal static async Task RunAsync(Action<string, bool> check)
     {
         foreach (var (kind, arguments) in new (HandoffKind, string)[] {
-            (HandoffKind.ShareC, @"\\pc-07\C$"), (HandoffKind.ShareD, @"\\pc-07\D$"), (HandoffKind.Rdp, "/v:pc-07"),
+            (HandoffKind.Rdp, "/v:pc-07"), (HandoffKind.Registry, "/m"),
             (HandoffKind.ComputerManagement, "/computer=pc-07"), (HandoffKind.ServiceConsole, "/computer=pc-07"), (HandoffKind.LocalUsers, "/computer=pc-07"),
             (HandoffKind.EventViewer, "/computer:pc-07"), (HandoffKind.GroupPolicy, "/gpcomputer:|pc-07"),
             (HandoffKind.SystemInformation, "/computer|pc-07"), (HandoffKind.RemoteAssistance, "/offerra|pc-07") })
@@ -32,7 +33,9 @@ internal static class HandoffChecks
                     script.Contains("[Environment]::Exit(0) }"));
         }
         check("CMD asks for the target's own prompt", RemoteShell.Script(HandoffKind.CommandPrompt, "pc-07", "", "p.exe").Contains("cmd.exe /k 'prompt [%COMPUTERNAME%] $P$G'"));
-        check("the registry opens at the machine's keys", RemoteShell.Script(HandoffKind.Registry, "pc-07", "", "p.exe").Contains("Set-Location HKLM:\\"));
+        check("Registry Editor tries the short name, the full name and the address", RemoteRegistry.Names(Selected) is ["qa", "qa.example.test", "10.5.2.8"] &&
+            RemoteRegistry.Names(new("pc-07", IPAddress.Parse("10.5.2.8"))) is ["pc-07", "10.5.2.8"] && RemoteRegistry.Names(new("10.5.2.8", IPAddress.Parse("10.5.2.8"))) is ["10.5.2.8"]);
+        check("a service that was switched off is switched off again", Regex.IsMatch(RemoteRegistry.Start, "StartupType Manual .*finally .*StartupType Disabled"));
         await ResolverChecks.Expect<ArgumentOutOfRangeException>("only shells have a script", check, () => Task.FromResult(RemoteShell.Script(HandoffKind.Rdp, "pc-07", "")));
 
         var blocked = new FakeLauncher();
@@ -48,7 +51,7 @@ internal static class HandoffChecks
     private sealed class FakeLauncher : IClientLauncher
     {
         internal List<(HandoffKind, InventoryEndpoint)> Calls { get; } = [];
-        public void Start(HandoffKind kind, InventoryEndpoint target) => Calls.Add((kind, target));
+        public Task StartAsync(HandoffKind kind, InventoryEndpoint target, CancellationToken cancellation) { Calls.Add((kind, target)); return Task.CompletedTask; }
     }
     private sealed class FakeDns : IInventoryDns
     {
