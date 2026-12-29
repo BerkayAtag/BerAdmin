@@ -92,6 +92,7 @@ internal static class Program
             .Concat(new[] { 5, 86, 1219, 1311, 1326, 1327, 1330, 1331, 1909, 2 }.Select(code => RemoteComputer.Failure(code, "", "").Key))
             .Concat(Enum.GetNames<ProbeState>())
             .Concat(Enum.GetNames<CommandCategory>().Select(n => "Cat_" + n))
+            .Concat(new[] { "Other", "Unsigned", "Old", "NotInside", "Unreadable", "Found", "FailedDownload" }.Select(n => "PsExec" + n))
             .Concat(["FindingGood", "FindingDisk", "FindingMemory", "FindingReboot", "FindingUptime"])
             .Concat(new[] { "Running", "Done", "DoneWithCode", "Canceled", "Timeout", "Failed", "Elevated" }.Select(o => "Outcome" + o))
             .ToArray();
@@ -211,17 +212,50 @@ internal static class Program
         Console.WriteLine($"  screenshot {name} {bitmap.PixelWidth}x{bitmap.PixelHeight}");
     }
 
-    /// <summary>The first-use window. Acceptance presses its button.</summary>
+    /// <summary>The first-use window with files that are not PsExec. Acceptance brings the real one.</summary>
     private static void PsExecDialog(MainWindow owner, string folder)
     {
-        var known = Directory.Exists(PsExec.Folder);
+        var home = PsExec.Folder;
+        var known = Directory.Exists(home);
         var dialog = new PsExecWindow { Owner = owner };
         dialog.Show();
         Shot(dialog, folder, "psexec");
-        Check("first-use window names the folder and the download", dialog.FolderPath.Text == PsExec.Folder &&
-            (string)dialog.PackageLink.Tag == PsExec.Package && (string)dialog.LicenseLink.Tag == PsExec.License);
-        dialog.Close();
-        Check("nothing is written before consent", Directory.Exists(PsExec.Folder) == known);
+        Check("first-use window offers the file and the download", dialog.Add.IsVisible && dialog.Download.IsVisible && !dialog.Accept.IsVisible && !dialog.State.IsVisible &&
+            dialog.FolderPath.Text == home && (string)dialog.PackageLink.Tag == PsExec.Package && (string)dialog.LicenseLink.Tag == PsExec.License);
+        Check("nothing is written before consent", Directory.Exists(home) == known);
+
+        var work = Directory.CreateTempSubdirectory("beradmin-tool").FullName;
+        PsExec.Folder = Path.Combine(work, "own");
+        try
+        {
+            void Refused(string name, Task work, string key, string file)
+            {
+                Until(() => work.IsCompleted, 20);
+                Console.WriteLine($"  {name}: {dialog.State.Text}");
+                Check(name, work.IsCompletedSuccessfully && dialog.IsVisible && dialog.Choices.IsVisible && dialog.Choices.IsEnabled && !dialog.Accept.IsVisible &&
+                    dialog.State.Text.StartsWith(string.Format(App.Text(key), file, "|").Split('|')[0]));
+            }
+            var other = Path.Combine(work, "PsExec64.exe");
+            File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), other);
+            Refused("another program is not added", dialog.AddAsync(other), "PsExecOther", other);
+            var zip = Path.Combine(work, "photos.zip");
+            using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create)) archive.CreateEntry("a.txt");
+            Refused("a ZIP without PsExec is not added", dialog.AddAsync(zip), "PsExecNotInside", zip);
+            File.WriteAllText(zip, "no archive");
+            Refused("a broken ZIP is not added", dialog.AddAsync(zip), "PsExecUnreadable", zip);
+            Refused("a missing file is not added", dialog.AddAsync(Path.Combine(work, "gone.exe")), "PsExecUnreadable", Path.Combine(work, "gone.exe"));
+            Check("a refused file leaves nothing behind", !Directory.EnumerateFileSystemEntries(PsExec.Folder).Any());
+            var placed = Path.Combine(PsExec.Folder, "PsExec64.exe");
+            File.Copy(other, placed);
+            Refused("a wrong file in the folder is named", dialog.LookAsync(), "PsExecOther", placed);
+
+            var page = owner.TargetPage;
+            owner.Navigate(AppPage.Accounts);
+            owner.Navigate(AppPage.Target);
+            Until(() => page.ToolMissing.IsVisible, 10);
+            Check("the first page says that PsExec is missing", page.ToolMissing.IsVisible && page.AddTool.IsVisible);
+        }
+        finally { dialog.Close(); PsExec.Folder = home; Directory.Delete(work, recursive: true); }
     }
 
     private static void Pages(MainWindow window, string folder)

@@ -30,6 +30,10 @@
           </StackPanel>
           <TextBlock x:Name="Result" FontWeight="SemiBold" Margin="0,14,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
           <TextBlock Text="{DynamicResource ConnectNote}" Style="{StaticResource Caption}" Margin="0,12,0,0"/>
+          <DockPanel x:Name="ToolMissing" Margin="0,16,0,0" Visibility="Collapsed">
+            <Button x:Name="AddTool" DockPanel.Dock="Right" Content="{DynamicResource PsExecPrepare}" Click="AddToolClick" Margin="16,0,0,0"/>
+            <TextBlock Text="{DynamicResource PsExecNotHere}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          </DockPanel>
         </StackPanel>
       </Border>
       <Border Style="{StaticResource Panel}">
