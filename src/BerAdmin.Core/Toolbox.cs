@@ -72,7 +72,10 @@ public sealed record LocalTool(string Id, string Program, string? Argument = nul
 /// The same tool for a connected target: Windows' own console where it can be pointed at another computer, otherwise a
 /// list or a command that does the work there and shows the result in the app.
 /// </summary>
-public sealed record TargetTool(string Id, HandoffKind? Console = null, string? List = null, string? Command = null);
+public sealed record TargetTool(string Id, HandoffKind? Console = null, string? List = null, string? Command = null, TargetPage? Page = null);
+
+/// <summary>What has a page of its own in the app.</summary>
+public enum TargetPage { Files, Resources }
 
 public static class Toolbox
 {
@@ -183,12 +186,12 @@ public static class Toolbox
         new("Services", Console: HandoffKind.ServiceConsole),
         new("EventViewer", Console: HandoffKind.EventViewer),
         new("LocalUsers", Console: HandoffKind.LocalUsers),
-        new("GroupPolicy", Console: HandoffKind.GroupPolicy),
         new("SystemInformation", Console: HandoffKind.SystemInformation),
         new("Registry", Console: HandoffKind.Registry),
-        new("FilesC", Console: HandoffKind.ShareC),
-        new("FilesD", Console: HandoffKind.ShareD),
+        new("GroupPolicy", Console: HandoffKind.GroupPolicy),
         new("RemoteAssistance", Console: HandoffKind.RemoteAssistance),
+        new("Files", Page: TargetPage.Files),
+        new("ResourceMonitor", Page: TargetPage.Resources),
         new("ProgramsAndFeatures", List: "Applications"),
         new("TaskManager", List: "Processes"),
         new("DeviceManager", List: "Devices"),
@@ -196,7 +199,9 @@ public static class Toolbox
         new("TaskScheduler", List: "Tasks"),
         new("NetworkConnections", List: "Adapters"),
         new("SystemProperties", List: "System"),
-        new("ResourceMonitor", List: "Performance"),
+        new("ComputerPolicies", List: "ComputerPolicies"),
+        new("UserPolicies", List: "UserPolicies"),
+        new("PolicyObjects", List: "PolicyObjects"),
         new("Firewall", List: "Firewall"),
         new("Certificates", List: "Certificates"),
         new("ServiceList", List: "Services"),

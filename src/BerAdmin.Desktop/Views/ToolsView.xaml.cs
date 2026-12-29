@@ -22,32 +22,43 @@ public partial class ToolsView : UserControl
     {
         InitializeComponent();
         launch = new(Note);
-        List.Closed += () => ShowList(false);
+        List.Closed += () => Show(Overview);
+        Files.Closed += () => Show(Overview);
+        Usage.Closed += () => Show(Overview);
     }
 
     internal void Attach(IConnectedComputer? next)
     {
         computer = next;
-        ShowList(false);
+        Show(Overview);
         Note.Visibility = Visibility.Collapsed;
         Help.SetResourceReference(TextBlock.TextProperty, next is null ? "ToolsHelp" : "ToolsHelpRemote");
         Groups.Children.Clear();
         if (next is null) { Group(null, Toolbox.Tools.Select(t => Tile(t.Id, t.Argument ?? t.Program, () => Open(t)))); return; }
-        var tools = Toolbox.TargetTools.Where(t => t.Console != HandoffKind.ShareD || next.Snapshot.Disks.Any(d => d.Name == "D:")).ToArray();
-        Group("ToolsConsoles", tools.Where(t => t.Console is not null).Select(t => Tile(t.Id, null, () => Open(next, t))));
-        Group("ToolsLists", tools.Where(t => t.Console is null).Select(t => Tile(t.Id, null, () => Open(next, t))));
+        Group("ToolsLists", Toolbox.TargetTools.Where(t => t.Console is null).Select(t => Tile(t.Id, null, () => Open(next, t))));
+        Group("ToolsConsoles", Toolbox.TargetTools.Where(t => t.Console is not null).Select(t => Tile(t.Id, null, () => Open(next, t))));
     }
 
     public void Stop()
     {
         launch.Stop();
         List.Stop();
+        Files.Stop();
+        Usage.Stop();
     }
 
-    private void ShowList(bool shown)
+    private void Show(FrameworkElement page)
     {
-        List.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        Overview.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var one in new FrameworkElement[] { Overview, List, Files, Usage }) one.Visibility = one == page ? Visibility.Visible : Visibility.Collapsed;
+        if (page != List) List.Stop();
+    }
+
+    /// <summary>The drives of the connected computer, from the bar above the pages.</summary>
+    internal async void OpenFiles()
+    {
+        if (computer is null) return;
+        Show(Files);
+        await Files.OpenAsync(computer);
     }
 
     private void Group(string? key, IEnumerable<Button> tiles)
@@ -87,8 +98,14 @@ public partial class ToolsView : UserControl
         if (tool.Console is { } console) await launch.RunAsync(target, console, App.Text("Tool_" + tool.Id));
         else if (tool.List is { } list)
         {
-            ShowList(true);
+            Show(List);
             await List.OpenAsync(target, tool.Id, TargetLists.Get(list));
+        }
+        else if (tool.Page == TargetPage.Files) OpenFiles();
+        else if (tool.Page == TargetPage.Resources)
+        {
+            Show(Usage);
+            Usage.Open(target);
         }
         else CommandRequested?.Invoke(tool.Command!);
     }

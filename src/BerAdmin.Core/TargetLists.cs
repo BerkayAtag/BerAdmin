@@ -7,27 +7,46 @@ namespace BerAdmin.Core;
 /// <param name="Key">The localized heading.</param>
 /// <param name="Number">Sorted as a number.</param>
 /// <param name="Id">A number that names something, so it is shown without separators.</param>
-public sealed record ListColumn(string Key, double Width = 140, bool Number = false, bool Id = false);
+/// <param name="Detail">Too much for the list; shown when a row is opened.</param>
+public sealed record ListColumn(string Key, double Width = 140, bool Number = false, bool Id = false, bool Detail = false);
+
+/// <summary>A value that BerAdmin itself puts into a list, so it follows the language.</summary>
+public sealed record Word(string Key)
+{
+    /// <summary>Set by the app, which has the texts.</summary>
+    public static Func<string, string> Translate { get; set; } = key => key;
+    public override string ToString() => Translate(Key);
+}
 
 /// <param name="Hidden">Shown only on request.</param>
 public sealed record ListRow(object?[] Cells, bool Hidden = false)
 {
     /// <summary>For the grid, which binds its columns by position.</summary>
     public object? this[int column] => Cells[column];
+    /// <summary>The same for sorting: Windows' own texts and BerAdmin's words share a column, and only like can be compared with like.</summary>
+    public SortKeys Sort => new(Cells);
+
+    public readonly record struct SortKeys(object?[] Cells)
+    {
+        public object? this[int column] => Cells[column] is Word word ? word.ToString() : Cells[column];
+    }
 }
 
 /// <summary>A complete answer and the target's name as it reports it itself.</summary>
-public sealed record Listing(string Machine, ListRow[] Rows);
+/// <param name="Empty">The key of the message that explains why there is no row.</param>
+/// <param name="Said">What Windows said about it.</param>
+public sealed record Listing(string Machine, ListRow[] Rows, string? Empty = null, string Said = "");
 
 /// <summary>A read-only list from the target. Only Windows PowerShell and what Windows itself keeps is asked.</summary>
-public sealed record TargetList(string Id, ListColumn[] Columns, string Body)
+/// <param name="Read">Reads an answer that is not simply rows.</param>
+public sealed record TargetList(string Id, ListColumn[] Columns, string Body, Func<string, Listing>? Read = null)
 {
     private sealed record Answer(string Machine, string?[][] Rows);
 
     /// <summary>A cut or foreign answer is refused as a whole; a short list must never pass for the full one.</summary>
     public Listing Parse(string json)
     {
-        if (Id == TargetLists.Applications.Id) return InstalledApps.Parse(json).ToListing();
+        if (Read is not null) return Read(json);
         Answer? answer;
         try { answer = JsonSerializer.Deserialize<Answer>(json, JsonSerializerOptions.Strict); }
         catch (JsonException e) { throw new FormatException("Invalid list.", e); }
@@ -38,6 +57,9 @@ public sealed record TargetList(string Id, ListColumn[] Columns, string Body)
 
     private static object? Cell(string? text, ListColumn column) => !column.Number ? text?.Trim() ?? ""
         : decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+    /// <summary>Names and their values, one for each row. Opening one shows them all.</summary>
+    public bool IsSheet => Columns is [{ Key: "ItemName" }, { Key: "ItemValue" }];
 
     /// <summary>What the list shows for a search text: every word must appear somewhere in the row.</summary>
     public static bool Matches(ListRow row, string search, bool hidden, CultureInfo culture) => (hidden || !row.Hidden) &&
@@ -62,62 +84,82 @@ public static partial class TargetLists
     [GeneratedRegex(@"\s*\n\s*")]
     private static partial Regex Lines();
 
+    private static ListColumn More(string key) => new(key, Detail: true);
+
     public static TargetList Applications { get; } = new("Applications",
-        [new("ItemName", 270), new("Version", 110), new("Publisher", 170), new("InstallDate", 95), new("SizeMb", 85, true), new("Scope", 90), new("UninstallCommand", 420)],
-        InstalledApps.Body);
+        [new("ItemName", 270), new("Version", 110), new("Publisher", 170), new("InstallDate", 95), new("SizeMb", 85, true), new("Scope", 90), new("UninstallCommand", 420),
+         More("QuietUninstall"), More("ChangeCommand"), More("InstallFolder"), More("InstallSource"), More("SupportLink"), More("Comments"), More("RegistryKey")],
+        InstalledApps.Body, json => InstalledApps.Parse(json).ToListing());
 
     public static TargetList Processes { get; } = new("Processes",
-        [new("ItemName", 220), new("ProcessId", 80, true, true), new("MemoryMb", 110, true), new("CpuSeconds", 110, true), new("Account", 190), new("StartedAt", 130), new("FilePath", 420)],
+        [new("ItemName", 220), new("ProcessId", 80, true, true), new("MemoryMb", 110, true), new("CpuSeconds", 110, true), new("Account", 190), new("StartedAt", 130), new("FilePath", 420),
+         More("CommandLine"), More("ParentProcess"), More("SessionId"), More("Threads"), More("Handles"), More("FileDescription"), More("FileVersion"), More("Publisher")],
         Body("""
-            $paths = @{};
-            Get-CimInstance Win32_Process -Property ProcessId, ExecutablePath | ForEach-Object { $paths[[int]$_.ProcessId] = $_.ExecutablePath };
+            $more = @{};
+            Get-CimInstance Win32_Process -Property ProcessId, ExecutablePath, CommandLine, ParentProcessId, SessionId, ThreadCount, HandleCount | ForEach-Object { $more[[int]$_.ProcessId] = $_ };
             $list = try { Get-Process -IncludeUserName } catch { Get-Process };
+            $files = @{};
             $list | Sort-Object WorkingSet64 -Descending | ForEach-Object {
                 $cpu = if ($_.CPU -ne $null) { [Math]::Round($_.CPU, 1) } else { '' };
                 $start = try { Day $_.StartTime } catch { '' };
-                Row $_.ProcessName $_.Id ([Math]::Round($_.WorkingSet64 / 1MB, 1)) $cpu $_.UserName $start $paths[$_.Id]
+                $wmi = $more[$_.Id]; $path = [string]$wmi.ExecutablePath;
+                if ($path -and !$files.ContainsKey($path)) { $files[$path] = try { [Diagnostics.FileVersionInfo]::GetVersionInfo($path) } catch { $null } };
+                $file = if ($path) { $files[$path] } else { $null };
+                Row $_.ProcessName $_.Id ([Math]::Round($_.WorkingSet64 / 1MB, 1)) $cpu $_.UserName $start $path $wmi.CommandLine $wmi.ParentProcessId $wmi.SessionId $wmi.ThreadCount $wmi.HandleCount $file.FileDescription $file.FileVersion $file.CompanyName
             };
             """));
 
     public static TargetList Services { get; } = new("Services",
-        [new("DisplayName", 300), new("ItemName", 190), new("ServiceState", 100), new("StartMode", 110), new("Account", 190), new("ProcessId", 80, true, true)],
+        [new("DisplayName", 300), new("ItemName", 190), new("ServiceState", 100), new("StartMode", 110), new("Account", 190), new("ProcessId", 80, true, true),
+         More("Description"), More("FilePath"), More("ServiceType"), More("DelayedStart"), More("LastResult")],
         Body("""
-            Get-CimInstance Win32_Service | Sort-Object DisplayName | ForEach-Object { Row $_.DisplayName $_.Name $_.State $_.StartMode $_.StartName $_.ProcessId };
+            Get-CimInstance Win32_Service | Sort-Object DisplayName | ForEach-Object {
+                Row $_.DisplayName $_.Name $_.State $_.StartMode $_.StartName $_.ProcessId $_.Description $_.PathName $_.ServiceType $_.DelayedAutoStart $_.ExitCode
+            };
             """));
 
     public static TargetList Devices { get; } = new("Devices",
-        [new("ItemName", 340), new("DeviceClass", 130), new("DeviceProblem", 100, true, true), new("Manufacturer", 200), new("DeviceDriver", 130), new("DeviceId", 380)],
+        [new("ItemName", 320), new("DeviceClass", 130), new("DeviceProblem", 90, true, true), new("Manufacturer", 180), new("DriverVersion", 130), new("DriverDate", 100), new("DeviceDriver", 120), new("DeviceId", 380),
+         More("DriverProvider"), More("DriverInf"), More("DeviceStatus"), More("HardwareIds"), More("CompatibleIds"), More("ClassGuid")],
         Body("""
+            $drivers = @{};
+            try { Get-CimInstance Win32_PnPSignedDriver -Property DeviceID, DriverVersion, DriverDate, DriverProviderName, InfName | ForEach-Object { if ($_.DeviceID) { $drivers[$_.DeviceID] = $_ } } } catch { };
             Get-CimInstance Win32_PnPEntity | Sort-Object @{ e = { [int]($_.ConfigManagerErrorCode -eq 0) } }, PNPClass, Name | ForEach-Object {
-                Row $_.Name $_.PNPClass $_.ConfigManagerErrorCode $_.Manufacturer $_.Service $_.DeviceID
+                $driver = $drivers[[string]$_.DeviceID];
+                $date = if ($driver.DriverDate) { $driver.DriverDate.ToString('yyyy-MM-dd') } else { '' };
+                Row $_.Name $_.PNPClass $_.ConfigManagerErrorCode $_.Manufacturer $driver.DriverVersion $date $_.Service $_.DeviceID $driver.DriverProviderName $driver.InfName $_.Status ($_.HardwareID -join ', ') ($_.CompatibleID -join ', ') $_.ClassGuid
             };
             """));
 
     public static TargetList Disks { get; } = new("Disks",
-        [new("Volume", 90), new("DiskNumber", 80, true, true), new("DiskModel", 230), new("VolumeLabel", 150), new("FileSystem", 90), new("SizeGb", 100, true), new("FreeGb", 100, true), new("DiskHealth", 110), new("PartitionType", 130)],
+        [new("Volume", 90), new("DiskNumber", 80, true, true), new("DiskModel", 230), new("VolumeLabel", 150), new("FileSystem", 90), new("SizeGb", 100, true), new("FreeGb", 100, true), new("DiskHealth", 110), new("PartitionType", 130),
+         More("SerialNumber"), More("BusType"), More("MediaType"), More("PartitionStyle"), More("PartitionNumber"), More("DiskState"), More("Firmware"), More("VolumeId")],
         Body("""
-            $volumes = @{};
+            $volumes = @{}; $kinds = @{};
             Get-Volume | ForEach-Object { if ($_.UniqueId) { $volumes[$_.UniqueId] = $_ } };
+            try { Get-PhysicalDisk | ForEach-Object { $kinds[[string]$_.DeviceId] = [string]$_.MediaType } } catch { };
             foreach ($disk in Get-Disk | Sort-Object Number) {
                 $parts = @(Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue);
-                if (!$parts) { Row '' $disk.Number $disk.FriendlyName '' '' ([Math]::Round($disk.Size / 1GB, 1)) '' $disk.HealthStatus $disk.OperationalStatus };
+                $kind = $kinds[[string]$disk.Number]; $serial = ([string]$disk.SerialNumber).Trim();
+                if (!$parts) { Row '' $disk.Number $disk.FriendlyName '' '' ([Math]::Round($disk.Size / 1GB, 1)) '' $disk.HealthStatus $disk.OperationalStatus $serial $disk.BusType $kind $disk.PartitionStyle '' $disk.OperationalStatus $disk.FirmwareVersion '' };
                 foreach ($part in $parts) {
                     $volume = $part.AccessPaths | Where-Object { $_ -and $volumes.ContainsKey($_) } | Select-Object -First 1 | ForEach-Object { $volumes[$_] };
                     $letter = if ([int]$part.DriveLetter) { [string]$part.DriveLetter + ':' } else { '' };
                     $free = if ($volume) { [Math]::Round($volume.SizeRemaining / 1GB, 1) } else { '' };
-                    Row $letter $disk.Number $disk.FriendlyName $volume.FileSystemLabel $volume.FileSystem ([Math]::Round($part.Size / 1GB, 1)) $free $disk.HealthStatus $part.Type
+                    Row $letter $disk.Number $disk.FriendlyName $volume.FileSystemLabel $volume.FileSystem ([Math]::Round($part.Size / 1GB, 1)) $free $disk.HealthStatus $part.Type $serial $disk.BusType $kind $disk.PartitionStyle $part.PartitionNumber $disk.OperationalStatus $disk.FirmwareVersion $volume.UniqueId
                 }
             };
             """));
 
     public static TargetList Adapters { get; } = new("Adapters",
-        [new("ItemName", 190), new("AdapterModel", 270), new("ServiceState", 110), new("LinkSpeed", 100), new("IpAddress", 230), new("Gateway", 130), new("DnsServers", 200), new("MacAddress", 140), new("Dhcp", 70)],
+        [new("ItemName", 190), new("AdapterModel", 270), new("ServiceState", 110), new("LinkSpeed", 100), new("IpAddress", 230), new("Gateway", 130), new("DnsServers", 200), new("MacAddress", 140), new("Dhcp", 70),
+         More("SubnetMask"), More("DhcpServer"), More("LeaseObtained"), More("LeaseExpires"), More("DnsSuffix"), More("DriverVersion"), More("DriverDate"), More("Mtu"), More("InterfaceIndex")],
         Body("""
             $settings = @{};
             Get-CimInstance Win32_NetworkAdapterConfiguration | ForEach-Object { $settings[[int]$_.InterfaceIndex] = $_ };
             Get-NetAdapter | Sort-Object Status, Name | ForEach-Object {
                 $ip = $settings[[int]$_.InterfaceIndex];
-                Row $_.Name $_.InterfaceDescription $_.Status $_.LinkSpeed ($ip.IPAddress -join ', ') ($ip.DefaultIPGateway -join ', ') ($ip.DNSServerSearchOrder -join ', ') $_.MacAddress $ip.DHCPEnabled
+                Row $_.Name $_.InterfaceDescription $_.Status $_.LinkSpeed ($ip.IPAddress -join ', ') ($ip.DefaultIPGateway -join ', ') ($ip.DNSServerSearchOrder -join ', ') $_.MacAddress $ip.DHCPEnabled ($ip.IPSubnet -join ', ') $ip.DHCPServer (Day $ip.DHCPLeaseObtained) (Day $ip.DHCPLeaseExpires) $ip.DNSDomain $_.DriverVersion $_.DriverDate $_.MtuSize $_.InterfaceIndex
             };
             """));
 
@@ -146,29 +188,9 @@ public static partial class TargetLists
             Row 'System language' ([Globalization.CultureInfo]::InstalledUICulture.Name);
             """));
 
-    public static TargetList Performance { get; } = new("Performance",
-        [new("ItemName", 260), new("ItemValue", 140, true), new("Unit", 100)],
-        Body("""
-            $cpu = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor | Where-Object { $_.Name -eq '_Total' };
-            $os = Get-CimInstance Win32_OperatingSystem;
-            Row 'Processor' $cpu.PercentProcessorTime '%';
-            Row 'Memory in use' ([Math]::Round(100 - 100 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize, 1)) '%';
-            Row 'Memory free' ([Math]::Round($os.FreePhysicalMemory / 1MB, 1)) 'GB';
-            Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk | Where-Object { $_.Name -ne '_Total' } | ForEach-Object {
-                Row ('Disk ' + $_.Name + ' active') ([Math]::Min(100, [double]$_.PercentDiskTime)) '%';
-                Row ('Disk ' + $_.Name + ' queue') $_.CurrentDiskQueueLength '';
-                Row ('Disk ' + $_.Name + ' transfer') ([Math]::Round($_.DiskBytesPersec / 1MB, 2)) 'MB/s'
-            };
-            Get-CimInstance Win32_PerfFormattedData_Tcpip_NetworkInterface | ForEach-Object { Row ('Network ' + $_.Name) ([Math]::Round($_.BytesTotalPersec / 1MB, 2)) 'MB/s' };
-            $cores = [Math]::Max(1, [Environment]::ProcessorCount);
-            Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -notin '_Total', 'Idle' -and $_.PercentProcessorTime } |
-                Sort-Object PercentProcessorTime -Descending | Select-Object -First 15 | ForEach-Object {
-                    Row ('Process ' + $_.Name + ' (' + $_.IDProcess + ')') ([Math]::Round($_.PercentProcessorTime / $cores, 1)) '% CPU'
-                };
-            """));
-
     public static TargetList Firewall { get; } = new("Firewall",
-        [new("ItemName", 330), new("Direction", 90), new("RuleAction", 90), new("Enabled", 80), new("Protocol", 90), new("LocalPorts", 130), new("RemoteAddresses", 150), new("Profiles", 160), new("FilePath", 300)],
+        [new("ItemName", 330), new("Direction", 90), new("RuleAction", 90), new("Enabled", 80), new("Protocol", 90), new("LocalPorts", 130), new("RemoteAddresses", 150), new("Profiles", 160), new("FilePath", 300),
+         More("Description"), More("RemotePorts"), More("LocalAddresses"), More("ServiceName"), More("InterfaceTypes"), More("RuleGroup")],
         Body("""
             $protocols = @{ 1 = 'ICMPv4'; 6 = 'TCP'; 17 = 'UDP'; 58 = 'ICMPv6'; 256 = '*' };
             $rules = (New-Object -ComObject HNetCfg.FwPolicy2).Rules;
@@ -177,30 +199,38 @@ public static partial class TargetLists
                 $action = if ($_.Action -eq 1) { 'Allow' } else { 'Block' };
                 $protocol = if ($protocols[[int]$_.Protocol]) { $protocols[[int]$_.Protocol] } else { $_.Protocol };
                 $names = @(if ($_.Profiles -band 1) { 'Domain' }; if ($_.Profiles -band 2) { 'Private' }; if ($_.Profiles -band 4) { 'Public' }) -join ', ';
-                Row $_.Name $direction $action $_.Enabled $protocol $_.LocalPorts $_.RemoteAddresses $names $_.ApplicationName
+                Row $_.Name $direction $action $_.Enabled $protocol $_.LocalPorts $_.RemoteAddresses $names $_.ApplicationName $_.Description $_.RemotePorts $_.LocalAddresses $_.serviceName $_.InterfaceTypes $_.Grouping
             };
             """));
 
     public static TargetList Certificates { get; } = new("Certificates",
-        [new("Subject", 320), new("Issuer", 280), new("ValidUntil", 130), new("DaysLeft", 90, true), new("PrivateKey", 90), new("Store", 80), new("Thumbprint", 320)],
+        [new("Subject", 320), new("Issuer", 280), new("ValidUntil", 130), new("DaysLeft", 90, true), new("PrivateKey", 90), new("Store", 80), new("Thumbprint", 320),
+         More("FriendlyName"), More("DnsNames"), More("ValidFrom"), More("SerialNumber"), More("KeyUsage"), More("Signature"), More("PublicKey")],
         Body("""
             foreach ($store in 'My', 'Root', 'CA') {
                 Get-ChildItem ('Cert:\LocalMachine\' + $store) | Sort-Object NotAfter | ForEach-Object {
-                    Row $_.Subject $_.Issuer (Day $_.NotAfter) ([Math]::Floor(($_.NotAfter - (Get-Date)).TotalDays)) $_.HasPrivateKey $store $_.Thumbprint
+                    $size = try { $_.PublicKey.Key.KeySize } catch { '' };
+                    Row $_.Subject $_.Issuer (Day $_.NotAfter) ([Math]::Floor(($_.NotAfter - (Get-Date)).TotalDays)) $_.HasPrivateKey $store $_.Thumbprint $_.FriendlyName (@($_.DnsNameList | ForEach-Object { $_.Unicode }) -join ', ') (Day $_.NotBefore) $_.SerialNumber (@($_.EnhancedKeyUsageList | ForEach-Object { $_.FriendlyName + ' (' + $_.ObjectId + ')' }) -join ', ') $_.SignatureAlgorithm.FriendlyName ($_.PublicKey.Oid.FriendlyName + ' ' + $size)
                 }
             };
             """));
 
     public static TargetList Tasks { get; } = new("Tasks",
-        [new("ItemName", 280), new("TaskPath", 260), new("ServiceState", 90), new("LastRun", 130), new("NextRun", 130), new("LastResult", 100), new("Account", 160)],
+        [new("ItemName", 280), new("TaskPath", 260), new("ServiceState", 90), new("LastRun", 130), new("NextRun", 130), new("LastResult", 100), new("Account", 160),
+         More("TaskActions"), More("TaskTriggers"), More("Description"), More("Author"), More("RunLevel"), More("MissedRuns")],
         Body("""
             $states = 'Unknown', 'Disabled', 'Queued', 'Ready', 'Running';
+            $kinds = 'Event', 'Once', 'Daily', 'Weekly', 'Monthly', 'Monthly', 'Idle', 'Registration', 'Startup', 'Logon', '', 'Session change', 'Custom';
             $service = New-Object -ComObject Schedule.Service; $service.Connect();
             function ReadTasks($folder) {
                 foreach ($task in $folder.GetTasks(1)) {
                     $last = if ($task.LastRunTime.Year -gt 2000) { Day $task.LastRunTime } else { '' };
                     $next = if ($task.NextRunTime.Year -gt 2000) { Day $task.NextRunTime } else { '' };
-                    Row $task.Name $folder.Path $states[$task.State] $last $next ('0x{0:X}' -f $task.LastTaskResult) $task.Definition.Principal.UserId
+                    $plan = $task.Definition;
+                    $does = @($plan.Actions | ForEach-Object { if ($_.Type -eq 0) { ($_.Path + ' ' + $_.Arguments).Trim() } else { 'COM ' + $_.ClassId } }) -join '; ';
+                    $when = @($plan.Triggers | ForEach-Object { ($kinds[[int]$_.Type] + ' ' + $_.StartBoundary).Trim() }) -join '; ';
+                    $level = if ($plan.Principal.RunLevel -eq 1) { 'Highest' } else { 'Limited' };
+                    Row $task.Name $folder.Path $states[$task.State] $last $next ('0x{0:X}' -f $task.LastTaskResult) $plan.Principal.UserId $does $when $plan.RegistrationInfo.Description $plan.RegistrationInfo.Author $level $task.NumberOfMissedRuns
                 };
                 foreach ($child in $folder.GetFolders(0)) { ReadTasks $child }
             };
@@ -208,23 +238,42 @@ public static partial class TargetLists
             """));
 
     private static TargetList Events(string id, string log) => new(id,
-        [new("TimeLocal", 130), new("EventLevel", 90), new("EventId", 80, true, true), new("EventSource", 230), new("EventMessage", 640)],
+        [new("TimeLocal", 130), new("EventLevel", 90), new("EventId", 80, true, true), new("EventSource", 230), new("EventMessage", 640),
+         More("EventText"), More("EventTask"), More("Account"), More("RecordId"), More("ProcessNumber")],
         Body($$"""
             $names = @{ 1 = 'Critical'; 2 = 'Error'; 3 = 'Warning' };
             $events = try { Get-WinEvent -FilterHashtable @{ LogName = '{{log}}'; Level = 1, 2, 3; StartTime = (Get-Date).AddDays(-7) } -MaxEvents 300 }
                 catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw } };
             foreach ($entry in $events) {
-                $text = [string]$entry.Message -replace '\s+', ' ';
+                $full = [string]$entry.Message;
+                if ($full.Length -gt 6000) { $full = $full.Substring(0, 6000) };
+                $text = $full -replace '\s+', ' ';
                 if ($text.Length -gt 600) { $text = $text.Substring(0, 600) };
-                Row (Day $entry.TimeCreated) $names[[int]$entry.Level] $entry.Id $entry.ProviderName $text
+                $user = if ($entry.UserId) { try { $entry.UserId.Translate([Security.Principal.NTAccount]).Value } catch { $entry.UserId.Value } } else { '' };
+                Row (Day $entry.TimeCreated) $names[[int]$entry.Level] $entry.Id $entry.ProviderName $text $full $entry.TaskDisplayName $user $entry.RecordId $entry.ProcessId
             };
             """));
 
     public static TargetList SystemEvents { get; } = Events("SystemEvents", "System");
     public static TargetList ApplicationEvents { get; } = Events("ApplicationEvents", "Application");
 
+    public static TargetList ComputerPolicies { get; } = new("ComputerPolicies",
+        [new("PolicyName", 340), new("PolicyState", 100), new("PolicyValue", 260), new("PolicyObject", 200), new("PolicyCategory", 280), new("PolicyArea", 130), new("Precedence", 80, true, true),
+         More("Description"), More("SupportedOn"), More("PolicyKey"), More("PolicyObjectId")],
+        PolicyReport.Body(computer: true, users: false), json => PolicyReport.Parse(json).ToSettings(withAccount: false));
+
+    public static TargetList UserPolicies { get; } = new("UserPolicies",
+        [new("PolicyName", 320), new("PolicyState", 100), new("PolicyValue", 230), new("PolicyObject", 190), new("Account", 170), new("PolicyCategory", 260), new("PolicyArea", 120), new("Precedence", 80, true, true),
+         More("Description"), More("SupportedOn"), More("PolicyKey"), More("PolicyObjectId")],
+        PolicyReport.Body(computer: false, users: true), json => PolicyReport.Parse(json).ToSettings(withAccount: true));
+
+    public static TargetList PolicyObjects { get; } = new("PolicyObjects",
+        [new("PolicyObject", 280), new("PolicyScope", 200), new("PolicyResult", 210), new("PolicyLink", 260), new("AppliedOrder", 90, true, true), new("PolicyFilter", 200), new("PolicyAreas", 260),
+         More("PolicyObjectId"), More("PolicyDomain"), More("LinkOrder"), More("LinkEnforced"), More("WmiFilter"), More("VersionDomain"), More("VersionShare")],
+        PolicyReport.Body(computer: true, users: true), json => PolicyReport.Parse(json).ToObjects());
+
     public static IReadOnlyList<TargetList> All { get; } =
-        [Applications, Processes, Services, Devices, Disks, Adapters, System, Performance, Firewall, Certificates, Tasks, SystemEvents, ApplicationEvents];
+        [Applications, Processes, Services, Devices, Disks, Adapters, System, Firewall, Certificates, Tasks, SystemEvents, ApplicationEvents, ComputerPolicies, UserPolicies, PolicyObjects];
 
     public static TargetList Get(string id) => All.First(l => l.Id == id);
 

@@ -73,6 +73,8 @@ internal static class Acceptance
         var app = new App();
         app.InitializeComponent();
         app.ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
+        // Otherwise the app would show a message that nobody closes here.
+        app.DispatcherUnhandledException += (_, e) => { check("no unhandled error: " + e.Exception, false); e.Handled = true; };
         App.SetLanguage(true);
         var window = new MainWindow { Width = 1280, Height = 1000, Left = 0, Top = 0 };
         window.Show();
@@ -127,9 +129,12 @@ internal static class Acceptance
             Console.WriteLine($"  list {wanted.Id}: {list.State.Text}, {clock.Elapsed.TotalSeconds:N1} s; {(rows.Length > 0 ? string.Join(" | ", rows[0].Cells) : "no row")}");
             // Only the event logs may be quiet.
             check("list on the target " + wanted.Id, list.State.Text.StartsWith(Environment.MachineName) && (rows.Length > 0 || wanted.Id.EndsWith("Events")) && Complete(wanted.List!, rows));
-            if (wanted.List == "Applications") Shot(window, "gercek-liste");
+            if (wanted.List is "Applications" or "ComputerPolicies" or "PolicyObjects") Shot(window, "gercek-" + wanted.List);
             Program.Press(list.Back);
         }
+        Files(window, target);
+        Resources(window);
+        RegistryOf(window);
 
         window.Navigate(AppPage.Commands);
         Program.Pump(300);
@@ -175,6 +180,79 @@ internal static class Acceptance
         window.Close();
         SynchronizationContext.SetSynchronizationContext(null);
         check("no answer file stays on the target", AnswerFiles().Length == 0);
+    }
+
+    /// <summary>The target's drives in the app, over its administrative share and with the chosen account.</summary>
+    private static void Files(MainWindow window, string target)
+    {
+        var files = window.Tools.Files;
+        Program.Press(window.Session.Files);
+        Program.Until(() => files.Grid.Items.Count > 0, 30);
+        Console.WriteLine("  files: " + files.State.Text);
+        check("the drive of the target opens in the app", files.IsVisible && files.Place == @"C:\" && files.Grid.Items.Cast<FileRow>().Any(r => r.Name == "Windows"));
+        Shot(window, "gercek-dosyalar");
+
+        var here = Directory.CreateTempSubdirectory("beradmin-here").FullName;
+        var name = "BerAdmin denemesi ğış";
+        var there = Path.Combine(@"C:\", name);
+        files.Confirm = (_, _) => true;
+        var sent = Path.Combine(here, "büyük.bin");
+        File.WriteAllBytes(sent, Enumerable.Range(0, 3_000_000).Select(i => (byte)(i * 7 >> 3)).ToArray());
+        T Done<T>(Task<T> task) { Program.Until(() => task.IsCompleted, 60); Console.WriteLine("  files: " + files.State.Text); return task.IsCompletedSuccessfully ? task.Result : throw new InvalidOperationException("Not finished.", task.Exception); }
+        check("a folder is made on the target", Done(files.CreateAsync(name)) && Directory.Exists(there));
+        Done(Went(files.GoAsync(there)));
+        check("a file is sent there unchanged", Done(files.SendAsync([sent])) && File.ReadAllBytes(Path.Combine(there, "büyük.bin")).SequenceEqual(File.ReadAllBytes(sent)) && File.GetLastWriteTimeUtc(sent) == File.GetLastWriteTimeUtc(Path.Combine(there, "büyük.bin")));
+        check("a file is renamed there", Done(files.RenameAsync("büyük.bin", "yeni.bin")) && File.Exists(Path.Combine(there, "yeni.bin")));
+        check("a file is saved here", Done(files.SaveAsync([files.Grid.Items.Cast<FileRow>().Single().Entry], here)) && File.ReadAllBytes(Path.Combine(here, "yeni.bin")).SequenceEqual(File.ReadAllBytes(sent)));
+        Program.Press(files.Up);
+        Program.Until(() => files.Place == @"C:\", 20);
+        check("a folder is deleted there", Done(files.DeleteAsync([files.Grid.Items.Cast<FileRow>().First(r => r.Name == name).Entry])) && !Directory.Exists(there));
+        Program.Press(files.Back);
+        Directory.Delete(here, true);
+        check("nobody had to sign in to a share for it", !Output("net.exe", "use").Contains(target, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static async Task<bool> Went(Task task) { await task; return true; }
+
+    private static void Resources(MainWindow window)
+    {
+        var usage = window.Tools.Usage;
+        var clock = Stopwatch.StartNew();
+        Program.Press(Named(window.Tools.Groups, "Open_ResourceMonitor"));
+        Program.Until(() => usage.Readings.Count > 0, 60);
+        Console.WriteLine($"  first measurement after {clock.Elapsed.TotalSeconds:N1} s");
+        Program.Until(() => usage.Readings.Count >= 15, 60);
+        Console.WriteLine($"  resources: {usage.State.Text}; {usage.Readings.Count} in {clock.Elapsed.TotalSeconds:N1} s; {usage.CpuNow.Text}, {usage.MemoryNow.Text}, {usage.DiskNow.Text}, {usage.NetworkNow.Text}; {usage.MemoryNote.Text}");
+        var last = usage.Readings.LastOrDefault();
+        check("the resource monitor follows the target", usage.Readings.Count >= 15 && last is { Processes.Length: > 20, Disks.Length: > 0, Networks.Length: > 0 } && last.Cores.Length == Environment.ProcessorCount && last.MemoryPercent is > 5 and < 100 &&
+            usage.Readings.Any(r => r.Cpu > 0) && Math.Abs(last.Uptime.TotalMinutes - TimeSpan.FromMilliseconds(Environment.TickCount64).TotalMinutes) < 2);
+        Shot(window, "gercek-kaynak-izleyicisi");
+        Program.Press(usage.Back);
+        var ended = Stopwatch.StartNew();
+        check("it leaves nothing running on the target", Until(60, () => { Program.Pump(100); return AnswerFiles().Length == 0; }));
+        Console.WriteLine($"  ended there after {ended.Elapsed.TotalSeconds:N1} s");
+    }
+
+    private static string RegistryService() => Output("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "$s = Get-CimInstance Win32_Service | Where-Object Name -eq RemoteRegistry; $s.State + ' ' + $s.StartMode").Trim();
+
+    /// <summary>From a target whose Remote Registry service is switched off, as Windows 11 ships it, to its open registry.</summary>
+    private static void RegistryOf(MainWindow window)
+    {
+        PowerShell("Stop-Service RemoteRegistry -Force; Set-Service RemoteRegistry -StartupType Disabled");
+        check("the service is off before", RegistryService() == "Stopped Disabled");
+        var before = Ids("regedit");
+        var clock = Stopwatch.StartNew();
+        Program.Press(Named(window.Tools.Groups, "Open_Registry"));
+        var note = window.Tools.Note;
+        Program.Until(() => note.Text != App.Text("RegistryOpening"), 120);
+        var service = RegistryService();
+        using var editor = Process.GetProcessesByName("regedit").FirstOrDefault(p => !before.Contains(p.Id));
+        var address = editor is null ? "" : RegistryEditor.Address(editor);
+        Console.WriteLine($"  registry: {note.Text}; {clock.Elapsed.TotalSeconds:N1} s; service {service}; address '{address}'");
+        check("the registry tile starts the service and shows the target's registry", note.Text.EndsWith(App.Text("RegistryReady")) && address.Contains("beradmin-target", StringComparison.OrdinalIgnoreCase));
+        check("the service runs, and is as switched off as before for the next start", service == "Running Disabled");
+        if (editor is not null) ShotOf(editor.MainWindowHandle, "gercek-kayit-defteri");
+        editor?.Kill();
     }
 
     /// <summary>First use again, three times, with a file that the user brings instead of the download.</summary>
@@ -246,6 +324,39 @@ internal static class Acceptance
         if (Environment.GetEnvironmentVariable("BERADMIN_SHOTS") is { Length: > 0 } shots) Program.Shot(window, Directory.CreateDirectory(shots).FullName, name);
     }
 
+    /// <summary>A window of another program, as it is on the screen.</summary>
+    private static void ShotOf(IntPtr window, string name)
+    {
+        if (Environment.GetEnvironmentVariable("BERADMIN_SHOTS") is not { Length: > 0 } shots || !GetWindowRect(window, out var at) || at.Right <= at.Left) return;
+        SetForegroundWindow(window);
+        Program.Pump(500);
+        var (wide, high) = (at.Right - at.Left, at.Bottom - at.Top);
+        IntPtr screen = GetDC(0), memory = CreateCompatibleDC(screen), picture = CreateCompatibleBitmap(screen, wide, high), old = SelectObject(memory, picture);
+        try
+        {
+            BitBlt(memory, 0, 0, wide, high, screen, at.Left, at.Top, 0x00CC0020 /* SRCCOPY */);
+            var image = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(picture, 0, System.Windows.Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            using var file = File.Create(Path.Combine(Directory.CreateDirectory(shots).FullName, name + ".png"));
+            encoder.Save(file);
+        }
+        finally { SelectObject(memory, old); DeleteObject(picture); DeleteDC(memory); _ = ReleaseDC(0, screen); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Edges { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Edges at);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr device);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr device);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr device, int width, int height);
+    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr device, IntPtr item);
+    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr to, int x, int y, int width, int height, IntPtr from, int left, int top, int how);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr item);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr device);
+
     /// <summary>The target is this machine, so what a list says can be held against what Windows says here.</summary>
     private static bool Complete(string list, ListRow[] rows)
     {
@@ -261,6 +372,9 @@ internal static class Acceptance
             "Processes" => All(["explorer", "BerAdmin.UiChecks", "lsass"], 0) && rows.Count(r => r.Cells[4] is string { Length: > 0 }) > rows.Length / 2,
             "Disks" => All(DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.Name[..2]), 0),
             "Adapters" => rows.Any(r => ((string)r.Cells[4]!).Contains('.')),
+            "ComputerPolicies" => All(["Configure Automatic Updates", "Do not display the lock screen", "Example"], 0) && rows.Any(r => r.Cells[0] is "Configure Automatic Updates" && r.Cells[1] is Word { Key: "StateDisabled" }) && All(["Local Group Policy"], 3),
+            "UserPolicies" => All(["Remove Notifications and Action Center", "Enable screen saver"], 0) && rows.All(r => r.Cells[4] is string { Length: > 0 }),
+            "PolicyObjects" => All(["Local Group Policy"], 0) && rows.All(r => r.Cells[2] is Word { Key: "GpoApplied" }),
             "Firewall" => rows.Length > 100, "Tasks" => rows.Length > 50, "Certificates" => rows.Length > 10, "Devices" => rows.Length > 30,
             _ => true
         };
@@ -407,12 +521,13 @@ internal static class Acceptance
 
     private static void Consoles(string target)
     {
+        // It ends by itself after some minutes without use.
+        PowerShell(RemoteRegistry.Start);
         var address = Dns.GetHostAddresses(target).Single();
         foreach (var (name, signedIn) in new[] { (target, true), (target.Split('.')[0], false), (address.ToString(), false) })
             foreach (var kind in Enum.GetValues<HandoffKind>())
             {
                 if (Handoff.IsShell(kind)) continue; // Shells() types into these.
-                if (kind == HandoffKind.ShareD && !Directory.Exists(@"D:\")) continue;
                 if (kind == HandoffKind.RemoteAssistance && !File.Exists(Path.Combine(Environment.SystemDirectory, "msra.exe")))
                 {
                     if (name == target) Console.WriteLine("  Remote Assistance is not part of this Windows edition");
@@ -429,9 +544,6 @@ internal static class Acceptance
                 check("console " + label, windows);
                 if (signedIn && kind == HandoffKind.Rdp) check("the account for Remote Desktop is forgotten with its window", Until(20, () => SavedCredential.Read("TERMSRV/" + endpoint.Fqdn) is null));
             }
-        var (_, connections) = Execute("net.exe", ["use"]);
-        Console.WriteLine("  connections afterwards: " + Head(connections));
-        check("no connection to the share stays behind", !connections.Contains(target, StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool Saved(HandoffKind kind, string name, bool signedIn) => kind != HandoffKind.Rdp || !signedIn ||
@@ -444,8 +556,8 @@ internal static class Acceptance
         bool Has(string text) => text.Contains(name, StringComparison.OrdinalIgnoreCase);
         return kind switch
         {
-            HandoffKind.ShareC => title.Contains("C$", StringComparison.OrdinalIgnoreCase),
-            HandoffKind.ShareD => title.Contains("D$", StringComparison.OrdinalIgnoreCase),
+            // The address bar starts with the computer whose registry it is.
+            HandoffKind.Registry => title == "Registry Editor" && Labels(window).Any(text => text.StartsWith(IPAddress.TryParse(name, out _) ? name : name.Split('.')[0], StringComparison.OrdinalIgnoreCase)),
             // These find out that the target is this very machine. Misdirected() shows that they do follow a name.
             HandoffKind.EventViewer => Labels(window).Any(text => Has(text) || text == "Event Viewer (Local)"),
             HandoffKind.LocalUsers => Has(title) || title.Contains("Users and Groups (Local)"),
@@ -475,12 +587,22 @@ internal static class Acceptance
                 HandoffKind.GroupPolicy, HandoffKind.SystemInformation, HandoffKind.Rdp })
             {
                 using var launcher = Launcher(signedIn);
-                var follows = Opened(() => launcher.Start(kind, Nobody),
+                var follows = Opened(() => Start(launcher, kind, Nobody),
                     window => Labels(window).Append(Title(window)).Any(text => text.Contains(Nobody.Fqdn, StringComparison.OrdinalIgnoreCase)), out var seen);
                 Console.WriteLine($"  {kind} on a missing computer: {seen}");
                 check($"console {kind} never shows this computer instead{(signedIn ? ", with the account" : "")}", follows);
             }
+
+        // Registry Editor always begins with this computer, so a failure must be said and leave the question with the name open.
+        var failure = "";
+        var asks = Opened(() => { try { using var launcher = Launcher(signedIn: true); Start(launcher, HandoffKind.Registry, Nobody); } catch (RemoteFailure e) { failure = e.Key + ": " + e.Message; } },
+            window => Labels(window).Any(text => text.Contains("no-such-machine", StringComparison.OrdinalIgnoreCase)), out var shown);
+        Console.WriteLine($"  Registry on a missing computer: {failure}; {shown}");
+        check("the registry of a missing computer is reported and still asked for", failure.StartsWith("RegistryNotConnected") && asks);
     }
+
+    private static void Start(WindowsClientLauncher launcher, HandoffKind kind, InventoryEndpoint on) =>
+        Wait(Task.Run(async () => { await launcher.StartAsync(kind, on, CancellationToken.None); return 0; }));
 
     private static InventoryEndpoint Nobody { get; } = new("no-such-machine.lab.test", IPAddress.Parse("10.255.255.1"));
 
@@ -519,7 +641,6 @@ internal static class Acceptance
         foreach (var (name, signedIn) in new[] { (target, true), (target.Split('.')[0], false), (Dns.GetHostAddresses(target).Single().ToString(), true) })
             Shells(name, "through PsExec" + (signedIn ? " with the account" : ""), signedIn, false,
                 (HandoffKind.PowerShell, "powershell", Where, $@"PSEXESVC {Environment.UserName} C:\"),
-                (HandoffKind.Registry, "powershell", Where, $@"PSEXESVC {Environment.UserName} HKLM:\"),
                 (HandoffKind.CommandPrompt, "cmd", Prompt, Prompted));
         ClosedWithTheMouse(target);
     }
@@ -590,6 +711,7 @@ internal static class Acceptance
                         Console.WriteLine($"  list {list.Id} over {port}: {rows} rows, {clock.Elapsed.TotalSeconds:N1} s");
                         check($"list {list.Id} over {port}", rows > 0 || rows == 0 && list.Id.EndsWith("Events"));
                     }
+                    check($"the resource monitor over {port}", Follows(computer));
                     foreach (var id in new[] { "IpConfig", "WhoAmI", "Users", "GpResult", "Klist" })
                     {
                         var answer = Wait(Run(computer, Toolbox.Command(id).TargetBody));
@@ -605,6 +727,20 @@ internal static class Acceptance
         }
     }
 
+    /// <summary>Waits for some measurements and gives up the rest.</summary>
+    internal static bool Follows(RemoteComputer computer)
+    {
+        using var stop = new CancellationTokenSource();
+        var meter = new ResourceMeter();
+        var (lines, readings) = (0, 0);
+        var clock = Stopwatch.StartNew();
+        var run = Task.Run(() => computer.FollowAsync(ResourceMeter.Body, ResourceMeter.Budget, new Now(line => { lines++; if (meter.Next(line, DateTime.Now) is { Processes.Length: > 10, MemoryPercent: > 0 }) readings++; }), stop.Token));
+        var follows = Until(60, () => readings >= 4 || run.IsCompleted) && readings >= 4;
+        Console.WriteLine($"  resources over {computer.Route}: {readings} of {lines} after {clock.Elapsed.TotalSeconds:N1} s {run.Exception?.InnerException?.Message}");
+        stop.Cancel();
+        try { Wait(run); return false; } catch (OperationCanceledException) { return follows; } catch (RemoteFailure e) { Console.WriteLine("  " + e.Text); return false; }
+    }
+
     /// <summary>
     /// The cross in the corner gives PsExec no time to tidy up. The shell on the target must end all the same, and the
     /// service that stays behind must go with the next use.
@@ -614,7 +750,7 @@ internal static class Acceptance
         var before = Windows();
         var shells = Ids("cmd");
         using var launcher = Launcher(signedIn: true);
-        launcher.Start(HandoffKind.CommandPrompt, new(name, IPAddress.Loopback));
+        Start(launcher, HandoffKind.CommandPrompt, new(name, IPAddress.Loopback));
         var open = Until(40, () => Ids("cmd").Except(shells).Any());
         Thread.Sleep(3000);
         var window = Windows().Except(before).FirstOrDefault(w => Title(w).Contains(name));
@@ -670,7 +806,7 @@ internal static class Acceptance
                 var signedIn = kind != HandoffKind.CommandPrompt;
                 var windows = Ids("powershell");
                 using var launcher = Launcher(signedIn, winRm);
-                launcher.Start(kind, Nobody);
+                Start(launcher, kind, Nobody);
                 Until(20, () => Ids("powershell").Except(windows).Any());
                 StaysRemote(Newest(windows), $"{kind}{(winRm ? "" : " through PsExec")} on a missing computer");
             }

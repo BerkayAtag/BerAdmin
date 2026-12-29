@@ -11,8 +11,6 @@ public static class RemoteShell
     private const string CommandPrompt = "cmd.exe /k 'prompt [%COMPUTERNAME%] $P$G'";
     private const string Prompt = "function prompt { [string][char]13 + ''['' + $env:COMPUTERNAME + ''] PS '' + $PWD.Path + ''> '' }";
     private const string PowerShell = "powershell.exe -NoLogo -NoProfile -NoExit -Command '" + Prompt + "'";
-    // Registry Editor cannot be told to open another computer; PowerShell browses and edits the same keys.
-    private const string Registry = "powershell.exe -NoLogo -NoProfile -NoExit -Command 'Set-Location HKLM:\\; " + Prompt + "'";
 
     /// <summary>Holds no double quote: the script travels inside one.</summary>
     /// <param name="closed">Shown when the session has ended or never opened.</param>
@@ -22,11 +20,9 @@ public static class RemoteShell
     {
         // A typographic apostrophe or double quote would end the text early or break out of the command line.
         static string Quote(string value) => RemoteScript.Quote(value.Replace('"', '\''));
-        const string enter = "Enter-PSSession -ComputerName $name -UseSSL:$https";
         var (label, command, winRm) = kind switch
         {
-            HandoffKind.PowerShell => ("PowerShell", PowerShell, enter),
-            HandoffKind.Registry => ("HKLM", Registry, enter),
+            HandoffKind.PowerShell => ("PowerShell", PowerShell, "Enter-PSSession -ComputerName $name -UseSSL:$https"),
             HandoffKind.CommandPrompt => ("CMD", CommandPrompt, "& ($env:SystemRoot + '\\System32\\winrs.exe') $(if ($https) { '-r:https://' + $name + ':5986' } else { '-r:' + $name }) " + CommandPrompt),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };

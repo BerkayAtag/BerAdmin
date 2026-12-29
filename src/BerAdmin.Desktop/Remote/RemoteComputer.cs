@@ -69,7 +69,7 @@ internal sealed class RemoteComputer : IConnectedComputer
             {
                 step("StepSignIn");
                 // Before anything is downloaded or started: does the target take this account as an administrator?
-                try { await FilesAsync(token, () => File.GetAttributes($@"\\{endpoint.Fqdn}\ADMIN$\Temp"), cancellation); }
+                try { await ReachAsync(token, () => File.GetAttributes($@"\\{endpoint.Fqdn}\ADMIN$\Temp"), cancellation); }
                 // A target can share files and still have no administrative share.
                 catch (RemoteFailure e) when (!e.IsSignIn) { first = e; }
             }
@@ -119,25 +119,60 @@ internal sealed class RemoteComputer : IConnectedComputer
         catch (FormatException) { throw new RemoteFailure("ListUnread"); }
     }
 
-    public async Task<RemoteAnswer> RunAsync(string body, TimeSpan budget, CancellationToken cancellation,
+    public Task<RemoteAnswer> RunAsync(string body, TimeSpan budget, CancellationToken cancellation,
         bool unicode = false, bool progress = false, IProgress<string>? live = null)
+    {
+        if (live is null) return SendAsync(body, unicode, progress, null, budget, cancellation);
+        var raw = new StringBuilder();
+        var shown = Stopwatch.StartNew();
+        return SendAsync(body, unicode, progress, next =>
+        {
+            raw.Append(next);
+            if (shown.ElapsedMilliseconds < 500) return;
+            live.Report(RemoteScript.Read(raw.ToString(), progress).Text);
+            shown.Restart();
+        }, budget, cancellation);
+    }
+
+    public Task<RemoteAnswer> FollowAsync(string body, TimeSpan budget, IProgress<string> line, CancellationToken cancellation)
+    {
+        var rest = "";
+        return SendAsync(body, false, false, next =>
+        {
+            var lines = (rest + next).Split('\n');
+            // The last one may still be on its way.
+            rest = lines[^1];
+            foreach (var one in lines[..^1].Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0 && !RemoteScript.IsEnd(l))) line.Report(one);
+        }, budget, cancellation);
+    }
+
+    /// <param name="feed">Receives the answer piece by piece while the script runs.</param>
+    private async Task<RemoteAnswer> SendAsync(string body, bool unicode, bool progress, Action<string>? feed, TimeSpan budget, CancellationToken cancellation)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         limit.CancelAfter(budget);
         try
         {
             await TargetResolver.VerifyAsync(Endpoint, limit.Token);
-            return await Task.Run(() => psExec is not null ? OverPsExecAsync(body, unicode, progress, live, limit.Token)
-                : OverWinRmAsync(body, unicode, progress, live, limit.Token), limit.Token);
+            return await Task.Run(() => psExec is not null ? OverPsExecAsync(body, unicode, progress, feed, limit.Token)
+                : OverWinRmAsync(body, unicode, progress, feed, limit.Token), limit.Token);
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException(); }
     }
 
-    public Task OpenAsync(HandoffKind kind, CancellationToken cancellation) => Handoff.RunAsync(Endpoint, kind, launcher, cancellation);
-
-    private async Task<RemoteAnswer> OverPsExecAsync(string body, bool unicode, bool progress, IProgress<string>? live, CancellationToken cancellation)
+    public async Task OpenAsync(HandoffKind kind, CancellationToken cancellation)
     {
-        var (answer, failure, begun) = await OnceOverPsExecAsync(body, unicode, progress, live, cancellation);
+        if (kind == HandoffKind.Registry)
+        {
+            var answer = await RunAsync(RemoteRegistry.Start, ReadBudget, cancellation);
+            if (answer.Exit != 0) throw new RemoteFailure("RegistryServiceFailed", answer.Exit ?? 0, answer.Text);
+        }
+        await Handoff.RunAsync(Endpoint, kind, launcher, cancellation);
+    }
+
+    private async Task<RemoteAnswer> OverPsExecAsync(string body, bool unicode, bool progress, Action<string>? feed, CancellationToken cancellation)
+    {
+        var (answer, failure, begun) = await OnceOverPsExecAsync(body, unicode, progress, feed, cancellation);
         if (failure is null) return answer;
         // PsExec can get in its own way for a moment: 13 when the same computer was reached under another of its names within
         // the last ten seconds, 6 and 1072 when its service there is just being removed after the use before. A second try
@@ -145,17 +180,17 @@ internal sealed class RemoteComputer : IConnectedComputer
         var pause = failure.Code switch { 13 => 15, 6 or 1072 => 3, _ => 0 };
         if (begun || pause == 0) throw failure;
         await Task.Delay(TimeSpan.FromSeconds(pause), cancellation);
-        (answer, failure, _) = await OnceOverPsExecAsync(body, unicode, progress, live, cancellation);
+        (answer, failure, _) = await OnceOverPsExecAsync(body, unicode, progress, feed, cancellation);
         return failure is null ? answer : throw failure;
     }
 
     /// <returns>With a failure, whether the command may have begun on the target.</returns>
-    private async Task<(RemoteAnswer Answer, RemoteFailure? Failure, bool Begun)> OnceOverPsExecAsync(string body, bool unicode, bool progress, IProgress<string>? live, CancellationToken cancellation)
+    private async Task<(RemoteAnswer Answer, RemoteFailure? Failure, bool Begun)> OnceOverPsExecAsync(string body, bool unicode, bool progress, Action<string>? feed, CancellationToken cancellation)
     {
         var file = $"BerAdmin-{Guid.NewGuid():N}.txt";
         var path = $@"\\{Endpoint.Fqdn}\ADMIN$\Temp\{file}";
         var script = RemoteScript.ToFile(body, file, unicode);
-        await FilesAsync(token, () => { using var created = new FileStream(path, FileMode.CreateNew); return true; }, cancellation);
+        await ReachAsync(token, () => { using var created = new FileStream(path, FileMode.CreateNew); return true; }, cancellation);
         var started = false;
         try
         {
@@ -167,19 +202,22 @@ internal sealed class RemoteComputer : IConnectedComputer
             var finished = Task.WhenAll(output, errors, process.WaitForExitAsync(cancellation));
             try
             {
-                while (live is not null && await Task.WhenAny(finished, Task.Delay(700, cancellation)) != finished)
+                var tail = new Tail(path);
+                while (feed is not null && await Task.WhenAny(finished, Task.Delay(700, cancellation)) != finished)
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    if (await PeekAsync(path, cancellation) is { Length: > 0 } soFar) live.Report(RemoteScript.Read(soFar, progress).Text);
+                    // Only a look in between; the answer itself is read at the end.
+                    try { if (await ReachAsync(token, tail.Read, cancellation) is { Length: > 0 } next) feed(next); }
+                    catch (RemoteFailure) { /* Not in reach for a moment. */ }
                 }
                 await finished;
             }
             finally { Kill(process); }
             started = false;
 
-            var answer = RemoteScript.Read(await FilesAsync(token, () => ReadShared(path), cancellation), progress);
+            var answer = RemoteScript.Read(await ReachAsync(token, () => new Tail(path).Read(), cancellation), progress);
             if (answer.Exit is not null) return (answer, null, true);
-            var begun = !await FilesAsync(token, () => TakeUnused(path), cancellation);
+            var begun = !await ReachAsync(token, () => TakeUnused(path), cancellation);
             return (answer, Failure(process.ExitCode, await errors, answer.Text), begun);
         }
         finally
@@ -190,7 +228,7 @@ internal sealed class RemoteComputer : IConnectedComputer
             {
                 // A target that has just gone would hold this up until Windows gives up on it.
                 using var brief = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                try { await FilesAsync(token, () => { File.Delete(path); return true; }, brief.Token); }
+                try { await ReachAsync(token, () => { File.Delete(path); return true; }, brief.Token); }
                 catch (Exception e) when (e is RemoteFailure or OperationCanceledException) { /* No longer in reach. */ }
             }
         }
@@ -203,13 +241,6 @@ internal sealed class RemoteComputer : IConnectedComputer
             using var process = Start(PsExecStart(RemoteScript.Stop(file), capture: false));
         }
         catch (RemoteFailure) { /* PsExec was removed or blocked meanwhile. */ }
-    }
-
-    private async Task<string?> PeekAsync(string path, CancellationToken cancellation)
-    {
-        try { return await FilesAsync(token, () => ReadShared(path), cancellation); }
-        // Only a look in between; the answer itself is read at the end.
-        catch (RemoteFailure) { return null; }
     }
 
     /// <summary>
@@ -226,11 +257,23 @@ internal sealed class RemoteComputer : IConnectedComputer
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private static string ReadShared(string path)
+    /// <summary>Reads a file that is still growing, each time only what has been added.</summary>
+    private sealed class Tail(string path)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        return reader.ReadToEnd();
+        // A letter can be cut in two between one look and the next; the decoder keeps the first half.
+        private readonly Decoder decoder = Encoding.UTF8.GetDecoder();
+        private long at;
+
+        public string Read()
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            stream.Position = at;
+            var text = new StringBuilder();
+            var bytes = new byte[64 * 1024];
+            var letters = new char[Encoding.UTF8.GetMaxCharCount(bytes.Length)];
+            for (int count; (count = stream.Read(bytes)) > 0; at += count) text.Append(letters, 0, decoder.GetChars(bytes, 0, count, letters, 0));
+            return text.ToString();
+        }
     }
 
     private ProcessStartInfo PsExecStart(string script, bool capture)
@@ -255,7 +298,7 @@ internal sealed class RemoteComputer : IConnectedComputer
         return start;
     }
 
-    private async Task<RemoteAnswer> OverWinRmAsync(string body, bool unicode, bool progress, IProgress<string>? live, CancellationToken cancellation)
+    private async Task<RemoteAnswer> OverWinRmAsync(string body, bool unicode, bool progress, Action<string>? feed, CancellationToken cancellation)
     {
         var start = new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe"))
         {
@@ -279,13 +322,10 @@ internal sealed class RemoteComputer : IConnectedComputer
         {
             var errors = process.StandardError.ReadToEndAsync(cancellation);
             var raw = new StringBuilder();
-            var shown = Stopwatch.StartNew();
             while (await process.StandardOutput.ReadLineAsync(cancellation) is { } line)
             {
                 raw.Append(line).Append('\n');
-                if (live is null || shown.ElapsedMilliseconds < 500) continue;
-                live.Report(RemoteScript.Read(raw.ToString(), progress).Text);
-                shown.Restart();
+                feed?.Invoke(line + "\n");
             }
             await process.WaitForExitAsync(cancellation);
             var answer = RemoteScript.Read(raw.ToString(), progress);
@@ -313,8 +353,46 @@ internal sealed class RemoteComputer : IConnectedComputer
         catch (Exception e) when (e is InvalidOperationException or Win32Exception) { /* It has just ended. */ }
     }
 
+    public string Share(string place) => RemotePath.Share(Endpoint.Fqdn, place);
+
+    public async Task<T> FilesAsync<T>(Func<Action<Action>, T> work, CancellationToken cancellation)
+    {
+        await TargetResolver.VerifyAsync(Endpoint, cancellation);
+        Action<Action> asAccount = token is null ? one => one() : one => WindowsIdentity.RunImpersonated(token, one);
+        var running = Task.Run(() => work(asAccount), CancellationToken.None);
+        try { return await running.WaitAsync(cancellation); }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            // A copy that was stopped still takes back its half file; a share that hangs is not waited for.
+            await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(3), CancellationToken.None));
+            throw;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            throw FileFailure(e is UnauthorizedAccessException ? 5 : e.HResult & 0xffff, e.Message);
+        }
+    }
+
+    /// <summary>Says what Windows' error means for a file or folder.</summary>
+    internal static RemoteFailure FileFailure(int code, string message)
+    {
+        var key = code switch
+        {
+            5 or 19 => "FileDenied",
+            2 or 3 => "FileMissing",
+            32 or 33 => "FileInUse",
+            39 or 112 => "FileNoSpace",
+            80 or 183 => "FileExists",
+            51 or 53 or 55 or 59 or 64 or 67 or 121 or 1231 or 1232 => "FileNoShare",
+            _ => ""
+        };
+        if (key.Length > 0) return new(key, code, message);
+        var failure = Failure(code, message, "");
+        return failure.IsSignIn ? failure : new("FileFailed", code, message);
+    }
+
     /// <summary>File access on the target as the chosen account. A share that hangs does not hold up a cancellation.</summary>
-    private static async Task<T> FilesAsync<T>(SafeAccessTokenHandle? token, Func<T> work, CancellationToken cancellation)
+    private static async Task<T> ReachAsync<T>(SafeAccessTokenHandle? token, Func<T> work, CancellationToken cancellation)
     {
         try { return await Task.Run(() => token is null ? work() : WindowsIdentity.RunImpersonated(token, work), CancellationToken.None).WaitAsync(cancellation); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw Failure(e is UnauthorizedAccessException ? 5 : e.HResult & 0xffff, e.Message, ""); }

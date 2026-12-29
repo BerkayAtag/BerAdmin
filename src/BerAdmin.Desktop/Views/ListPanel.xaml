@@ -5,6 +5,7 @@
         <Button x:Name="Back" DockPanel.Dock="Left" Content="{DynamicResource ListBack}" Click="BackClick" Margin="0,0,14,0"/>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button x:Name="End" Content="{DynamicResource EndProcess}" Click="EndClick" Margin="0,0,8,0" IsEnabled="False"/>
+          <Button x:Name="Open" Content="{DynamicResource Details}" Click="OpenClick" Margin="0,0,8,0" IsEnabled="False"/>
           <Button x:Name="Copy" Content="{DynamicResource CopyList}" Click="CopyClick" Margin="0,0,8,0"/>
           <Button x:Name="Reload" Content="{DynamicResource Refresh}" Click="ReloadClick"/>
         </StackPanel>
@@ -12,12 +13,21 @@
       </DockPanel>
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
         <TextBlock x:Name="SearchLabel" DockPanel.Dock="Left" Text="{DynamicResource Search}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-        <CheckBox x:Name="Hidden" DockPanel.Dock="Right" Content="{DynamicResource ShowHiddenApps}" Checked="HiddenChanged" Unchecked="HiddenChanged" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        <CheckBox x:Name="Hidden" DockPanel.Dock="Right" Checked="HiddenChanged" Unchecked="HiddenChanged" VerticalAlignment="Center" Margin="12,0,0,0"/>
         <TextBox x:Name="Search" TextChanged="SearchChanged" AutomationProperties.LabeledBy="{Binding ElementName=SearchLabel}"/>
       </DockPanel>
       <TextBlock x:Name="State" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
       <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
-                SelectionMode="Single" SelectionChanged="RowChanged" EnableRowVirtualization="True"/>
+                SelectionMode="Single" SelectionChanged="RowChanged" EnableRowVirtualization="True"
+                MouseDoubleClick="RowDoubleClicked" PreviewKeyDown="KeyPressed" PreviewMouseRightButtonDown="RightPressed">
+        <DataGrid.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="{DynamicResource Details}" Click="OpenClick"/>
+            <MenuItem Header="{DynamicResource CopyCell}" Click="CopyCellClick"/>
+            <MenuItem Header="{DynamicResource CopyRow}" Click="CopyRowClick"/>
+          </ContextMenu>
+        </DataGrid.ContextMenu>
+      </DataGrid>
     </DockPanel>
   </Border>
 </UserControl>

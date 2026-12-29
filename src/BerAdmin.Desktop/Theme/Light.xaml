@@ -12,6 +12,8 @@
   <SolidColorBrush x:Key="Good" Color="#1B7F4D"/>
   <SolidColorBrush x:Key="Warn" Color="#9A6200"/>
   <SolidColorBrush x:Key="Bad" Color="#C22A41"/>
+  <SolidColorBrush x:Key="Series1" Color="#257DE0"/>
+  <SolidColorBrush x:Key="Series2" Color="#F47230"/>
   <SolidColorBrush x:Key="Console" Color="#161821"/>
   <SolidColorBrush x:Key="ConsoleText" Color="#E6E8EF"/>
 </ResourceDictionary>

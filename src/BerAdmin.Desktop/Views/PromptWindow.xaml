@@ -1,0 +1,13 @@
+<Window x:Class="BerAdmin.Desktop.Views.PromptWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="440" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+  <StackPanel Margin="20,18" Background="{DynamicResource Bg}" TextElement.Foreground="{DynamicResource Text}">
+    <TextBlock x:Name="Question" TextWrapping="Wrap" Margin="0,0,0,8"/>
+    <TextBox x:Name="Answer" TextChanged="AnswerChanged" AutomationProperties.LabeledBy="{Binding ElementName=Question}"/>
+    <TextBlock x:Name="Problem" Style="{StaticResource Caption}" Foreground="{DynamicResource Bad}" Margin="0,6,0,0" MinHeight="16"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+      <Button x:Name="Accept" Style="{StaticResource Primary}" Content="{DynamicResource Ok}" IsDefault="True" Click="AcceptClick" MinWidth="90" Margin="0,0,8,0"/>
+      <Button Content="{DynamicResource ConnectCancel}" IsCancel="True" MinWidth="90"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

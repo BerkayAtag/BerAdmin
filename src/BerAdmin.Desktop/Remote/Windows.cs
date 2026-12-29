@@ -37,18 +37,6 @@ internal sealed class NetworkSignIn(string? domain, string user, Func<string> pa
     public SafeAccessTokenHandle Token() =>
         LogonUser(user, domain, password(), NewCredentials, WinNt50, out var token) ? token : throw new Win32Exception();
 
-    /// <summary>For Explorer, which is always the current user: Windows keeps the account with the one share.</summary>
-    /// <returns>Zero, or the Windows error.</returns>
-    public int Connect(string share)
-    {
-        var resource = new NetResource { Type = Disk, RemoteName = share };
-        return WNetAddConnection2(ref resource, password(), User, Temporary);
-    }
-
-    /// <summary>Windows still lets the current user in with the account until the share was left alone for some ten seconds.</summary>
-    /// <returns>Zero, or the Windows error: a share with an open file or window stays connected.</returns>
-    public static int Disconnect(string share) => WNetCancelConnection2(share, 0, force: false);
-
     /// <summary>Remote Desktop takes a saved credential. This one lasts until it is taken back or the Windows session ends.</summary>
     /// <returns>Takes it back: what was saved for the same computer before is there again.</returns>
     public Action Save(string target)
@@ -70,21 +58,10 @@ internal sealed class NetworkSignIn(string? domain, string user, Func<string> pa
         };
     }
 
-    private const int NewCredentials = 9, WinNt50 = 3, Disk = 1, Temporary = 4;
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct NetResource
-    {
-        public int Scope, Type, DisplayType, Usage;
-        public string? LocalName, RemoteName, Comment, Provider;
-    }
+    private const int NewCredentials = 9, WinNt50 = 3;
 
     [DllImport("advapi32.dll", EntryPoint = "LogonUserW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool LogonUser(string user, string? domain, string password, int type, int provider, out SafeAccessTokenHandle token);
-    [DllImport("mpr.dll", EntryPoint = "WNetAddConnection2W", CharSet = CharSet.Unicode)]
-    private static extern int WNetAddConnection2(ref NetResource resource, string password, string user, int flags);
-    [DllImport("mpr.dll", EntryPoint = "WNetCancelConnection2W", CharSet = CharSet.Unicode)]
-    private static extern int WNetCancelConnection2(string name, int flags, bool force);
 }
 
 /// <summary>An entry of Windows' Credential Manager.</summary>

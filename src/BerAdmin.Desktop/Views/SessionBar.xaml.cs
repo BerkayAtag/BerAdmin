@@ -12,6 +12,7 @@ public partial class SessionBar : UserControl
     private readonly Launch launch;
     private IConnectedComputer? computer;
     public event Action? CloseRequested;
+    public event Action? FilesRequested;
 
     public SessionBar()
     {
@@ -57,6 +58,7 @@ public partial class SessionBar : UserControl
         await launch.RunAsync(computer, kind, (string)((Button)sender).Content);
     }
 
+    private void FilesClick(object sender, RoutedEventArgs e) => FilesRequested?.Invoke();
     private void CloseClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
 }
 
@@ -77,12 +79,12 @@ internal sealed class Launch(TextBlock note)
         using var run = new CancellationTokenSource();
         active = run;
         note.Visibility = Visibility.Visible;
-        note.Text = App.Text("VerifyClient");
+        note.Text = App.Text(kind == HandoffKind.Registry ? "RegistryOpening" : "VerifyClient");
         string outcome;
         try
         {
             await computer.OpenAsync(kind, run.Token);
-            outcome = App.Text("ClientStarted");
+            outcome = App.Text(kind == HandoffKind.Registry ? "RegistryReady" : "ClientStarted");
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested) { return; }
         catch (System.ComponentModel.Win32Exception e)
@@ -94,8 +96,9 @@ internal sealed class Launch(TextBlock note)
         {
             outcome = ConnectedComputerExtensions.Explain(e);
         }
-        finally { if (active == run) active = null; }
-        note.Text = title + ": " + outcome;
+        // Connecting the registry goes on when the user has gone to another page, whose own message then stays.
+        if (active == run || active is null) note.Text = title + ": " + outcome;
+        if (active == run) active = null;
         App.Log.Add(new(DateTimeOffset.Now, Titles.On(title, computer), "", outcome, ""));
     }
 }

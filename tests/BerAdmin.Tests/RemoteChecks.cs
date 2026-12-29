@@ -9,6 +9,7 @@ internal static class RemoteChecks
     internal static void Run(Action<string, bool> check)
     {
         var bodies = TargetLists.All.Select(l => (l.Id, l.Body)).Append(("Overview", HealthSnapshot.TargetBody)).Append(("EndProcess", TargetLists.EndProcess(4711, "O'Neil")))
+            .Append(("RemoteRegistry", RemoteRegistry.Start)).Append(("Resources", ResourceMeter.Body))
             .Concat(Toolbox.Commands.Where(c => !c.NeedsTarget).Select(c => (c.Id, c.TargetBody)));
         foreach (var (id, body) in bodies)
         {
@@ -17,8 +18,9 @@ internal static class RemoteChecks
             check($"{id} fits into one quoted argument ({script.Length})", !script.Contains('"') && !script.Contains('\n') && !script.Contains('\r') &&
                 script.All(char.IsAscii) && script.Length < 7000);
         }
-        foreach (var list in TargetLists.All)
-            check($"{list.Id} only reads", !new[] { "Set-", "Remove-", "Clear-", "Stop-", "New-Item", "SetValue", "DeleteSubKey", "CreateSubKey", "Start-Process", "Invoke-Expression", "Restart-" }.Any(list.Body.Contains));
+        foreach (var (id, body) in TargetLists.All.Select(l => (l.Id, l.Body)).Append(("Resources", ResourceMeter.Body)))
+            check($"{id} only reads", !new[] { "Set-", "Remove-", "Clear-", "Stop-", "New-Item", "SetValue", "DeleteSubKey", "CreateSubKey", "Start-Process", "Invoke-Expression", "Restart-" }.Any(body.Contains));
+        check("lists are told apart by what they run", TargetLists.All.Select(l => l.Body).Distinct().Count() == TargetLists.All.Count);
 
         var wrapped = RemoteScript.ToFile("Get-Date", "BerAdmin-1.txt");
         check("the answer goes to the file that BerAdmin created", wrapped.Contains(@"($env:SystemRoot + '\Temp\BerAdmin-1.txt'), 'Open', 'Write'"));
@@ -33,7 +35,7 @@ internal static class RemoteChecks
         check("only the latest progress stays", RemoteScript.Read(bar, progress: true).Text.Split(Environment.NewLine) is ["Start", "[=======100.0%=======]", "Done"]);
         check("other output keeps every line", RemoteScript.Read("a 1%\na 2%\n#BerAdmin-end 0").Text.Contains("a 1%"));
 
-        foreach (var list in TargetLists.All.Where(l => l != TargetLists.Applications))
+        foreach (var list in TargetLists.All.Where(l => l.Read is null))
         {
             var row = list.Columns.Select(c => c.Number ? "1234.5" : " x ").ToArray();
             var json = JsonSerializer.Serialize(new { Machine = "PC-07", Rows = new[] { row } });

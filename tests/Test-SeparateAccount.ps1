@@ -17,6 +17,8 @@ foreach ($user in 'remoteadmin', 'remotedisabled') { Add-LocalGroupMember -SID S
 Disable-LocalUser remotedisabled
 New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Out-Null
 
+& "$PSScriptRoot/Set-TestPolicies.ps1"
+
 $release = if ([Environment]::OSVersion.Version.Build -ge 26100) { 'ltsc2025' } else { 'ltsc2022' }
 $image = "mcr.microsoft.com/windows/servercore:$release"
 # The container service of a fresh machine may not be running yet.

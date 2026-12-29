@@ -58,6 +58,8 @@ foreach ($file in Get-ChildItem $desktop -Recurse -Filter *.xaml | Where-Object 
     $text = Get-Content $file.FullName -Raw
     foreach ($match in [regex]::Matches($text, '\{(?:Dynamic|Static)Resource ([A-Za-z_]+)\}')) {
         $key = $match.Groups[1].Value
+        # A page may keep a template that only it uses.
+        if ($text.Contains("x:Key=`"$key`"")) { continue }
         if (!$known.ContainsKey($key) -and !$keys.TR.ContainsKey($key)) { throw "Unresolved resource $key in $($file.Name)" }
     }
 }

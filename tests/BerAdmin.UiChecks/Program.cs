@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -33,7 +34,7 @@ internal static class Program
             catch (Exception e) { failures.Add(e.ToString()); }
             return Report();
         }
-        var folder = Path.GetFullPath(args.Length > 0 ? args[0] : "screenshots");
+        folder = Path.GetFullPath(args.Length > 0 ? args[0] : "screenshots");
         Directory.CreateDirectory(folder);
         // Awaits started from this thread must come back to it, as they do inside the running app.
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
@@ -54,7 +55,7 @@ internal static class Program
             Strings();
             Catalog();
             Commands();
-            Pages(window, folder);
+            Pages(window);
         }
         catch (Exception e) { failures.Add(e.ToString()); }
         Check("no unhandled UI exception", unhandled.Count == 0);
@@ -90,6 +91,10 @@ internal static class Program
             .Concat(Toolbox.TargetTools.SelectMany(t => new[] { "Tool_" + t.Id, "Tool_" + t.Id + "_Desc" }))
             .Concat(TargetLists.All.SelectMany(l => l.Columns).Select(c => c.Key))
             .Concat(new[] { 5, 86, 1219, 1311, 1326, 1327, 1330, 1331, 1909, 2 }.Select(code => RemoteComputer.Failure(code, "", "").Key))
+            .Concat(new[] { 5, 2, 32, 112, 183, 53, 1 }.Select(code => RemoteComputer.FileFailure(code, "").Key))
+            .Concat(new[] { "Applied", "Skipped", "Denied", "Filtered", "Empty", "Disabled", "LinkDisabled", "Unreadable" }.Select(n => "Gpo" + n))
+            .Concat(["PoliciesNone", "PoliciesNoneUser", "PoliciesNoneObjects", "PoliciesNobody", "StateEnabled", "StateDisabled", "ScopeComputer", "AnswerYes", "AnswerNo",
+                "RegistryServiceFailed", "RegistryBlocked", "RegistryNotConnected", "RegistryOpening", "RegistryReady"])
             .Concat(Enum.GetNames<ProbeState>())
             .Concat(Enum.GetNames<CommandCategory>().Select(n => "Cat_" + n))
             .Concat(new[] { "Other", "Unsigned", "Old", "NotInside", "Unreadable", "Found", "FailedDownload" }.Select(n => "PsExec" + n))
@@ -258,7 +263,9 @@ internal static class Program
         finally { dialog.Close(); PsExec.Folder = home; Directory.Delete(work, recursive: true); }
     }
 
-    private static void Pages(MainWindow window, string folder)
+    private static string folder = "";
+
+    private static void Pages(MainWindow window)
     {
         void Shot(string name) => Program.Shot(window, folder, name);
         Accounts(window, Shot);
@@ -274,6 +281,10 @@ internal static class Program
         Press(Run(window.Commands, "IpConfig"));
         Until(() => window.Commands.Output.CopyButton.Visibility == Visibility.Visible, 10);
         Shot("hazir-komutlar-koyu");
+        window.Navigate(AppPage.Tools);
+        Press(Named(window.Tools.Groups, "Open_ResourceMonitor"));
+        Until(() => window.Tools.Usage.Readings.Count == 150, 20);
+        Shot("kaynak-izleyicisi-koyu");
         window.Leave();
         window.TargetPage.Host.Text = "pc-0427";
         window.TargetPage.Account.IsDropDownOpen = true;
@@ -414,11 +425,11 @@ internal static class Program
         Press(window.Overview.Refresh);
         Pump(300);
         Check("refreshing reads again", window.Overview.Findings.Children.Count == 2);
-        foreach (var button in new[] { session.PowerShell, session.CommandPrompt, session.ShareC, session.Rdp }) { Press(button); Pump(100); }
-        Check("the bar opens windows for the computer", computer.Opened.SequenceEqual([HandoffKind.PowerShell, HandoffKind.CommandPrompt, HandoffKind.ShareC, HandoffKind.Rdp]) &&
+        foreach (var button in new[] { session.PowerShell, session.CommandPrompt, session.Rdp }) { Press(button); Pump(100); }
+        Check("the bar opens windows for the computer", computer.Opened.SequenceEqual([HandoffKind.PowerShell, HandoffKind.CommandPrompt, HandoffKind.Rdp]) &&
             session.Note.Text.EndsWith(App.Text("ClientStarted")));
         computer.Fail = RemoteComputer.Failure(5, "", "");
-        Press(session.ShareC);
+        Press(session.Rdp);
         Pump(200);
         Check("a refusal is explained in the bar", session.Note.Text.Contains(App.Text("SignInDenied")));
         computer.Fail = null;
@@ -432,15 +443,23 @@ internal static class Program
         computer.Opened.Clear();
         foreach (var tool in Toolbox.TargetTools.Where(t => t.Console is not null)) { Press(Named(tools.Groups, "Open_" + tool.Id)); Pump(100); }
         Check("console tiles open their console", computer.Opened.SequenceEqual(Toolbox.TargetTools.Where(t => t.Console is not null).Select(t => t.Console!.Value)));
+        Press(Named(tools.Groups, "Open_Registry"));
+        Pump(100);
+        Check("the registry says that it is the other computer's", tools.Note.Text.EndsWith(App.Text("RegistryReady")));
         foreach (var tool in Toolbox.TargetTools.Where(t => t.List is not null))
         {
             var list = TargetLists.Get(tool.List!);
             Press(Named(tools.Groups, "Open_" + tool.Id));
             Until(() => tools.List.Grid.Items.Count > 0, 10);
-            Check("list opens: " + tool.Id, tools.List.IsVisible && !tools.Overview.IsVisible && computer.Bodies[^1] == list.Body && tools.List.Grid.Columns.Count == list.Columns.Length &&
+            Check("list opens: " + tool.Id, tools.List.IsVisible && !tools.Overview.IsVisible && computer.Bodies[^1] == list.Body && tools.List.Grid.Columns.Count == list.Columns.Count(c => !c.Detail) &&
                 tools.List.Grid.Items.Count >= 3 && tools.List.State.Text.StartsWith(FakeComputer.Name) && tools.List.Heading.Text == App.Text("Tool_" + tool.Id));
+            Sorted(tools.List);
             if (list == TargetLists.Applications) Applications(tools.List, shot);
             if (list == TargetLists.Processes) Processes(tools.List, shot);
+            if (list == TargetLists.Devices) Devices(tools.List, shot);
+            if (list == TargetLists.System) Sheet(tools.List);
+            if (list == TargetLists.ComputerPolicies) Policies(tools.List, shot);
+            if (list == TargetLists.PolicyObjects) PolicyObjects(tools.List, shot);
             Press(tools.List.Back);
             Check("back to the tools: " + tool.Id, tools.Overview.IsVisible && !tools.List.IsVisible);
         }
@@ -449,6 +468,9 @@ internal static class Program
         Pump(300);
         Check("an unreadable answer shows no rows", tools.List.Grid.Items.Count == 0 && tools.List.State.Text == App.Text("ListUnread") && tools.List.Reload.IsEnabled);
         computer.Fail = null;
+        Press(tools.List.Back);
+        Files(window, computer, shot);
+        Resources(window, computer, shot);
 
         window.Navigate(AppPage.Commands);
         Pump(300);
@@ -506,16 +528,259 @@ internal static class Program
         App.SetLanguage(false);
     }
 
+    /// <summary>Every heading can be clicked, whatever stands below it; the list opens in its own order.</summary>
+    private static void Sorted(ListPanel panel)
+    {
+        var sorting = panel.Grid.Items.SortDescriptions;
+        var own = sorting.Count == 0;
+        var rows = panel.Grid.Items.Cast<ListRow>().ToArray();
+        foreach (var column in panel.Grid.Columns)
+        {
+            sorting.Clear();
+            sorting.Add(new(column.SortMemberPath, System.ComponentModel.ListSortDirection.Descending));
+            Pump(20);
+            own &= panel.Grid.Items.Cast<ListRow>().ToHashSet().SetEquals(rows);
+        }
+        panel.Search.Text = " ";
+        own &= sorting.Count == 1 && panel.Grid.Columns[^1].SortDirection == System.ComponentModel.ListSortDirection.Descending;
+        panel.Search.Text = "";
+        sorting.Clear();
+        panel.Grid.Columns[^1].SortDirection = null;
+        Check("each column can be sorted", own && panel.Grid.Items.Cast<ListRow>().SequenceEqual(rows));
+    }
+
     private static void Processes(ListPanel panel, Action<string> shot)
     {
         Check("nothing can be ended before a row is chosen", panel.End.IsVisible && !panel.End.IsEnabled);
-        panel.Grid.Items.SortDescriptions.Add(new("[1]", System.ComponentModel.ListSortDirection.Ascending));
+        panel.Grid.Items.SortDescriptions.Add(new(panel.Grid.Columns[1].SortMemberPath, System.ComponentModel.ListSortDirection.Ascending));
         Pump(200);
         Check("numbers are sorted as numbers", panel.Grid.Items.Cast<ListRow>().Select(r => (decimal)r[1]!).ToArray() is [3312m, 5880m, 7044m, 9120m]);
         Check("a process number has no separators", Find<TextBlock>(panel.Grid).Any(t => t.Text == "3312"));
         panel.Grid.SelectedIndex = 0;
         Check("a chosen process can be ended", panel.End.IsEnabled);
         shot("islemler");
+    }
+
+    /// <summary>A real double click, as the pointer makes it.</summary>
+    private static void DoubleClick(FrameworkElement on)
+    {
+        var window = Window.GetWindow(on)!;
+        window.Topmost = true;
+        window.Activate();
+        Pump(100);
+        var at = on.PointToScreen(new Point(Math.Min(40, on.ActualWidth / 2), on.ActualHeight / 2));
+        // Pressed in a console window beside this one, it would mark text there and hold up everything that prints.
+        var mine = WindowFromPoint(new Spot { X = (int)at.X, Y = (int)at.Y }) == new System.Windows.Interop.WindowInteropHelper(window).Handle && SetCursorPos((int)at.X, (int)at.Y);
+        Console.WriteLine("  double click with the " + (mine ? "pointer" : "event only, because another window is in front"));
+        Pump(100);
+        if (mine) for (var i = 0; i < 2; i++) { mouse_event(2 /* left down */, 0, 0, 0, 0); mouse_event(4 /* left up */, 0, 0, 0, 0); }
+        else
+        {
+            // The first of two real clicks chooses the row.
+            Ui.Above<DataGridRow>(on)!.IsSelected = true;
+            Ui.Above<DataGrid>(on)!.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent, Source = on });
+        }
+        Pump(400);
+        window.Topmost = false;
+        SetCursorPos(5000, 5000);
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct Spot { public int X, Y; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint WindowFromPoint(Spot at);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern void mouse_event(uint what, uint x, uint y, uint data, nint extra);
+
+    private static DataGridRow RowOf(DataGrid grid, object item)
+    {
+        grid.ScrollIntoView(item);
+        grid.UpdateLayout();
+        return (DataGridRow)grid.ItemContainerGenerator.ContainerFromItem(item);
+    }
+
+    private static DetailsWindow[] Opened() => Application.Current.Windows.OfType<DetailsWindow>().ToArray();
+
+    /// <summary>What a double click on a row brings: everything about it, to select and copy from.</summary>
+    private static void Devices(ListPanel panel, Action<string> shot)
+    {
+        shot("aygitlar");
+        var row = panel.Grid.Items.Cast<ListRow>().First(r => ((string)r[0]!).Contains("I219"));
+        Check("nothing to open before a row is chosen", !panel.Open.IsEnabled && panel.ShowDetails() is null && Opened().Length == 0);
+        DoubleClick(RowOf(panel.Grid, row));
+        Check("a double click opens the details", Opened().Length == 1);
+        var details = Opened().FirstOrDefault() ?? panel.ShowDetails()!;
+        Pump(300);
+        var columns = TargetLists.Devices.Columns;
+        Check("the details show every value, in a table", details.Heading.Text == (string)row[0]! && details.Values.Count == columns.Length && details.Table.RowDefinitions.Count == columns.Length &&
+            Find<TextBlock>(details.Table).Any(t => t.Text == App.Text("HardwareIds")) && details.Values.Select(v => v.Text).SequenceEqual(row.Cells.Select(c => Convert.ToString(c, System.Globalization.CultureInfo.InvariantCulture))));
+        var id = details.Values[Array.FindIndex(columns, c => c.Key == "DeviceId")];
+        id.Focus();
+        id.Select(0, 21);
+        ApplicationCommands.Copy.Execute(null, id);
+        Check("a part of a value can be selected and copied", id.IsReadOnly && Clipboard.GetText() == @"PCI\VEN_8086&DEV_550A");
+        Press(Find<Button>(details.Table).First());
+        Check("one value can be copied with its button", Clipboard.GetText() == (string)row[0]! && details.Note.Text.Contains(App.Text("Copied")));
+        Press(details.CopyAll);
+        Check("everything can be copied as a table", Clipboard.GetText().Split(Environment.NewLine) is { } lines && lines.Length == columns.Length && lines.All(l => l.Split('\t').Length == 2));
+        details.Note.Text = "";
+        id.Select(0, 21);
+        Shot(details, folder, "ayrintilar");
+        Press(details.Done);
+        Pump(200);
+        Check("the details close", Opened().Length == 0);
+    }
+
+    private static void Sheet(ListPanel panel)
+    {
+        panel.Grid.SelectedIndex = 3;
+        var details = panel.ShowDetails()!;
+        Check("names and values open as one", details.Heading.Text == FakeComputer.Name && details.Values.Count == panel.Grid.Items.Count);
+        details.Close();
+    }
+
+    private static void Policies(ListPanel panel, Action<string> shot)
+    {
+        ListRow[] Rows() => panel.Grid.Items.Cast<ListRow>().ToArray();
+        Check("policies show their state, value and object", Rows().Length == 7 && Rows().Any(r => r[0] is "Otomatik Güncelleştirmeleri Yapılandır" && r[1]!.ToString() == App.Text("StateEnabled") &&
+            ((string)r[2]!).Contains("Yükleme saati: 3") && r[3] is "İstemci güvenliği"));
+        shot("ilkeler");
+        Check("overruled policies are offered", panel.Hidden.IsVisible && (string)panel.Hidden.Content == App.Text("ShowOverruled"));
+        panel.Hidden.IsChecked = true;
+        Check("overruled policies can be shown", Rows().Length == 8);
+        panel.Search.Text = App.Text("StateDisabled");
+        Check("a state can be searched for", Rows().Length == 2);
+        panel.Search.Text = "";
+        panel.Grid.SelectedItem = Rows().First(r => r[0] is "Otomatik Güncelleştirmeleri Yapılandır");
+        var details = panel.ShowDetails()!;
+        Check("a policy opens with its explanation", details.Values.Any(v => v.Text.StartsWith("Bu ilke ayarı")) && details.Values.Any(v => v.Text == "En az Windows 10"));
+        Shot(details, folder, "ilke-ayrintisi");
+        details.Close();
+    }
+
+    private static void PolicyObjects(ListPanel panel, Action<string> shot)
+    {
+        var rows = panel.Grid.Items.Cast<ListRow>().ToArray();
+        Check("Group Policy objects of computer and user", rows.Length == 5 && rows.Count(r => r[1]!.ToString() == App.Text("ScopeComputer")) == 3 && rows.Count(r => r[1] is @"ATOLYE\ayse.yilmaz") == 2);
+        Check("an object that was not applied says why", rows.Single(r => r[0] is "Yalnız sunucular")[2]!.ToString() == App.Text("GpoFiltered"));
+        shot("gpo-listesi");
+    }
+
+    /// <summary>The drives of the computer in the app's own window.</summary>
+    private static void Files(MainWindow window, FakeComputer computer, Action<string> shot)
+    {
+        window.Navigate(AppPage.Overview);
+        Press(window.Session.Files);
+        var files = window.Tools.Files;
+        Until(() => files.Grid.Items.Count > 0, 10);
+        string[] Names() => files.Grid.Items.Cast<FileRow>().Select(r => r.Name).ToArray();
+        FileEntry Entry(string name) => files.Grid.Items.Cast<FileRow>().First(r => r.Name == name).Entry;
+        string There(string place) => computer.Share(place);
+        Check("the drive opens in the app", window.NavTools.IsChecked == true && files.IsVisible && !window.Tools.Overview.IsVisible && files.Address.Text == @"C:\" && files.Drives.Children.Count == 2);
+        Check("folders come first and Windows' own files stay hidden", Names() is ["Kurulum", ..] names && names[^1] == "kurulum-günlüğü.txt" && !names.Contains("pagefile.sys"));
+        shot("dosyalar");
+        files.Protected.IsChecked = true;
+        Check("Windows' own files can be shown", Names().Contains("pagefile.sys"));
+        files.Protected.IsChecked = false;
+        files.Search.Text = "kur günl";
+        Check("a folder can be searched", Names() is ["kurulum-günlüğü.txt"]);
+        files.Search.Text = "";
+        DoubleClick(RowOf(files.Grid, files.Grid.Items.Cast<FileRow>().First(r => r.Name == "Kurulum")));
+        Until(() => files.Place == @"C:\Kurulum", 5);
+        Check("a double click opens a folder", files.Place == @"C:\Kurulum" && Names() is ["kur.exe", "oku.txt", "sürücü.zip"]);
+
+        var work = Directory.CreateTempSubdirectory("beradmin-files").FullName;
+        var asked = new List<string>();
+        var answer = true;
+        files.Confirm = (_, message) => { asked.Add(message); return answer; };
+        Check("files are saved here", Wait(files.SaveAsync([Entry("sürücü.zip"), Entry("oku.txt")], work)) && new FileInfo(Path.Combine(work, "sürücü.zip")).Length == 5_242_880 && File.Exists(Path.Combine(work, "oku.txt")) &&
+            asked.Count == 0 && files.State.Text == string.Format(App.Text("FilesSaved"), 2, work));
+        answer = false;
+        File.WriteAllText(Path.Combine(work, "oku.txt"), "mine");
+        Check("nothing is replaced without asking", !Wait(files.SaveAsync([Entry("oku.txt")], work)) && asked.Count == 1 && File.ReadAllText(Path.Combine(work, "oku.txt")) == "mine");
+        answer = true;
+
+        var sent = Directory.CreateDirectory(Path.Combine(work, "yazıcı", "inf")).FullName;
+        File.WriteAllText(Path.Combine(sent, "a.inf"), "a");
+        Check("a folder is sent there", Wait(files.SendAsync([Path.Combine(work, "yazıcı")])) && File.ReadAllText(Path.Combine(There(@"C:\Kurulum"), "yazıcı", "inf", "a.inf")) == "a" && Names().Contains("yazıcı"));
+        Check("a folder is made", Wait(files.CreateAsync("yeni")) && Directory.Exists(There(@"C:\Kurulum\yeni")) && files.Grid.SelectedItem is FileRow { Name: "yeni" });
+        Check("a name is not used twice", !Wait(files.CreateAsync("yeni")) && files.State.Text.Contains(string.Format(App.Text("FileExists"), 183, "").Trim()));
+        Check("a file is renamed", Wait(files.RenameAsync("oku.txt", "beni oku.txt")) && File.Exists(There(@"C:\Kurulum\beni oku.txt")) && !Names().Contains("oku.txt"));
+        asked.Clear();
+        Check("files and folders are deleted after a question", Wait(files.DeleteAsync([Entry("yazıcı"), Entry("beni oku.txt")])) && asked.Count == 1 && asked[0].Contains(FakeComputer.Name) && !Directory.Exists(There(@"C:\Kurulum\yazıcı")) &&
+            Names() is ["yeni", "kur.exe", "sürücü.zip"]);
+
+        var opened = new List<string>();
+        files.OpenFile = opened.Add;
+        Check("a program is not started here", !Wait(files.OpenAsync(Entry("kur.exe"))) && opened.Count == 0 && files.State.Text == string.Format(App.Text("FileIsProgram"), "kur.exe"));
+        files.Address.Text = @"\\pc-0427\c$\Users\ayse.yilmaz\Desktop";
+        files.Address.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(files.Address)!, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+        Until(() => files.Place.EndsWith("Desktop"), 5);
+        Check("an address can be typed", files.Place == @"C:\Users\ayse.yilmaz\Desktop" && Names() is ["rapor.docx"]);
+        Check("a document opens as a copy that cannot be changed by mistake", Wait(files.OpenAsync(Entry("rapor.docx"))) && opened is [var copy] && File.Exists(copy) && (File.GetAttributes(copy) & FileAttributes.ReadOnly) != 0 && Path.GetFileName(copy) == "rapor.docx");
+        Press(files.Up);
+        Until(() => files.Place.EndsWith("yilmaz"), 5);
+        Check("the folder above, with the last one marked", files.Place == @"C:\Users\ayse.yilmaz" && files.Grid.SelectedItem is FileRow { Name: "Desktop" });
+        Wait(Went(files.GoAsync(@"C:\Yok")));
+        Check("a folder that is not there is named and changes nothing", files.Place == @"C:\Users\ayse.yilmaz" && files.State.Text.StartsWith(@"C:\Yok: ") && files.Grid.Items.Count == 1);
+        Wait(Went(files.GoAsync(@"C:\")));
+        asked.Clear();
+        Check("Windows itself is not deleted or renamed", !Wait(files.DeleteAsync([Entry("Windows")])) && !Wait(files.RenameAsync("Program Files", "x")) && asked.Count == 0 && Directory.Exists(There(@"C:\Windows\System32")) &&
+            files.State.Text == string.Format(App.Text("FileProtected"), @"C:\Program Files"));
+        computer.Fail = RemoteComputer.FileFailure(5, "");
+        Wait(Went(files.GoAsync(@"D:\")));
+        Check("a refused folder is explained", files.Place == @"C:\" && files.State.Text.Contains(string.Format(App.Text("FileDenied"), 5, "").Trim()));
+        computer.Fail = null;
+        Press(files.Back);
+        Check("back to the tools: files", window.Tools.Overview.IsVisible && !files.IsVisible);
+        FilesPanel.Forget();
+        Check("opened copies are removed", !File.Exists(opened[0]));
+        string[] did = ["FilesSave", "FilesSend", "FilesCreate", "FilesCreate", "FilesRename", "FilesDelete", "FilesOpen"];
+        Check("the record names what was done with files", App.Log.Entries.Where(e => e.Title.StartsWith(App.Text("Tool_Files") + ": ")).Select(e => e.Title)
+            .SequenceEqual(did.Select(key => Titles.On(App.Text("Tool_Files") + ": " + App.Text(key), computer))));
+
+        var prompt = new PromptWindow(App.Text("FilesRename"), App.Text("FileNameAsk"), "rapor.docx", true) { Owner = window };
+        prompt.Show();
+        Pump(200);
+        Check("a new name leaves the ending alone", prompt.Answer.SelectedText == "rapor" && prompt.Accept.IsEnabled && prompt.Problem.Text == "");
+        prompt.Answer.Text = "a/b";
+        Check("a name that Windows does not take is refused", !prompt.Accept.IsEnabled && prompt.Problem.Text == App.Text("FileNameInvalid"));
+        prompt.Close();
+        FileWork.Delete(work, CancellationToken.None);
+    }
+
+    private static async Task<bool> Went(Task task) { await task; return true; }
+
+    private static void Resources(MainWindow window, FakeComputer computer, Action<string> shot)
+    {
+        var usage = window.Tools.Usage;
+        Press(Named(window.Tools.Groups, "Open_ResourceMonitor"));
+        Until(() => usage.Readings.Count == 150, 20);
+        Check("the monitor measures the computer", usage.IsVisible && computer.Bodies[^1] == ResourceMeter.Body && usage.Readings.Count == 150 && computer.Following == 1);
+        Check("now, for processor, memory, disk and network", new[] { usage.CpuNow, usage.MemoryNow, usage.DiskNow, usage.NetworkNow }.All(t => t.Text.Any(char.IsDigit)) && usage.CpuNow.Text.StartsWith('%') && usage.NetworkNow.Text.Contains("bit/"));
+        Check("every core and the busiest programs", usage.Cores.Items.Count == 14 && usage.TopCpu.Items.Count == 8 && ((ResourceRow)usage.TopCpu.Items[0]!).Name == "chrome (9120)" && usage.Disks.Items.Count == 2 && usage.Networks.Items.Count == 1);
+        shot("kaynak-izleyicisi");
+        Press(usage.Copy);
+        Check("the measurements can be copied", Clipboard.GetText().Split(Environment.NewLine) is { Length: 151 } lines && lines.All(l => l.Split('\t').Length == 9));
+        Press(usage.Pause);
+        Until(() => computer.Following == 0, 5);
+        Check("a pause ends the work on the computer", computer.Following == 0 && usage.State.Text.Contains(App.Text("ResourcesPaused")));
+        Press(usage.Pause);
+        Until(() => computer.Following == 1, 5);
+        window.Navigate(AppPage.Overview);
+        Until(() => computer.Following == 0, 5);
+        Check("nothing is measured while nobody looks", computer.Following == 0);
+        window.Navigate(AppPage.Tools);
+        Until(() => computer.Following == 1, 5);
+        Check("coming back goes on", usage.IsVisible && computer.Following == 1);
+        computer.Fail = new RemoteFailure("FileNoShare", 53);
+        Until(() => computer.Following == 0, 5);
+        Pump(200);
+        Check("a lost connection is said and can be tried again", usage.State.Text == ConnectedComputerExtensions.Explain(computer.Fail) && (string)usage.Pause.Content == App.Text("ResourcesResume"));
+        computer.Fail = null;
+        Press(usage.Back);
+        Check("back to the tools: monitor", window.Tools.Overview.IsVisible && !usage.IsVisible);
     }
 
     /// <summary>The same pages for the computer in front of the user.</summary>

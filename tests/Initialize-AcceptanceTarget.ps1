@@ -14,7 +14,11 @@ New-ItemProperty $lsa -Name DisableLoopbackCheck -Value 1 -PropertyType DWord -F
 New-ItemProperty "$lsa\MSV1_0" -Name BackConnectionHostNames -Value @($Name, $short) -PropertyType MultiString -Force | Out-Null
 New-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' -Name DisableStrictNameChecking -Value 1 -PropertyType DWord -Force | Out-Null
 New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Out-Null
-Restart-Service LanmanServer -Force
+# A machine that has only just started may still be busy with the service.
+for ($try = 1; ; $try++) {
+    try { Restart-Service LanmanServer -Force; break }
+    catch { if ($try -eq 6) { throw }; Write-Output "LanmanServer, try ${try}: $_"; Start-Sleep 10 }
+}
 
 Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private
 Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Null
@@ -35,6 +39,8 @@ $password = 'Test1!' + [guid]::NewGuid().ToString('N')
 New-LocalUser remoteadmin -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
 Add-LocalGroupMember -SID S-1-5-32-544 -Member remoteadmin
 Set-Content (Join-Path $env:RUNNER_TEMP 'remoteadmin.txt') $password -NoNewline
+
+& "$PSScriptRoot/Set-TestPolicies.ps1"
 
 # Back to what Windows ships with: no execution policy value at all.
 & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command {

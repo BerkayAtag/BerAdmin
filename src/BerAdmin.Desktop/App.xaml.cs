@@ -9,7 +9,12 @@ namespace BerAdmin.Desktop;
 
 public partial class App : Application
 {
-    static App() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    static App()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        Word.Translate = Text;
+        PolicyReport.Names = () => PolicyNames.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "PolicyDefinitions"), English ? "en-US" : "tr-TR");
+    }
 
     public static SessionLog Log { get; } = new();
     internal static AccountBook Accounts { get; set; } = new(Path.Combine(
@@ -22,6 +27,8 @@ public partial class App : Application
         // One failed action should not take the window, its session log and any running command with it.
         DispatcherUnhandledException += (_, error) =>
         {
+            // The checks collect errors themselves; nobody would close the message there.
+            if (error.Handled) return;
             error.Handled = true;
             MessageBox.Show(Text("UnexpectedError") + Environment.NewLine + Environment.NewLine + error.Exception.Message,
                 "BerAdmin", MessageBoxButton.OK, MessageBoxImage.Warning);

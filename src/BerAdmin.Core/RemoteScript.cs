@@ -56,6 +56,9 @@ public static partial class RemoteScript
 
     public static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
 
+    /// <summary>The line that carries the exit code, not something the command has printed.</summary>
+    public static bool IsEnd(string line) => line.StartsWith(End, StringComparison.Ordinal);
+
     /// <summary>Reads an answer, finished or not.</summary>
     /// <param name="progress">The program shows its progress; of that only the latest state stays.</param>
     public static RemoteAnswer Read(string raw, bool progress = false)
@@ -65,7 +68,7 @@ public static partial class RemoteScript
         string? last = null;
         foreach (var line in raw.Replace("\0", "").Split('\n').Select(l => l.TrimEnd('\r')))
         {
-            if (line.StartsWith(End, StringComparison.Ordinal) && int.TryParse(line[End.Length..], out var code)) { exit = code; break; }
+            if (IsEnd(line) && int.TryParse(line[End.Length..], out var code)) { exit = code; break; }
             var shape = progress && line.Contains('%') && line.Any(char.IsAsciiDigit) ? Numbers().Replace(line, "") : null;
             if (shape is not null && shape == last) lines[^1] = line;
             // Windows PowerShell reads the line ends of a progress display as empty lines.
