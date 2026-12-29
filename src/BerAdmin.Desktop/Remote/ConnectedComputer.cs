@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using BerAdmin.Core;
@@ -27,12 +28,18 @@ internal interface IConnectedComputer : IDisposable
 
     Task<HealthSnapshot> RefreshAsync(CancellationToken cancellation);
 
+    /// <summary>Whether a script can also run as the target's own SYSTEM account, which an administrator may use through PsExec.</summary>
+    bool OffersSystem { get; }
+    /// <summary>Set once it turns out that the account may not reach into other people's processes on this target.</summary>
+    bool NeedsSystem { get; set; }
+
     /// <summary>Runs a fixed script there and hands over what it has printed so far while it runs.</summary>
+    /// <param name="system">As SYSTEM instead of the account. See <see cref="OffersSystem"/>.</param>
     /// <exception cref="TimeoutException"/>
     /// <exception cref="RemoteFailure"/>
     /// <exception cref="InventoryNameException"/>
     Task<RemoteAnswer> RunAsync(string body, TimeSpan budget, CancellationToken cancellation,
-        bool unicode = false, bool progress = false, IProgress<string>? live = null);
+        bool unicode = false, bool progress = false, IProgress<string>? live = null, bool system = false);
 
     /// <summary>Runs a fixed script that goes on printing and hands over each line as soon as it has arrived.</summary>
     Task<RemoteAnswer> FollowAsync(string body, TimeSpan budget, IProgress<string> line, CancellationToken cancellation);
@@ -45,14 +52,57 @@ internal interface IConnectedComputer : IDisposable
     Task<T> FilesAsync<T>(Func<Action<Action>, T> work, CancellationToken cancellation);
 
     /// <summary>Opens a Windows client or command window for the computer.</summary>
-    Task OpenAsync(HandoffKind kind, CancellationToken cancellation);
+    /// <param name="later">Hears why a command window closed again, or that it is tried once more.</param>
+    Task OpenAsync(HandoffKind kind, Action<string> later, CancellationToken cancellation);
 }
 
 internal static class ConnectedComputerExtensions
 {
+    /// <summary>
+    /// Reads a list as the account. Where Windows does not show the account whose processes are running, the list of
+    /// processes is read once more as SYSTEM, from then on right away.
+    /// </summary>
     public static async Task<Listing> ReadAsync(this IConnectedComputer computer, TargetList list, CancellationToken cancellation)
     {
-        var answer = await computer.RunAsync(list.Body, TimeSpan.FromMinutes(3), cancellation);
+        var processes = list == TargetLists.Processes && computer.OffersSystem;
+        var read = await computer.ReadAsync(list, processes && computer.NeedsSystem, cancellation);
+        if (!processes || computer.NeedsSystem || !TargetLists.OwnersMissing(read)) return read;
+        try
+        {
+            var whole = await computer.ReadAsync(list, true, cancellation);
+            if (TargetLists.OwnersMissing(whole)) return read;
+            computer.NeedsSystem = true;
+            return whole;
+        }
+        catch (Exception e) when (e is RemoteFailure or TimeoutException or FormatException) { return read; }
+    }
+
+    /// <summary>Ends processes of one program on the target: as the account, and as SYSTEM where Windows does not let the account.</summary>
+    /// <returns>Null when they are gone, otherwise why not.</returns>
+    public static async Task<string?> EndAsync(this IConnectedComputer computer, IReadOnlyList<int> ids, string name, CancellationToken cancellation)
+    {
+        var body = TargetLists.EndProcess(ids, name);
+        var system = computer.OffersSystem && computer.NeedsSystem;
+        var answer = await computer.RunAsync(body, TimeSpan.FromMinutes(1), cancellation, system: system);
+        if (answer.Exit == TargetLists.EndRefused && !system && computer.OffersSystem)
+        {
+            answer = await computer.RunAsync(body, TimeSpan.FromMinutes(1), cancellation, system: true);
+            computer.NeedsSystem = answer.Exit == 0;
+        }
+        return answer.Exit switch { 0 => null, TargetLists.EndRefused => string.Format(App.Text("EndRefused"), answer.Text), _ => answer.Text };
+    }
+
+    /// <summary>Runs a ready command as the account. What is SYSTEM's own is asked as SYSTEM where the account does not get it.</summary>
+    public static async Task<RemoteAnswer> RunAsync(this IConnectedComputer computer, ReadyCommand command, TimeSpan budget, IProgress<string>? live, CancellationToken cancellation)
+    {
+        var answer = await computer.RunAsync(command.TargetBody, budget, cancellation, command.PrintsUnicode, command.ShowsProgress, live);
+        return answer.Exit == 0 || !command.ReadsSystemsOwn || !computer.OffersSystem ? answer
+            : await computer.RunAsync(command.TargetBody, budget, cancellation, command.PrintsUnicode, command.ShowsProgress, live, system: true);
+    }
+
+    private static async Task<Listing> ReadAsync(this IConnectedComputer computer, TargetList list, bool system, CancellationToken cancellation)
+    {
+        var answer = await computer.RunAsync(list.Body, TimeSpan.FromMinutes(3), cancellation, system: system);
         if (answer.Exit != 0) throw new RemoteFailure("ListFailed", answer.Exit ?? 0, answer.Text);
         return await Task.Run(() => list.Parse(answer.Text), cancellation);
     }

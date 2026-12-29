@@ -11,7 +11,7 @@ internal static class ToolboxChecks
         check("every category has a command",
             Enum.GetValues<CommandCategory>().All(c => Toolbox.Commands.Any(x => x.Category == c)));
         check("programs are bare system executables",
-            Toolbox.Commands.All(c => Regex.IsMatch(c.Program, @"\A[a-z0-9-]+\.exe\z")));
+            Toolbox.Commands.All(c => c.IsPortTest || Regex.IsMatch(c.Program, @"\A[a-z0-9-]+\.exe\z")));
         check("elevated commands are not captured", Toolbox.Commands.All(c => c.CapturesOutput == !c.NeedsElevation));
         check("target commands are read-only",
             Toolbox.Commands.Where(c => c.NeedsTarget).All(c => !c.ChangesSystem && !c.NeedsElevation &&
@@ -31,7 +31,23 @@ internal static class ToolboxChecks
             (await Remote("Ping", " PC-07.corp.example. "))!.Arguments.SequenceEqual(["-n", "4", "10.4.5.6"]));
         check("target name is resolved once, fully qualified", names.Names.SequenceEqual(["pc-07.corp.example."]));
         check("port test goes to the validated address",
-            (await Remote("Ports", "pc-07"))!.Display.Contains("ConnectAsync('10.4.5.6', $port)"));
+            (await Remote("Ports", "pc-07"))!.Display == "TCP 10.4.5.6 135 445 3389 5985 5986");
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var open = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var closed = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        closed.Start();
+        var free = ((IPEndPoint)closed.LocalEndpoint).Port;
+        closed.Stop();
+        var ports = (await PortTest.RunAsync(["127.0.0.1", $"{open}", $"{free}"], default)).Split(Environment.NewLine);
+        listener.Stop();
+        check("the port test tells open from closed", ports is [var first, var second] && first == $"TCP {open,-5} open" && second == $"TCP {free,-5} closed/filtered");
+        using (var given = new CancellationTokenSource())
+        {
+            given.Cancel();
+            await ResolverChecks.Expect<OperationCanceledException>("a port test can be given up", check, () => PortTest.RunAsync(["127.0.0.1", "9"], given.Token));
+        }
+        check("nothing that asks a target needs this computer's PowerShell", Toolbox.Commands.Where(c => c.NeedsTarget).All(c => !c.IsPowerShell));
         check("name stays for DNS lookup", (await Remote("NsLookup", "pc-07"))!.Arguments.SequenceEqual(["pc-07"]));
         check("private address used as typed", (await Remote("Tracert", "10.1.2.3"))!.Arguments[^1] == "10.1.2.3");
 
@@ -40,6 +56,7 @@ internal static class ToolboxChecks
         check("a target's own policies and tickets", Toolbox.Command("GpResult").TargetPlan().Display == "gpresult /r /scope computer" &&
             Toolbox.Command("GpUpdate").TargetPlan().Display == "gpupdate /target:computer /force" &&
             Toolbox.Command("KlistPurge").TargetPlan().Display == "klist -li 0x3e7 purge" && Toolbox.Command("Klist").Plan().Display == "klist");
+        check("only the machine's own tickets may be asked as SYSTEM", Toolbox.Commands.Where(c => c.ReadsSystemsOwn).Select(c => c.Id).SequenceEqual(["Klist", "KlistPurge"]));
         check("what is shown is what runs", Toolbox.Commands.Where(c => c.IsPowerShell && !c.NeedsTarget).All(c => c.TargetBody == c.TargetPlan().Display));
 
         foreach (var (answers, expected) in new (string[], ProbeState)[] {

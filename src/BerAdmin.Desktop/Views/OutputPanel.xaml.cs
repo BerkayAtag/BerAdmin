@@ -63,7 +63,7 @@ public partial class OutputPanel : UserControl
         {
             bool started;
             try { started = CommandRunner.RunElevated(plan); }
-            catch (Win32Exception e) { Finish("Failed", plan, title, e.Message); return; }
+            catch (Exception e) when (e is Win32Exception or RemoteFailure) { Finish("Failed", plan, title, e is RemoteFailure blocked ? blocked.Text : e.Message); return; }
             Finish(started ? "Elevated" : "Canceled", plan, title, "");
             return;
         }
@@ -114,7 +114,7 @@ public partial class OutputPanel : UserControl
     private static async Task<CommandResult> RemoteAsync(ReadyCommand command, IConnectedComputer computer, TimeSpan budget,
         IProgress<string> live, CancellationToken cancellation)
     {
-        var answer = await computer.RunAsync(command.TargetBody, budget, cancellation, command.PrintsUnicode, command.ShowsProgress, live);
+        var answer = await computer.RunAsync(command, budget, live, cancellation);
         return new(answer.Exit ?? -1, SessionLog.Trim(answer.Text));
     }
 

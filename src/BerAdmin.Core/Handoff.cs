@@ -9,18 +9,19 @@ public enum HandoffKind
 
 public interface IClientLauncher
 {
-    Task StartAsync(HandoffKind kind, InventoryEndpoint target, CancellationToken cancellation);
+    /// <param name="later">Hears what happens to a command window after it was opened.</param>
+    Task StartAsync(HandoffKind kind, InventoryEndpoint target, Action<string> later, CancellationToken cancellation);
 }
 
 public static class Handoff
 {
     public static async Task RunAsync(InventoryEndpoint selected, HandoffKind kind, IClientLauncher launcher,
-        CancellationToken cancellation, IInventoryDns? dns = null)
+        CancellationToken cancellation, IInventoryDns? dns = null, Action<string>? later = null)
     {
         if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
         await TargetResolver.VerifyAsync(selected, cancellation, dns);
         cancellation.ThrowIfCancellationRequested();
-        await launcher.StartAsync(kind, selected, cancellation);
+        await launcher.StartAsync(kind, selected, later ?? (_ => { }), cancellation);
     }
 
     /// <summary>

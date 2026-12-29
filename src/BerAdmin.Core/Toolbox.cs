@@ -9,6 +9,8 @@ public sealed record ReadyCommand(string Id, CommandCategory Category, string Pr
     public const string TargetToken = "{target}";
     public bool NeedsTarget => Arguments.Any(a => a.Contains(TargetToken, StringComparison.Ordinal));
     public bool IsPowerShell => Program == "powershell.exe";
+    /// <summary>BerAdmin's own. See <see cref="PortTest"/>.</summary>
+    public bool IsPortTest => Program == PortTest.Name;
 
     /// <summary>Output is captured in the app; elevated commands open their own window instead.</summary>
     public bool CapturesOutput => !NeedsElevation;
@@ -18,6 +20,12 @@ public sealed record ReadyCommand(string Id, CommandCategory Category, string Pr
 
     /// <summary>Other arguments on a target, where the command runs for the computer and not for somebody's session.</summary>
     public string[]? TargetArguments { get; init; }
+
+    /// <summary>
+    /// Asks a target for something that belongs to its SYSTEM account. An administrator gets at it only with the right to
+    /// "debug programs", which a company can take away; SYSTEM itself always does.
+    /// </summary>
+    public bool ReadsSystemsOwn { get; init; }
 
     /// <summary>Prints in UTF-16 when a program reads it.</summary>
     public bool PrintsUnicode { get; init; }
@@ -51,6 +59,32 @@ public sealed record ReadyCommand(string Id, CommandCategory Category, string Pr
         var value = KeepsTargetName ? LabAccess.Select(targetInput!)!.Host : address.ToString();
         var arguments = Arguments.Select(a => a.Replace(TargetToken, value, StringComparison.Ordinal)).ToArray();
         return (new(this, arguments), state);
+    }
+}
+
+/// <summary>
+/// Tries the ports of a target from this computer. BerAdmin does it itself: Windows' own way is PowerShell, which a company
+/// can forbid to the user who sits here.
+/// </summary>
+public static class PortTest
+{
+    public const string Name = "TCP";
+
+    /// <param name="arguments">The address and the ports.</param>
+    public static async Task<string> RunAsync(string[] arguments, CancellationToken cancellation)
+    {
+        var address = System.Net.IPAddress.Parse(arguments[0]);
+        var states = await Task.WhenAll(arguments.Skip(1).Select(async port =>
+        {
+            using var client = new System.Net.Sockets.TcpClient(address.AddressFamily);
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            budget.CancelAfter(TimeSpan.FromSeconds(3));
+            var open = true;
+            try { await client.ConnectAsync(address, int.Parse(port), budget.Token); }
+            catch (Exception e) when (e is System.Net.Sockets.SocketException or OperationCanceledException && !cancellation.IsCancellationRequested) { open = false; }
+            return $"TCP {port,-5} {(open ? "open" : "closed/filtered")}";
+        }));
+        return string.Join(Environment.NewLine, states);
     }
 }
 
@@ -101,7 +135,8 @@ public static class Toolbox
         Ps("Volumes", CommandCategory.System,
             "Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID,VolumeName,@{n='SizeGB';e={[math]::Round($_.Size/1GB,1)}},@{n='FreeGB';e={[math]::Round($_.FreeSpace/1GB,1)}} | Format-Table -AutoSize | Out-String -Width 160"),
         Ps("TopProcesses", CommandCategory.System,
-            "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 15 Name,Id,@{n='MemoryMB';e={[math]::Round($_.WorkingSet64/1MB)}},CPU | Format-Table -AutoSize | Out-String -Width 160"),
+            // Get-Process leaves out the processor time of what belongs to somebody else.
+            "Get-CimInstance Win32_Process | Sort-Object WorkingSetSize -Descending | Select-Object -First 15 Name,@{n='Id';e={$_.ProcessId}},@{n='MemoryMB';e={[math]::Round($_.WorkingSetSize/1MB)}},@{n='CPU';e={[math]::Round(($_.KernelModeTime+$_.UserModeTime)/1e7,1)}} | Format-Table -AutoSize | Out-String -Width 160"),
         Ps("StoppedServices", CommandCategory.System,
             "Get-CimInstance Win32_Service | Where-Object { $_.StartMode -eq 'Auto' -and $_.State -ne 'Running' } | Select-Object Name,DisplayName,State | Format-Table -AutoSize | Out-String -Width 160"),
         Ps("RecentErrors", CommandCategory.System,
@@ -114,8 +149,8 @@ public static class Toolbox
         Cmd("GpResult", CommandCategory.Identity, "gpresult.exe", "/r /scope user") with { TargetArguments = ["/r", "/scope", "computer"] },
         Cmd("GpUpdate", CommandCategory.Identity, "gpupdate.exe", "/force", changes: true) with { TargetArguments = ["/target:computer", "/force"] },
         // On a target these are the computer's own tickets (logon session 0x3e7). Purging them picks up new group memberships.
-        Cmd("Klist", CommandCategory.Identity, "klist.exe", "") with { TargetArguments = ["-li", "0x3e7"] },
-        Cmd("KlistPurge", CommandCategory.Identity, "klist.exe", "purge", changes: true) with { TargetArguments = ["-li", "0x3e7", "purge"] },
+        Cmd("Klist", CommandCategory.Identity, "klist.exe", "") with { TargetArguments = ["-li", "0x3e7"], ReadsSystemsOwn = true },
+        Cmd("KlistPurge", CommandCategory.Identity, "klist.exe", "purge", changes: true) with { TargetArguments = ["-li", "0x3e7", "purge"], ReadsSystemsOwn = true },
         Cmd("DsRegCmd", CommandCategory.Identity, "dsregcmd.exe", "/status"),
         Cmd("TimeSync", CommandCategory.Identity, "w32tm.exe", "/query /status"),
 
@@ -143,8 +178,7 @@ public static class Toolbox
         Cmd("Ping", CommandCategory.RemoteTarget, "ping.exe", "-n 4 {target}"),
         Cmd("Tracert", CommandCategory.RemoteTarget, "tracert.exe", "-d -h 20 {target}"),
         Cmd("NsLookup", CommandCategory.RemoteTarget, "nslookup.exe", "{target}") with { KeepsTargetName = true },
-        Ps("Ports", CommandCategory.RemoteTarget,
-            "foreach ($port in 135,445,3389,5985,5986) { $c = New-Object System.Net.Sockets.TcpClient; try { $open = $c.ConnectAsync('{target}', $port).Wait(1500) } catch { $open = $false } finally { $c.Dispose() }; $state = if ($open) { 'open' } else { 'closed/filtered' }; \"TCP $port  $state\" }")
+        Cmd("Ports", CommandCategory.RemoteTarget, PortTest.Name, "{target} 135 445 3389 5985 5986")
     ];
 
     public static IReadOnlyList<Scenario> Scenarios { get; } =

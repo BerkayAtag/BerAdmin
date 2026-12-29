@@ -106,7 +106,7 @@
   <s:String x:Key="Saved">Report saved.</s:String>
   <s:String x:Key="SaveFailed">Could not save the report.</s:String>
   <s:String x:Key="ShellHelp">Opens a separate window connected to the remote computer. The commands you type run there with the account you chose.</s:String>
-  <s:String x:Key="ShellClosed">There is no session on the target. If a connection error is shown above: the account must be an administrator there, TCP 445 and the ADMIN$ share must be open, and an antivirus may be blocking PsExec. Press Enter to close this window.</s:String>
+  <s:String x:Key="ShellClosed">There is no session on the target. If a connection error is shown above: the account must be an administrator there and WinRM must be open. Press Enter to close this window.</s:String>
   <s:String x:Key="Cat_Network">Network</s:String>
   <s:String x:Key="Cat_System">System</s:String>
   <s:String x:Key="Cat_Identity">Identity and GPO</s:String>
@@ -210,7 +210,7 @@
   <s:String x:Key="Tool_NetworkConnections">Network Connections</s:String>
   <s:String x:Key="Tool_SystemProperties">System (About)</s:String>
   <s:String x:Key="Tool_DiskCleanup">Disk Cleanup</s:String>
-  <s:String x:Key="ShellRetry">The connection will be tried once more in 15 seconds…</s:String>
+  <s:String x:Key="ShellRetry">The target is not ready yet. It will be tried once more in {0} seconds…</s:String>
   <s:String x:Key="ShowHiddenApps">Also show components that Windows hides</s:String>
   <s:String x:Key="CopyList">Copy list</s:String>
   <s:String x:Key="Publisher">Publisher</s:String>
@@ -593,4 +593,14 @@
   <s:String x:Key="ProcessNumber">Process ID</s:String>
   <s:String x:Key="AnswerYes">Yes</s:String>
   <s:String x:Key="AnswerNo">No</s:String>
+  <s:String x:Key="ShellEnded">The window has closed (code {0}). {1}</s:String>
+  <s:String x:Key="ClientRefused">The Windows tool could not be started (code {0}). {1}</s:String>
+  <s:String x:Key="LocalBlocked">{1} is blocked by group policy on this computer (code {0}). Your IT administrator can allow it.</s:String>
+  <s:String x:Key="EndProgramConfirm">{0} runs as {3} processes in this session on {2}. If only PID {1} is ended, the program may stay open. Unsaved data is lost.</s:String>
+  <s:String x:Key="EndAll">Close the program ({0} processes)</s:String>
+  <s:String x:Key="EndOne">Only PID {0}</s:String>
+  <s:String x:Key="EndDone">{0} was ended ({1} processes).</s:String>
+  <s:String x:Key="EndRefused">Windows did not allow this process to be ended. {0}</s:String>
+  <s:String x:Key="EndCritical">Windows needs {0} to run. Ending it would shut the remote computer down, so it is not ended from here.</s:String>
+  <s:String x:Key="AsSystem">The account may not reach other people's processes, so this page uses the target's SYSTEM account.</s:String>
 </ResourceDictionary>

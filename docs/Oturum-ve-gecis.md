@@ -6,6 +6,8 @@ Bağlandığınız bilgisayarda bir şeyin nasıl çalıştığı, neye ihtiyaç
 
 Windows'a normal hesabınızla girer, yönetici hesabını yalnız BerAdmin'de tanımlarsınız. Bilgisayarınızda o hesapla oturum açılmaz ve profil oluşmaz: BerAdmin'in başlattığı programlar sizin oturumunuzda çalışır, ağda ise seçtiğiniz hesapla kimlik gösterir (`runas /netonly` ile aynı yöntem). "Farklı kullanıcı olarak çalıştır" sırasında yaşanan ağ sürücüsü, profil ve izin sorunları bu yüzden oluşmaz.
 
+Bunun bir istisnası vardır: Grup ilkesi bir Windows aracını (örneğin `mmc.exe` veya `regedit.exe`) size yasaklıyor, yönetici hesabınıza izin veriyorsa BerAdmin o aracı "Farklı kullanıcı olarak çalıştır" gibi bütünüyle seçtiğiniz hesapla açar. Windows o zaman hesap için bu bilgisayarda bir profil oluşturur. İlke hesaba da izin vermiyorsa araç açılmaz ve engelleyen ilke olduğu yazar.
+
 | Hesap türü | Etki alanı kutusu | Kullanıcı kutusu |
 |---|---|---|
 | Etki alanı hesabı | `KURUM` veya `kurum.local` | `adm.ayse` |
@@ -35,7 +37,7 @@ Bağlıyken üstteki çubuk bilgisayarı, adresini, hesabı ve kullanılan yolu 
 
 Hazır komutlar ve listeler PsExec ile hedefte, seçtiğiniz hesabın yetkisiyle çalışır. BerAdmin önce hedefin `Windows\Temp` klasöründe bir dosya açar, komut çıktısını oraya yazar, BerAdmin çalışırken okuyup gösterir ve sonunda siler. **Durdur** düğmesi, hedefteki komutu ve başlattıklarını da sonlandırır.
 
-- Bazı komutlar uzakta bilgisayarın kendisi için çalışır, çünkü orada sizin oturumunuz yoktur: `gpresult` ve `gpupdate` bilgisayar ilkesini, `klist` bilgisayarın kendi biletlerini kullanır.
+- Bazı komutlar uzakta bilgisayarın kendisi için çalışır, çünkü orada sizin oturumunuz yoktur: `gpresult` ve `gpupdate` bilgisayar ilkesini, `klist` bilgisayarın kendi biletlerini kullanır. Bu biletler hedefin SYSTEM hesabına aittir; yönetici hesabınız onlara erişemiyorsa komut PsExec ile SYSTEM olarak yinelenir.
 - Aynı bilgisayara birkaç saniye içinde iki farklı adla (örneğin önce adı, sonra IP'siyle) bağlanırsanız PsExec ilk denemede "The data is invalid" der. BerAdmin 15 saniye sonra kendiliğinden bir kez daha dener.
 - Defender'ın [PsExec ve WMI kaynaklı işlemleri engelleyen kuralı](https://learn.microsoft.com/defender-endpoint/attack-surface-reduction-rules-reference#block-process-creations-originating-from-psexec-and-wmi-commands) açıksa PsExec çalışmaz. BerAdmin bunu aşmaz, WinRM'i dener.
 - WinRM yolunda hedefi adıyla yazın. Etki alanı dışında Windows, hedefin sizin tarafınızdan `TrustedHosts` listesine eklenmesini ister.
@@ -63,7 +65,11 @@ Windows'un bazı konsolları başka bilgisayara yönlendirilebilir, bazıları v
 | Programlar ve Özellikler, Görev Yöneticisi, Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı, Ağ Bağlantıları, Sistem, Bilgisayar ilkeleri, Kullanıcı ilkeleri, Grup ilkesi nesneleri, Güvenlik duvarı, Sertifikalar, Hizmet listesi, Sistem ve Uygulama olayları | Aranabilir, sıralanabilir ve Excel'e kopyalanabilir liste |
 | Disk Temizleme | Bileşen deposu temizliği (`dism /StartComponentCleanup`), Hazır komutlar sayfasında |
 
-Görev Yöneticisi listesinde seçtiğiniz işlemi **İşlemi sonlandır** ile kapatabilirsiniz. Öteki listeler yalnız okur.
+Görev Yöneticisi listesinde seçtiğiniz işlemi **İşlemi sonlandır** ile, sağ tıklayarak veya Delete tuşuyla kapatabilirsiniz. Öteki listeler yalnız okur.
+
+- Tarayıcı ve Office gibi programlar aynı oturumda birçok işlemle çalışır. O zaman BerAdmin programı bütün işlemleriyle mi, yalnız seçtiğiniz işlemi mi sonlandıracağını sorar.
+- Birçok kurum, yöneticilerden "Programların hatalarını ayıkla" (SeDebugPrivilege) hakkını kaldırır. O zaman yönetici hesabı bile başka bir kullanıcının işlemini sonlandıramaz ("Access is denied") ve işlemin hangi hesaba ait olduğunu göremez. BerAdmin bu durumda aynı işi PsExec ile hedefin SYSTEM hesabı üzerinden yapar ve bunu listenin üstünde yazar. WinRM yolunda bu olanak yoktur.
+- `lsass`, `csrss`, `winlogon` gibi, sonlanınca Windows'u kapatan işlemler sonlandırılmaz. Windows'un koruduğu işlemler (Defender gibi) SYSTEM ile de kapanmaz; nedeni yazar.
 
 Listede bir satıra çift tıklayınca (veya Enter'a basınca) o kaydın bütün değerleri ayrı bir tabloda açılır; listede yer almayanlar da oradadır. Bir değerin tamamını veya bir parçasını seçip Ctrl+C ile kopyalayabilir, yanındaki düğmeyle tek değeri, **Tümünü kopyala** ile tabloyu alabilirsiniz. Birkaç kaydı yan yana açık tutabilirsiniz. Listede sağ tıklama tek hücreyi veya satırı kopyalar.
 
@@ -72,7 +78,7 @@ Listede bir satıra çift tıklayınca (veya Enter'a basınca) o kaydın bütün
 BerAdmin hedefin yönetim paylaşımlarını (`C$`, `D$`) seçtiğiniz hesapla kendisi açar. Dosya Gezgini kullanılmaz, bu yüzden Windows şifre sormaz ve bağlantı bittikten sonra geriye açık paylaşım kalmaz.
 
 - Klasöre çift tıklayınca açılır. Adres kutusuna `C:\Kurulum` veya `\\PC-0142\C$\Kurulum` yazabilirsiniz; sunucu adı ne olursa olsun bağlı olduğunuz bilgisayar açılır.
-- **Bu bilgisayara kopyala** seçtiklerinizi alır, **Dosya gönder** ve **Klasör gönder** açık klasöre koyar. Klasörler içindekilerle birlikte kopyalanır. Dosyaları pencereye sürükleyip bırakabilirsiniz. Yarıda kalan kopya, hedefteki eski dosyaya dokunmaz.
+- **Bu bilgisayara kopyala** seçtiklerinizi alır, **Dosya gönder** ve **Klasör gönder** açık klasöre koyar. Klasörler içindekilerle birlikte kopyalanır. Dosyaları pencereye sürükleyip bırakabilirsiniz. Yarıda kalan kopya, hedefteki eski dosyaya dokunmaz. Virüs taraması yeni gelen dosyayı birkaç saniye kilitlerse BerAdmin bekler ve yeniden dener.
 - Bir belgeye çift tıklayınca salt okunur bir kopyası bu bilgisayarda açılır. Değiştirmek için dosyayı bu bilgisayara kopyalayın, düzenleyin, geri gönderin. `.exe`, `.bat`, `.ps1` gibi programlar açılmaz, yalnız kopyalanır.
 - Silinenler Geri Dönüşüm Kutusu'na gitmez; bu yüzden her silme sorulur. Windows'un kendi klasörleri (`Windows`, `Program Files`, `Users` ve benzeri) silinmez.
 - Yönetici hesabının bile giremediği klasörler vardır (`System Volume Information` gibi). O zaman erişimin reddedildiği yazar.
@@ -90,7 +96,7 @@ Sonunda pencerede uzak bilgisayarın adı açık durur. Listede kendi bilgisayar
 | İleti | Ne yapmalı |
 |---|---|
 | Uzak Kayıt Defteri hizmeti başlatılamadı | Hizmet hedefte ilkeyle kapatılmış olabilir. **Hizmetler** penceresinden bakın. |
-| Bu bilgisayarda Kayıt Defteri Düzenleyicisi açılamadı | Bu bilgisayarda "Kayıt defteri düzenleme araçlarına erişimi engelle" ilkesi açık olabilir. |
+| Bu bilgisayarda Kayıt Defteri Düzenleyicisi açılamadı | "Kayıt defteri düzenleme araçlarına erişimi engelle" ilkesi hem size hem seçtiğiniz hesaba uygulanıyor olabilir. |
 | Regedit bilgisayarı kendiliğinden bulamadı | Regedit'in sorduğu pencere hedefin adıyla açık kalır; adı denetleyin veya IP adresini yazıp **Tamam**'a basın. |
 | Regedit bu ad için başka bir bilgisayar açtı | Pencere kapatılmıştır. Bağlantıyı kesip bilgisayarın IP adresiyle yeniden bağlanın. |
 
@@ -113,11 +119,13 @@ Uzak Masaüstü'nde seçtiğiniz hesap, Windows'un Kimlik Bilgisi Yöneticisi'ne
 
 ## PowerShell ve CMD
 
-**PowerShell** ve **CMD** düğmeleri, hedefe bağlı ayrı bir pencere açar. Yazdığınız komutlar hedefte, seçtiğiniz hesabın yetkisiyle çalışır. BerAdmin bunları görmez ve oturum kaydına yazmaz; kayda yalnız pencerenin açıldığı eklenir.
+**PowerShell** ve **CMD** düğmeleri, hedefe bağlı ayrı bir pencere açar. Pencere doğrudan PsExec'e aittir; bu bilgisayarda PowerShell veya CMD çalışmaz, bu yüzden size yasaklanmış olmaları önemli değildir. Yazdığınız komutlar hedefte, seçtiğiniz hesabın yetkisiyle çalışır. BerAdmin bunları görmez ve oturum kaydına yazmaz; kayda yalnız pencerenin açıldığı eklenir.
 
 - İstemde hedefin adı görünür: `[PC-0142] PS C:\>` ve `[PC-0142] C:\>`.
 - Oturumu `exit` yazarak bitirin. PsExec hedefteki geçici `PSEXESVC` hizmetini oturum sonunda kaldırır. Pencereyi çarpıyla kapatırsanız hedefteki komut satırı yine kapanır, ama hizmet PsExec o hedefte bir daha kullanılana kadar kalır.
-- Oturum kurulamazsa veya kapanırsa pencere bunu yazar ve Enter ile kapanır. Yerel bir komut satırına dönmez; böylece hedef için yazdığınız komut kendi bilgisayarınızda çalışmaz.
+- Oturum bitince pencere de kapanır. Yerel bir komut satırına dönmez; böylece hedef için yazdığınız komut kendi bilgisayarınızda çalışmaz.
+- Pencere hemen kapanırsa nedenini BerAdmin yazar: "Pencere kapandı (kod …)". Geçici PsExec hatalarında bir kez daha kendiliğinden dener.
+- WinRM yolunda PowerShell penceresi Windows PowerShell'in kendi uzak oturumudur. PowerShell bu bilgisayarda yasaksa yerine Windows'un `winrs` programı kullanılır.
 - Pencereden hedefin eriştiği ağ paylaşımlarına ulaşamazsınız: PsExec kimliğinizi ikinci bir bilgisayara taşımaz.
 - Ctrl+C çalışan komutu değil oturumu bitirir. Ekranı kendisi yöneten programlar için Uzak Masaüstü'nü kullanın.
 

@@ -44,6 +44,7 @@ internal static class Acceptance
         NoLocalPrompt();
         Tools();
         ChangingCommands(target);
+        Forbidden(target);
         // Windows went on posting to the hidden windows of this thread, which has not looked since the last page was closed.
         // Such a queue takes 10,000 messages. When it is full, WPF cannot post its own last one and the process ends in an error.
         var waited = 0;
@@ -57,8 +58,8 @@ internal static class Acceptance
     private static RemoteComputer Connect(string name, AdminAccount? as_, string? program = null) => Wait(Task.Run(() =>
         RemoteComputer.ConnectAsync(name, as_, App.Accounts.Password, () => Task.FromResult<string?>(program ?? tool), _ => { }, CancellationToken.None)));
 
-    private static WindowsClientLauncher Launcher(bool signedIn, bool winRm = false) =>
-        new(signedIn ? new(Environment.MachineName, account.User, () => App.Accounts.Password(account)) : null, winRm ? null : tool);
+    private static WindowsClientLauncher Launcher(bool signedIn, bool winRm = false, bool https = false, bool withoutPowerShell = false) =>
+        new(signedIn ? new(Environment.MachineName, account.User, () => App.Accounts.Password(account)) : null, winRm ? null : tool, https) { WithoutPowerShell = withoutPowerShell };
 
     private static string[] AnswerFiles() => Directory.GetFiles(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\Temp"), "BerAdmin-*");
 
@@ -400,11 +401,14 @@ internal static class Acceptance
 
             using (var victim = Process.Start(new ProcessStartInfo("ping.exe", "-n 600 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!)
             {
-                answer = Wait(Run(computer, TargetLists.EndProcess(victim.Id, "notepad")));
+                answer = Wait(Run(computer, TargetLists.EndProcess([victim.Id], "notepad")));
                 check("a process that has another name by now is left alone", answer.Exit == 1 && !victim.HasExited);
                 var listed = Wait(Task.Run(() => computer.ReadAsync(TargetLists.Processes, CancellationToken.None))).Rows.Any(r => r.Cells[1] is decimal id && id == victim.Id);
-                answer = Wait(Run(computer, TargetLists.EndProcess(victim.Id, "ping")));
-                check("a process from the list can be ended", listed && answer.Exit == 0 && victim.WaitForExit(5000));
+                var clean = Wait(Task.Run(() => computer.EndAsync([victim.Id], "ping", CancellationToken.None)));
+                check("a process from the list can be ended", listed && clean is null && victim.WaitForExit(5000) && !computer.NeedsSystem);
+                check("one that is gone already is no error", Wait(Task.Run(() => computer.EndAsync([victim.Id], "ping", CancellationToken.None))) is null);
+                answer = Wait(Task.Run(() => computer.RunAsync("[Security.Principal.WindowsIdentity]::GetCurrent().User.Value", TimeSpan.FromMinutes(1), CancellationToken.None, system: true)));
+                check("SYSTEM of the target can be used", answer is { Exit: 0, Text: "S-1-5-18" });
             }
             GivenUp(computer);
         }
@@ -538,7 +542,7 @@ internal static class Acceptance
                 var label = $"{kind} on {name}{(signedIn ? " with the account" : "")}";
                 using var launcher = Launcher(signedIn);
                 var endpoint = Wait(TargetResolver.ResolveAsync(name, CancellationToken.None));
-                var windows = Opened(() => Wait(Task.Run(async () => { await Handoff.RunAsync(endpoint, kind, launcher, CancellationToken.None); return 0; })),
+                var windows = Opened(() => Wait(Task.Run(async () => { await Handoff.RunAsync(endpoint, kind, launcher, CancellationToken.None, later: Heard); return 0; })),
                     window => Names(kind, window, endpoint.Fqdn) && Saved(kind, endpoint.Fqdn, signedIn), out var seen);
                 Console.WriteLine($"  {label}: {seen}");
                 check("console " + label, windows);
@@ -601,8 +605,15 @@ internal static class Acceptance
         check("the registry of a missing computer is reported and still asked for", failure.StartsWith("RegistryNotConnected") && asks);
     }
 
-    private static void Start(WindowsClientLauncher launcher, HandoffKind kind, InventoryEndpoint on) =>
-        Wait(Task.Run(async () => { await launcher.StartAsync(kind, on, CancellationToken.None); return 0; }));
+    private static void Start(WindowsClientLauncher launcher, HandoffKind kind, InventoryEndpoint on)
+    {
+        heard = "";
+        Wait(Task.Run(async () => { await launcher.StartAsync(kind, on, Heard, CancellationToken.None); return 0; }));
+    }
+
+    /// <summary>What BerAdmin says about a command window after it was opened.</summary>
+    private static string heard = "";
+    private static void Heard(string text) { heard = text; Console.WriteLine("  later: " + text); }
 
     private static InventoryEndpoint Nobody { get; } = new("no-such-machine.lab.test", IPAddress.Parse("10.255.255.1"));
 
@@ -639,9 +650,12 @@ internal static class Acceptance
     private static void ThroughPsExec(string target)
     {
         foreach (var (name, signedIn) in new[] { (target, true), (target.Split('.')[0], false), (Dns.GetHostAddresses(target).Single().ToString(), true) })
-            Shells(name, "through PsExec" + (signedIn ? " with the account" : ""), signedIn, false,
+        {
+            using var launcher = Launcher(signedIn);
+            Shells(name, "through PsExec" + (signedIn ? " with the account" : ""), launcher, false,
                 (HandoffKind.PowerShell, "powershell", Where, $@"PSEXESVC {Environment.UserName} C:\"),
                 (HandoffKind.CommandPrompt, "cmd", Prompt, Prompted));
+        }
         ClosedWithTheMouse(target);
     }
 
@@ -719,10 +733,14 @@ internal static class Acceptance
                         check($"ready command {id} over {port}", answer.Exit == 0 || signedIn && id == "WhoAmI" && OwnGroupsUnread(answer.Text));
                     }
                 }
-                Shells(target, $"over {port}{(signedIn ? " with the account" : "")}", signedIn, true,
+                using var launcher = Launcher(signedIn, winRm: true, port == 5986);
+                Shells(target, $"over {port}{(signedIn ? " with the account" : "")}", launcher, true,
                     // Each window has a process of its own on the target side, which exists only while a remote session is open.
                     (HandoffKind.PowerShell, "wsmprovhost", Over, $"wsmprovhost http{(port == 5986 ? "s" : "")}://{target}:{port}/"),
                     (HandoffKind.CommandPrompt, "winrshost", Prompt, Prompted));
+                if (!signedIn) continue;
+                using var plain = Launcher(signedIn, winRm: true, port == 5986, withoutPowerShell: true);
+                Shells(target, $"over {port} without this computer's PowerShell", plain, true, (HandoffKind.PowerShell, "winrshost", Where, "cmd " + Environment.UserName));
             }
         }
     }
@@ -766,19 +784,21 @@ internal static class Acceptance
     }
 
     /// <summary>Opens a remote PowerShell and CMD window the way the app does, types a command and reads what it wrote.</summary>
-    private static void Shells(string name, string way, bool signedIn, bool winRm, params (HandoffKind Kind, string Host, string Command, string Expected)[] cases)
+    private static void Shells(string name, string way, WindowsClientLauncher launcher, bool winRm, params (HandoffKind Kind, string Host, string Command, string Expected)[] cases)
     {
         foreach (var (kind, host, command, expected) in cases)
         {
             var label = $"{kind} on {name} {way}";
             var file = Path.Combine(Path.GetTempPath(), $"beradmin-{Guid.NewGuid():N}.txt");
             var hosts = Ids(host);
-            var windows = Ids("powershell");
-            using var launcher = Launcher(signedIn, winRm);
+            // Only PowerShell's own session still needs a shell of this computer.
+            var program = !winRm ? "PsExec64" : kind == HandoffKind.PowerShell && !launcher.WithoutPowerShell ? "powershell" : "winrs";
+            var windows = Ids(program);
             var endpoint = Wait(TargetResolver.ResolveAsync(name, CancellationToken.None));
-            Wait(Task.Run(async () => { await Handoff.RunAsync(endpoint, kind, launcher, CancellationToken.None); return 0; }));
+            heard = "";
+            Wait(Task.Run(async () => { await Handoff.RunAsync(endpoint, kind, launcher, CancellationToken.None, later: Heard); return 0; }));
             var window = 0;
-            Until(20, () => (window = Newest(windows)) != 0);
+            Until(20, () => (window = Newest(program, windows)) != 0);
             // The other end of the session, which runs on this machine too.
             bool Session() => Ids(host).Except(hosts).Any(id => id != window);
             var connected = Until(40, Session);
@@ -793,7 +813,8 @@ internal static class Acceptance
 
             Type(window, "exit");
             check("exit ends the session: " + label, Until(20, () => !Session()));
-            StaysRemote(window, label);
+            if (program == "powershell") StaysRemote(window, label);
+            else check("the window goes with the session: " + label, Until(20, () => !Ids(program).Contains(window)));
         }
     }
 
@@ -804,11 +825,18 @@ internal static class Acceptance
             foreach (var kind in Enum.GetValues<HandoffKind>().Where(Handoff.IsShell))
             {
                 var signedIn = kind != HandoffKind.CommandPrompt;
+                var label = $"{kind}{(winRm ? "" : " through PsExec")} on a missing computer";
                 var windows = Ids("powershell");
                 using var launcher = Launcher(signedIn, winRm);
                 Start(launcher, kind, Nobody);
-                Until(20, () => Ids("powershell").Except(windows).Any());
-                StaysRemote(Newest(windows), $"{kind}{(winRm ? "" : " through PsExec")} on a missing computer");
+                if (winRm && kind == HandoffKind.PowerShell)
+                {
+                    Until(20, () => Ids("powershell").Except(windows).Any());
+                    StaysRemote(Newest("powershell", windows), label);
+                    continue;
+                }
+                var ended = App.Text("ShellEnded").Split('{')[0];
+                check("the window closes and BerAdmin says why: " + label, Until(60, () => heard.StartsWith(ended)) && heard.Length > ended.Length + 12 && !Ids("powershell").Except(windows).Any());
             }
     }
 
@@ -826,8 +854,8 @@ internal static class Acceptance
     internal static bool Closed(string screen) => screen.Contains(App.Text("ShellClosed").Split('.')[0]);
 
     /// <summary>The window. A PowerShell on the target runs on this machine as well, but starts later.</summary>
-    internal static int Newest(HashSet<int> before) =>
-        Process.GetProcessesByName("powershell").Where(p => !before.Contains(p.Id)).MinBy(p => p.StartTime)?.Id ?? 0;
+    internal static int Newest(string program, HashSet<int> before) =>
+        Process.GetProcessesByName(program).Where(p => !before.Contains(p.Id)).MinBy(p => p.StartTime)?.Id ?? 0;
 
     internal static HashSet<int> Ids(string process) => Process.GetProcessesByName(process).Select(p => p.Id).ToHashSet();
 
@@ -955,6 +983,91 @@ internal static class Acceptance
             foreach (var line in text.Split('\n').Take(command.ShowsProgress ? 20 : 4)) Console.WriteLine("    | " + line.TrimEnd());
             if (command.Id is "SccmMachinePolicy" or "RestartIntune") check($"{command.Id} on the target reports a missing client", exit is > 0 && text.Length > 20);
             else check("changing command on the target " + command.Id, exit == 0 && text.Length > 10 && text.Split('\n').Length < 40);
+        }
+    }
+
+    // ---- What a company forbids on this computer ----
+
+    /// <summary>
+    /// AppLocker as a company sets it up: the user who sits here may start neither PowerShell nor the consoles, the account
+    /// may. BerAdmin then starts them as the account altogether, the way "Run as different user" does.
+    /// </summary>
+    private static void Forbidden(string target)
+    {
+        var folder = Directory.CreateTempSubdirectory("beradmin-rules").FullName;
+        string At(string name) => Path.Combine(folder, name);
+        var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+        static string Rule(string action, string who, string path) => $"<FilePathRule Id='{Guid.NewGuid()}' Name='{path}' Description='' UserOrGroupSid='{who}' Action='{action}'>" +
+            $"<Conditions><FilePathCondition Path='{path}'/></Conditions></FilePathRule>";
+        static string Rules(string mode, string rules) => $"<AppLockerPolicy Version='1'><RuleCollection Type='Exe' EnforcementMode='{mode}'>{rules}</RuleCollection></AppLockerPolicy>";
+        File.WriteAllText(At("on.xml"), Rules("Enabled", Rule("Allow", "S-1-1-0", "*") + Rule("Deny", me, @"%SYSTEM32%\mmc.exe") + Rule("Deny", me, @"%SYSTEM32%\WindowsPowerShell\v1.0\powershell.exe")));
+        File.WriteAllText(At("off.xml"), Rules("NotConfigured", ""));
+        PowerShell(RemoteRegistry.Start);
+
+        // One PowerShell for both changes: it is running already when the rule comes that forbids the next one.
+        // A policy becomes rules in a task of Windows, which a change to the local policy does not start, and which is
+        // disabled on some servers. There the service does it, if it runs already when the policy changes.
+        const string task = @"-TaskPath '\Microsoft\Windows\AppID\' -TaskName PolicyConverter";
+        const string convert = $"gpupdate.exe /target:computer /force | Out-Null; Start-ScheduledTask {task}";
+        using var rules = Process.Start(new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe"), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+            $"$ErrorActionPreference = 'Stop'; Start-Service AppIDSvc; Enable-ScheduledTask {task} | Out-Null; Set-AppLockerPolicy -XmlPolicy '{At("on.xml")}'; {convert}; while (!(Test-Path '{At("done")}')) {{ Start-Sleep 1 }}; Set-AppLockerPolicy -XmlPolicy '{At("off.xml")}'; {convert}"])
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true })!;
+        System.ComponentModel.Win32Exception? refused = null;
+        bool IsForbidden()
+        {
+            try { using var quiet = Process.Start(new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe"), "-NoProfile -Command exit") { UseShellExecute = false, CreateNoWindow = true }); return false; }
+            catch (System.ComponentModel.Win32Exception e) { refused = e; return true; }
+        }
+        try
+        {
+            var forbidden = Until(120, IsForbidden);
+            Console.WriteLine($"  AppLocker: {refused?.NativeErrorCode} {refused?.Message}; the rules are {(rules.HasExited ? "gone: " + rules.StandardError.ReadToEnd() : "in force")}");
+            check("a company's refusal is recognized", forbidden && LocalPolicy.Refuses(refused!));
+            if (!forbidden) return;
+
+            var endpoint = Wait(TargetResolver.ResolveAsync(target, CancellationToken.None));
+            string Failure(WindowsClientLauncher launcher, HandoffKind kind)
+            {
+                try { Start(launcher, kind, endpoint); return "opened"; }
+                catch (RemoteFailure e) { Console.WriteLine($"  {kind}: {e.Text}"); return e.Key; }
+            }
+            using (var launcher = Launcher(signedIn: false)) check("a forbidden console is named", Failure(launcher, HandoffKind.ServiceConsole) == "LocalBlocked");
+            foreach (var kind in new[] { HandoffKind.ServiceConsole, HandoffKind.EventViewer, HandoffKind.ComputerManagement })
+            {
+                using var launcher = Launcher(signedIn: true);
+                var opened = Opened(() => Start(launcher, kind, endpoint), window => Names(kind, window, endpoint.Fqdn), out var seen);
+                Console.WriteLine($"  forbidden here, allowed to the account: {kind}: {seen}");
+                check($"{kind} opens as the account where it is forbidden to the user", opened);
+            }
+
+            // PsExec holds these windows, so the rule does not matter to them. On this target, which is the same machine, PowerShell itself is forbidden as well.
+            using (var launcher = Launcher(signedIn: true))
+                Shells(target, "through PsExec under a company's rules", launcher, false, (HandoffKind.CommandPrompt, "cmd", Prompt, Prompted));
+            using (var launcher = Launcher(signedIn: true, winRm: true))
+            {
+                var sessions = Ids("wsmprovhost");
+                var opened = Opened(() => Start(launcher, HandoffKind.PowerShell, endpoint), window => Title(window).Contains("PowerShell") && Ids("wsmprovhost").Except(sessions).Any(), out var seen);
+                Console.WriteLine("  PowerShell over WinRM: " + seen);
+                check("PowerShell over WinRM opens as the account where it is forbidden to the user", opened);
+            }
+
+            const string policies = @"Software\Microsoft\Windows\CurrentVersion\Policies\System";
+            using (var system = Registry.CurrentUser.CreateSubKey(policies)) system.SetValue("DisableRegistryTools", 1);
+            try
+            {
+                using (var launcher = Launcher(signedIn: false)) check("a forbidden Registry Editor is named", Failure(launcher, HandoffKind.Registry) == "RegistryBlocked");
+                using var own = Launcher(signedIn: true);
+                var opened = Opened(() => Start(own, HandoffKind.Registry, endpoint), window => Names(HandoffKind.Registry, window, endpoint.Fqdn), out var seen);
+                Console.WriteLine("  Registry Editor forbidden to the user: " + seen);
+                check("Registry Editor opens as the account where it is forbidden to the user", opened);
+            }
+            finally { using var system = Registry.CurrentUser.CreateSubKey(policies); system.DeleteValue("DisableRegistryTools", false); }
+        }
+        finally
+        {
+            File.WriteAllText(At("done"), "");
+            rules.WaitForExit(120_000);
+            check("the company's rules are gone again", Until(60, () => !IsForbidden()));
         }
     }
 

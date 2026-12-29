@@ -106,7 +106,7 @@
   <s:String x:Key="Saved">Rapor kaydedildi.</s:String>
   <s:String x:Key="SaveFailed">Rapor kaydedilemedi.</s:String>
   <s:String x:Key="ShellHelp">Uzak bilgisayara bağlı ayrı bir pencere açar. Yazdığınız komutlar orada, seçtiğiniz hesapla çalışır.</s:String>
-  <s:String x:Key="ShellClosed">Hedefe bağlı oturum yok. Yukarıda bağlantı hatası varsa: hesap hedefte yönetici olmalı, TCP 445 ve ADMIN$ paylaşımı açık olmalı; antivirüs PsExec'i engelliyor olabilir. Pencereyi kapatmak için Enter'a basın.</s:String>
+  <s:String x:Key="ShellClosed">Hedefe bağlı oturum yok. Yukarıda bağlantı hatası varsa: hesap hedefte yönetici olmalı ve WinRM açık olmalı. Pencereyi kapatmak için Enter'a basın.</s:String>
   <s:String x:Key="Cat_Network">Ağ</s:String>
   <s:String x:Key="Cat_System">Sistem</s:String>
   <s:String x:Key="Cat_Identity">Kimlik ve GPO</s:String>
@@ -210,7 +210,7 @@
   <s:String x:Key="Tool_NetworkConnections">Ağ Bağlantıları</s:String>
   <s:String x:Key="Tool_SystemProperties">Sistem (Hakkında)</s:String>
   <s:String x:Key="Tool_DiskCleanup">Disk Temizleme</s:String>
-  <s:String x:Key="ShellRetry">Bağlantı 15 saniye sonra bir kez daha denenecek…</s:String>
+  <s:String x:Key="ShellRetry">Hedef henüz hazır değil, {0} saniye sonra bir kez daha denenecek…</s:String>
   <s:String x:Key="ShowHiddenApps">Windows'un gizlediği bileşenleri de göster</s:String>
   <s:String x:Key="CopyList">Listeyi kopyala</s:String>
   <s:String x:Key="Publisher">Yayımcı</s:String>
@@ -593,4 +593,14 @@
   <s:String x:Key="ProcessNumber">İşlem no</s:String>
   <s:String x:Key="AnswerYes">Evet</s:String>
   <s:String x:Key="AnswerNo">Hayır</s:String>
+  <s:String x:Key="ShellEnded">Pencere kapandı (kod {0}). {1}</s:String>
+  <s:String x:Key="ClientRefused">Windows aracı başlatılamadı (kod {0}). {1}</s:String>
+  <s:String x:Key="LocalBlocked">{1} bu bilgisayarda grup ilkesiyle engellenmiş (kod {0}). İzni bilgi işlem yöneticiniz verebilir.</s:String>
+  <s:String x:Key="EndProgramConfirm">{2} bilgisayarında bu oturumda {0} programının {3} işlemi çalışıyor. Yalnız PID {1} sonlandırılırsa program açık kalabilir. Kaydedilmemiş veriler kaybolur.</s:String>
+  <s:String x:Key="EndAll">Programı kapat ({0} işlem)</s:String>
+  <s:String x:Key="EndOne">Yalnız PID {0}</s:String>
+  <s:String x:Key="EndDone">{0} sonlandırıldı ({1} işlem).</s:String>
+  <s:String x:Key="EndRefused">Windows bu işlemin kapatılmasına izin vermedi. {0}</s:String>
+  <s:String x:Key="EndCritical">{0} Windows'un çalışması için gerekli. Sonlandırılırsa uzak bilgisayar kapanır, bu yüzden buradan sonlandırılmaz.</s:String>
+  <s:String x:Key="AsSystem">Hesabın başkalarının işlemlerine erişme hakkı yok; bu sayfa hedefin SYSTEM hesabını kullanıyor.</s:String>
 </ResourceDictionary>

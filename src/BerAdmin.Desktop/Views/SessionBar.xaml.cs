@@ -66,6 +66,7 @@ public partial class SessionBar : UserControl
 internal sealed class Launch(TextBlock note)
 {
     private CancellationTokenSource? active;
+    private int turn;
 
     public void Stop()
     {
@@ -78,19 +79,33 @@ internal sealed class Launch(TextBlock note)
         Stop();
         using var run = new CancellationTokenSource();
         active = run;
+        var mine = ++turn;
+        void Record(string text) => App.Log.Add(new(DateTimeOffset.Now, Titles.On(title, computer), "", text, ""));
+        void Later(string text)
+        {
+            Record(text);
+            if (mine != turn) return;
+            note.Text = title + ": " + text;
+            note.Visibility = Visibility.Visible;
+        }
         note.Visibility = Visibility.Visible;
         note.Text = App.Text(kind == HandoffKind.Registry ? "RegistryOpening" : "VerifyClient");
         string outcome;
         try
         {
-            await computer.OpenAsync(kind, run.Token);
+            await computer.OpenAsync(kind, Later, run.Token);
             outcome = App.Text(kind == HandoffKind.Registry ? "RegistryReady" : "ClientStarted");
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested) { return; }
         catch (System.ComponentModel.Win32Exception e)
         {
             // Some editions do not include every console, for example Group Policy on Home.
-            outcome = e.NativeErrorCode == 1223 ? App.Text("OutcomeCanceled") : App.Text("ClientFailed") + " " + e.Message;
+            outcome = e.NativeErrorCode switch
+            {
+                1223 => App.Text("OutcomeCanceled"),
+                2 or 3 => App.Text("ClientFailed") + " " + e.Message,
+                _ => string.Format(App.Text("ClientRefused"), e.NativeErrorCode, e.Message)
+            };
         }
         catch (Exception e) when (e is RemoteFailure or InventoryNameException or TimeoutException or System.IO.IOException)
         {
@@ -99,7 +114,7 @@ internal sealed class Launch(TextBlock note)
         // Connecting the registry goes on when the user has gone to another page, whose own message then stays.
         if (active == run || active is null) note.Text = title + ": " + outcome;
         if (active == run) active = null;
-        App.Log.Add(new(DateTimeOffset.Now, Titles.On(title, computer), "", outcome, ""));
+        Record(outcome);
     }
 }
 

@@ -8,7 +8,7 @@ internal static class RemoteChecks
 {
     internal static void Run(Action<string, bool> check)
     {
-        var bodies = TargetLists.All.Select(l => (l.Id, l.Body)).Append(("Overview", HealthSnapshot.TargetBody)).Append(("EndProcess", TargetLists.EndProcess(4711, "O'Neil")))
+        var bodies = TargetLists.All.Select(l => (l.Id, l.Body)).Append(("Overview", HealthSnapshot.TargetBody)).Append(("EndProcess", TargetLists.EndProcess(Enumerable.Range(10_000, 200).ToArray(), "O'Neil")))
             .Append(("RemoteRegistry", RemoteRegistry.Start)).Append(("Resources", ResourceMeter.Body))
             .Concat(Toolbox.Commands.Where(c => !c.NeedsTarget).Select(c => (c.Id, c.TargetBody)));
         foreach (var (id, body) in bodies)
@@ -54,7 +54,17 @@ internal static class RemoteChecks
         var wordy = new ListRow(["İstanbul Yazıcı", 12.5m, null]);
         check("search follows the language", TargetList.Matches(wordy, "istanbul 12,5", false, CultureInfo.GetCultureInfo("tr-TR")) &&
             !TargetList.Matches(wordy, "ankara", false, CultureInfo.GetCultureInfo("tr-TR")));
-        check("ending a process names it and quotes the name", TargetLists.EndProcess(4711, "O'Neil") is var end && end.Contains("-Id 4711") && end.Contains("'O''Neil'"));
+        check("ending processes names them and quotes the name", TargetLists.EndProcess([4711, 12], "O'Neil") is var end && end.Contains("$ids = @(4711, 12); ") && end.Contains("'O''Neil'") && end.Contains("$_.ProcessName -eq $name"));
+        check("what Windows needs is known in any spelling", new[] { "lsass", "CSRSS", "System", "winlogon" }.All(TargetLists.IsCritical) && !new[] { "explorer", "svchost", "chrome" }.Any(TargetLists.IsCritical));
+        ListRow Process(string name, int id, string account, string path, string session) => new(TargetLists.Processes.Columns.Select((c, i) => i switch
+            { 0 => (object)name, 1 => (decimal)id, _ => c.Key switch { "Account" => account, "FilePath" => path, "SessionId" => session, _ => "" } }).ToArray());
+        ListRow[] running = [Process("chrome", 10, @"A\b", "c.exe", "2"), Process("chrome", 11, @"A\b", "c.exe", "2"), Process("chrome", 12, @"A\c", "c.exe", "3"), Process("chrome", 13, @"A\b", "other.exe", "2"),
+            Process("svchost", 20, "SYSTEM", "s.exe", "0"), Process("svchost", 21, "SYSTEM", "s.exe", "0"), Process("odd", 30, "", "", "")];
+        int[] Same(int id) => TargetLists.SameProgram(running, running.Single(r => (decimal)r[1]! == id));
+        check("a program is its processes in one session", Same(10).SequenceEqual([10, 11]) && Same(12).SequenceEqual([12]) && Same(13).SequenceEqual([13]));
+        check("services are not one program", Same(20).SequenceEqual([20]) && Same(30).SequenceEqual([30]));
+        Listing Seen(params string[] accounts) => new("PC-07", accounts.Select((a, i) => Process("p", 50 + i, a, "p.exe", "1")).Concat(running.Where(r => r[0] is "svchost")).ToArray());
+        check("processes without their accounts are noticed", TargetLists.OwnersMissing(Seen("", "", @"A\b")) && !TargetLists.OwnersMissing(Seen(@"A\b", "")) && !TargetLists.OwnersMissing(Seen()));
 
         const string health = """{"Machine":"PC-07","Windows":"Microsoft Windows 11 Pro 24H2 (26100)","UptimeSeconds":90000,"MemoryTotal":17179869184,"MemoryFree":4294967296,"Disks":[{"Name":"C:","SizeBytes":1000,"FreeBytes":400}],"RebootPending":true,"User":"CORP\\ayse","Model":"Dell Inc. | Latitude | ABC123"}""";
         var overview = HealthSnapshot.Parse(health);

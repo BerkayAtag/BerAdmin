@@ -96,13 +96,13 @@ public static partial class TargetLists
          More("CommandLine"), More("ParentProcess"), More("SessionId"), More("Threads"), More("Handles"), More("FileDescription"), More("FileVersion"), More("Publisher")],
         Body("""
             $more = @{};
-            Get-CimInstance Win32_Process -Property ProcessId, ExecutablePath, CommandLine, ParentProcessId, SessionId, ThreadCount, HandleCount | ForEach-Object { $more[[int]$_.ProcessId] = $_ };
+            Get-CimInstance Win32_Process -Property ProcessId, ExecutablePath, CommandLine, ParentProcessId, SessionId, ThreadCount, HandleCount, KernelModeTime, UserModeTime, CreationDate | ForEach-Object { $more[[int]$_.ProcessId] = $_ };
             $list = try { Get-Process -IncludeUserName } catch { Get-Process };
             $files = @{};
             $list | Sort-Object WorkingSet64 -Descending | ForEach-Object {
-                $cpu = if ($_.CPU -ne $null) { [Math]::Round($_.CPU, 1) } else { '' };
-                $start = try { Day $_.StartTime } catch { '' };
                 $wmi = $more[$_.Id]; $path = [string]$wmi.ExecutablePath;
+                $cpu = if ($wmi) { [Math]::Round(($wmi.KernelModeTime + $wmi.UserModeTime) / 1e7, 1) } else { '' };
+                $start = Day $wmi.CreationDate;
                 if ($path -and !$files.ContainsKey($path)) { $files[$path] = try { [Diagnostics.FileVersionInfo]::GetVersionInfo($path) } catch { $null } };
                 $file = if ($path) { $files[$path] } else { $null };
                 Row $_.ProcessName $_.Id ([Math]::Round($_.WorkingSet64 / 1MB, 1)) $cpu $_.UserName $start $path $wmi.CommandLine $wmi.ParentProcessId $wmi.SessionId $wmi.ThreadCount $wmi.HandleCount $file.FileDescription $file.FileVersion $file.CompanyName
@@ -277,7 +277,45 @@ public static partial class TargetLists
 
     public static TargetList Get(string id) => All.First(l => l.Id == id);
 
-    /// <summary>Ends one process, and only while its number still belongs to the name that was on the list.</summary>
-    public static string EndProcess(int id, string name) => string.Create(CultureInfo.InvariantCulture,
-        $"$process = Get-Process -Id {id} -ErrorAction Stop; if ($process.ProcessName -ne {RemoteScript.Quote(name)}) {{ throw 'Another process has this number now.' }}; Stop-Process -Id {id} -Force -ErrorAction Stop");
+    /// <summary>What <see cref="EndProcess"/> ends with when Windows did not let the account end the process.</summary>
+    public const int EndRefused = 5;
+
+    /// <summary>Windows stops with a blue screen or signs everybody out when one of these ends.</summary>
+    private static readonly string[] Critical = ["System", "Idle", "Registry", "Secure System", "Memory Compression", "smss", "csrss", "wininit", "winlogon", "services", "lsass", "LsaIso"];
+    public static bool IsCritical(string process) => Critical.Contains(process, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The processes of the same program for the same user session: a browser or an office program is many of them, and
+    /// ending one leaves the program running. Session 0 is for services, which have nothing to do with each other.
+    /// </summary>
+    public static int[] SameProgram(IEnumerable<ListRow> processes, ListRow chosen)
+    {
+        int session = Array.FindIndex(Processes.Columns, c => c.Key == "SessionId"), path = Array.FindIndex(Processes.Columns, c => c.Key == "FilePath");
+        var own = chosen.Cells[session] as string;
+        return own is null or "" or "0" ? [Number(chosen)] : processes.Where(p => Equals(p.Cells[0], chosen.Cells[0]) && Equals(p.Cells[session], own) && Equals(p.Cells[path], chosen.Cells[path])).Select(Number).ToArray();
+        static int Number(ListRow row) => (int)(decimal)row.Cells[1]!;
+    }
+
+    /// <summary>
+    /// Whether the account may not look into other people's processes. A company can take the right to do so ("Debug
+    /// programs") away from administrators; ending such a process is refused then as well.
+    /// </summary>
+    public static bool OwnersMissing(Listing processes)
+    {
+        int session = Array.FindIndex(Processes.Columns, c => c.Key == "SessionId"), account = Array.FindIndex(Processes.Columns, c => c.Key == "Account");
+        var people = processes.Rows.Where(r => r.Cells[session] is string own && own is not ("" or "0")).ToArray();
+        return people.Length > 0 && people.Count(r => r.Cells[account] is "") * 2 > people.Length;
+    }
+
+    /// <summary>Ends processes, each only while its number still belongs to the name that was on the list, and sees that they are gone.</summary>
+    public static string EndProcess(IReadOnlyList<int> ids, string name) => Lines().Replace(string.Create(CultureInfo.InvariantCulture, $$"""
+        $ErrorActionPreference = 'Stop'; $ids = @({{string.Join(", ", ids)}}); $name = {{RemoteScript.Quote(name)}};
+        function Left { @(Get-Process -Id $ids -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq $name }) };
+        $all = @(Get-Process -Id $ids -ErrorAction SilentlyContinue);
+        if ($all.Count -and !(Left).Count) { throw 'Another process has this number now.' };
+        $why = $null; Left | ForEach-Object { try { Stop-Process -Id $_.Id -Force } catch { $why = $_ } };
+        for ($wait = 0; $wait -lt 25 -and (Left).Count; $wait++) { Start-Sleep -Milliseconds 200 };
+        $still = Left;
+        if ($still.Count) { $global:LASTEXITCODE = {{EndRefused}}; if ($why) { $why.Exception.Message } else { $name + ' (' + (@($still | ForEach-Object { $_.Id }) -join ', ') + ')' } }
+        """), " ").Trim();
 }

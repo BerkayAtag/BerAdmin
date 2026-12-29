@@ -45,5 +45,33 @@ if ($LASTEXITCODE) { throw 'The container did not start.' }
 # The name leads to the address that containers reach this machine under. Docker's own --add-host has no effect here.
 docker exec separate cmd.exe /c "(echo.& echo $address $env:COMPUTERNAME)>> %SystemRoot%\System32\drivers\etc\hosts"
 docker exec --user ContainerUser separate powershell.exe -NoProfile -Command "'$env:COMPUTERNAME is ' + [Net.Dns]::GetHostAddresses('$env:COMPUTERNAME') + ', TCP 445 open: ' + [Net.Sockets.TcpClient]::new().ConnectAsync('$env:COMPUTERNAME', 445).Wait(5000)"
+
+# The rules of a company. In the container the ordinary user may not start Windows PowerShell; administrators of this
+# machine lose the right to debug programs, and with it their reach into other people's processes.
+Set-Content "$work\rules.ps1" @'
+$ErrorActionPreference = 'Stop'
+$safer = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Safer\CodeIdentifiers'
+$rule = "$safer\0\Paths\{6d809377-6af0-444b-8957-a3773f02200e}"
+New-Item $rule -Force | Out-Null
+New-ItemProperty $safer -Name DefaultLevel -Value 0x40000 -PropertyType DWord -Force | Out-Null
+New-ItemProperty $safer -Name TransparentEnabled -Value 1 -PropertyType DWord -Force | Out-Null
+New-ItemProperty $safer -Name PolicyScope -Value 0 -PropertyType DWord -Force | Out-Null
+New-ItemProperty $rule -Name ItemData -Value 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' -PropertyType String -Force | Out-Null
+New-ItemProperty $rule -Name SaferFlags -Value 0 -PropertyType DWord -Force | Out-Null
+# Windows looks at the rules only when Group Policy has counted them.
+New-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Srp\Gp' -Force | Out-Null
+New-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Srp\Gp' -Name RuleCount -Value 0 -PropertyType DWord -Force | Out-Null
+'@
+docker exec separate powershell.exe -NoProfile -ExecutionPolicy Bypass -File c:\work\rules.ps1
+if ($LASTEXITCODE) { throw 'The container did not take the rules.' }
+secedit /export /cfg "$work\rights.inf" /areas USER_RIGHTS | Out-Null
+(Get-Content "$work\rights.inf") -replace '^SeDebugPrivilege.*', 'SeDebugPrivilege =' | Set-Content "$work\without.inf" -Encoding Unicode
+secedit /configure /db "$work\rights.sdb" /cfg "$work\without.inf" /areas USER_RIGHTS
+if ($LASTEXITCODE) { throw 'The right was not taken away.' }
+# A program of somebody else, in many processes.
+$someone = [pscredential]::new("$env:COMPUTERNAME\remoteuser", $secret)
+1..40 | ForEach-Object { Start-Process ping.exe -ArgumentList '-n 3000 127.0.0.77' -Credential $someone -WorkingDirectory C:\ -WindowStyle Hidden }
+"Processes of the ordinary user: " + @(Get-Process -Name ping -IncludeUserName | Where-Object UserName -like '*\remoteuser').Count + ", session " + [Diagnostics.Process]::GetCurrentProcess().SessionId
+
 docker exec --user ContainerUser separate c:\work\app\BerAdmin.UiChecks.exe separate $env:COMPUTERNAME c:\work\password.txt
 if ($LASTEXITCODE) { throw "The checks in the container failed: $LASTEXITCODE" }

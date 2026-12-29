@@ -4,7 +4,7 @@
 
 ### [⬇ BerAdmin'i indir (Windows 11, x64)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe)
 
-[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.4.0.md)
+[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.4.1.md)
 
 ![Uzak bilgisayar](docs/images/uzak-bilgisayar.png)
 
@@ -84,19 +84,20 @@ Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 
 - **BerAdmin'in kendisi yalnız sabit komut çalıştırır.** [Katalogdaki](src/BerAdmin.Core/Toolbox.cs) komutlar System32 içindeki tam yoluyla çalışır; içlerine yalnız doğrulanmış hedef adı veya adresi yazılır.
 - **Hangi bilgisayarda olduğunuz hep görünür.** Bağlıyken üstteki çubuk bilgisayarı, adresini ve hesabı gösterir. Ayar değiştiren her komut, hangi bilgisayarda ve hangi hesapla çalışacağını yazarak sorar.
-- **Serbest komut ayrı pencerededir.** PowerShell ve CMD düğmeleri hedefe bağlı bir pencere açar; BerAdmin yazdıklarınızı görmez ve kaydetmez. Bağlantı yoksa pencere bunu söyler ve kapanır, komutunuz yanlışlıkla kendi bilgisayarınızda çalışmaz.
+- **Serbest komut ayrı pencerededir.** PowerShell ve CMD düğmeleri hedefe bağlı bir pencere açar; BerAdmin yazdıklarınızı görmez ve kaydetmez. Oturum bitince pencere de kapanır; komutunuz yanlışlıkla kendi bilgisayarınızda çalışmaz.
 - **Şifreler şifreli saklanır** ve yalnız Windows'un oturum açma işlevlerine verilir; PsExec'in veya başka bir programın komut satırına yazılmaz.
 - **Uzak işlemler özel ağla sınırlıdır.** Girilen ad tek bir özel adrese çözülmezse bağlanılmaz. Ad sonradan başka bir adrese dönerse yeni komut çalışmaz.
 - **PsExec yalnız Microsoft imzasıyla çalışır.** Dosya her bağlantıdan önce denetlenir; değiştirilmiş veya başka bir program çalıştırılmaz.
 - **Dosyalarda silme ve üzerine yazma sorulur.** `Windows`, `Program Files`, `Users` gibi klasörlerin kendisi silinmez ve yeniden adlandırılmaz. Bir belgeyi açınca salt okunur bir kopyası açılır; programlar çalıştırılmaz.
 - **Hedefte dosya bırakmaz.** Yanıt için `Windows\Temp` klasörüne yazılan dosya okunduktan sonra silinir. Durdurduğunuz komut hedefte de sonlandırılır.
 - **Uzak Kayıt Defteri hizmeti istenince başlar.** Kayıt Defteri'ni açtığınızda hedefte bu Windows hizmeti (Remote Registry) başlatılır; başlangıç türü eskisi gibi kalır. Hizmet, Windows onu durdurana veya hedef yeniden başlatılana kadar çalışır.
-- **Kurumun kuralları aşılmaz.** Güvenlik duvarı kuralı açılmaz, PowerShell ilkesi veya antivirüs atlatılmaz.
+- **İşlemlerde gerekirse hedefin SYSTEM hesabı kullanılır.** Seçtiğiniz yönetici hesabının başka kullanıcıların işlemlerine erişme hakkı kaldırılmışsa BerAdmin işlem listesini okumak ve seçtiğiniz işlemi sonlandırmak için PsExec'in `-s` seçeneğini kullanır ve bunu sayfada yazar. Bilgisayarın kendi Kerberos biletlerini gösteren ve temizleyen iki hazır komut da hesap yetmezse aynı yolu kullanır. Başka hiçbir işlev SYSTEM ile çalışmaz.
+- **Kurumun kuralları aşılmaz.** Güvenlik duvarı kuralı açılmaz, ilke veya antivirüs atlatılmaz. Bir Windows aracı bu bilgisayarda size yasaksa seçtiğiniz hesapla açılması denenir; ilke o hesaba da izin vermiyorsa açılmaz ve nedeni yazar.
 - **Oturum kaydı yalnız bellekte tutulur.** Siz kaydetmedikçe diske yazılmaz. Rapor komut çıktılarını içerir; paylaşmadan önce gözden geçirin.
 
 ## Bu sürümün sınırları
 
-Aynı anda tek hedefle çalışır. Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı ve Güvenlik Duvarı'nın Windows'taki kendi pencereleri başka bilgisayara yönlendirilemez; BerAdmin onların yerine uzak bilgisayardan okunan listeleri gösterir ve bu listelerden ayar değiştirilmez. İlke listeleri uygulanan ilkeleri gösterir; GPO düzenlemez. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.4.0.md) yazar.
+Aynı anda tek hedefle çalışır. Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı ve Güvenlik Duvarı'nın Windows'taki kendi pencereleri başka bilgisayara yönlendirilemez; BerAdmin onların yerine uzak bilgisayardan okunan listeleri gösterir ve bu listelerden ayar değiştirilmez. İlke listeleri uygulanan ilkeleri gösterir; GPO düzenlemez. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.4.1.md) yazar.
 
 ## Geliştirme
 

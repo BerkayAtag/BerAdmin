@@ -54,6 +54,14 @@ internal static class FileChecks
                 catch (OperationCanceledException) { stopped = true; }
                 check("a stopped copy leaves the file that was there", stopped && new FileInfo(At("to", "large.bin")).Length == (5 << 20) + 3 && Halves() is ["large.bin.beradmin-part"]);
             }
+            using (var stop = new CancellationTokenSource())
+            {
+                var fresh = Directory.CreateDirectory(At("fresh")).FullName;
+                string[] during = [];
+                try { FileWork.Copy([At("from", "large.bin")], fresh, new Steps(p => { if (p.Bytes > 0) { during = Directory.GetFiles(fresh); stop.Cancel(); } }), stop.Token); } catch (OperationCanceledException) { }
+                check("a new file has its own name from the start", during.Select(p => Path.GetFileName(p)).SequenceEqual(["large.bin"]));
+                check("a stopped new copy leaves nothing", !Directory.EnumerateFileSystemEntries(fresh).Any());
+            }
             FileWork.Copy([At("from", "a.txt")], At("to"), null, default);
             check("a file is replaced", File.ReadAllText(At("to", "a.txt")) == "first");
             FileWork.Copy([At("from", "large.bin")], At("to"), null, default);

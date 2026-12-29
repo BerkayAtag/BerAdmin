@@ -1,6 +1,7 @@
 // The one question a machine that is its own target cannot answer: is it really the chosen account that arrives there?
 // Runs as an ordinary user in a Windows container and connects to the machine that hosts it, which is a different computer
-// on the network. See tests/Test-SeparateAccount.ps1.
+// on the network. See tests/Test-SeparateAccount.ps1, which also sets up what companies do: here the user may not start
+// PowerShell, and there administrators may not reach into other people's processes.
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -24,6 +25,10 @@ internal static class Separate
         var address = Dns.GetHostAddresses(target).Single().ToString();
         Console.WriteLine($"  {Environment.UserDomainName}\\{Environment.UserName} on {Environment.MachineName}, towards {target} = {address}");
         check("the target is another computer", !target.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase));
+        var refused = 0;
+        try { Process.Start(new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe"), "-NoProfile -Command exit") { UseShellExecute = false })!.Dispose(); }
+        catch (System.ComponentModel.Win32Exception e) { refused = LocalPolicy.Refuses(e) ? e.NativeErrorCode : -1; Console.WriteLine($"  PowerShell here: {e.NativeErrorCode} {e.Message}"); }
+        check("this computer's PowerShell is forbidden to the user", refused > 0);
 
         string Try(string name, AdminAccount? account, Action<RemoteComputer>? use = null)
         {
@@ -53,13 +58,29 @@ internal static class Separate
         check("the account works with the computer's name as its domain", Try(target, Account("remoteadmin", password, target)) == "connected");
         check("the account works by address", Try(address, Account("remoteadmin", password), computer => Identity(check, computer, target)) == "connected");
         check("the account works", Try(target, Account("remoteadmin", password), computer => Work(check, computer, target)) == "connected");
+        check("the account ends programs of others", Try(target, Account("remoteadmin", password), computer => Ending(check, computer)) == "connected");
         Consoles(check, target, password);
         Windows(check, target, address, password, tool);
+        check("the account changes settings", Try(target, Account("remoteadmin", password), computer => Changing(check, computer)) == "connected");
         check("the current user is still not let in", Try(target, null).StartsWith("SignIn"));
     }
 
     private static RemoteAnswer Ask(RemoteComputer computer, string body, IProgress<string>? live = null, CancellationToken cancellation = default) =>
         Task.Run(() => computer.RunAsync(body, TimeSpan.FromMinutes(4), cancellation, live: live)).GetAwaiter().GetResult();
+
+    private static void Command(Action<string, bool> check, RemoteComputer computer, ReadyCommand command)
+    {
+        var answer = Task.Run(() => computer.RunAsync(command, TimeSpan.FromMinutes(4), null, CancellationToken.None)).GetAwaiter().GetResult();
+        Console.WriteLine($"  {command.Id}: {answer.Exit}: {answer.Text.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim()}");
+        check("ready command " + command.Id, answer.Exit == 0);
+    }
+
+    /// <summary>Without the repairs, which take long and work the same way, and without what this machine lacks a program for.</summary>
+    private static void Changing(Action<string, bool> check, RemoteComputer computer)
+    {
+        foreach (var command in Toolbox.Commands.Where(c => c.ChangesSystem && c.Id is not ("SfcScan" or "DismRestore" or "DismCleanup" or "WinsockReset" or "SccmMachinePolicy" or "RestartIntune")))
+            Command(check, computer, command);
+    }
 
     private static void Identity(Action<string, bool> check, RemoteComputer computer, string target)
     {
@@ -82,11 +103,7 @@ internal static class Separate
             check("list " + list.Id, read is not null && read.Machine.Equals(target, StringComparison.OrdinalIgnoreCase) && (read.Rows.Length > 0 || list.Id.EndsWith("Events")));
         }
         foreach (var command in Toolbox.Commands.Where(c => !c.NeedsTarget && !c.ChangesSystem && c.Id is not ("BitLockerStatus" or "ChkdskScan")))
-        {
-            var answer = Ask(computer, command.TargetBody);
-            Console.WriteLine($"  {command.Id}: {answer.Exit}: {answer.Text.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim()}");
-            check("ready command " + command.Id, answer.Exit == 0);
-        }
+            Command(check, computer, command);
 
         Files(check, computer);
         check("the resource monitor follows the target", Acceptance.Follows(computer));
@@ -104,6 +121,42 @@ internal static class Separate
         stop.Cancel();
         try { run.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
         check("a command that is given up ends on the target", Acceptance.Until(60, () => Ask(computer, left).Text == "0"));
+    }
+
+    /// <summary>
+    /// Without the right to "debug programs" an administrator can neither see whose processes run nor end those of an
+    /// ordinary user. The machine runs a program of the ordinary user remoteuser, in many processes.
+    /// </summary>
+    private static void Ending(Action<string, bool> check, RemoteComputer computer)
+    {
+        var listed = Ask(computer, TargetLists.Processes.Body);
+        var seen = TargetLists.Processes.Parse(listed.Text);
+        static bool Theirs(ListRow row) => row[0] is string name && name.Equals("ping", StringComparison.OrdinalIgnoreCase) && ((string)row[4]!).EndsWith(@"\remoteuser", StringComparison.OrdinalIgnoreCase);
+        var people = seen.Rows.Where(r => r[9] is string session && session is not ("" or "0")).ToArray();
+        Console.WriteLine($"  the account sees {seen.Rows.Length} processes, {people.Length} of people, {people.Count(r => r[4] is "")} of these without a name");
+        check("the account does not see whose the processes are", TargetLists.OwnersMissing(seen) && !seen.Rows.Any(Theirs));
+
+        var read = Task.Run(() => computer.ReadAsync(TargetLists.Processes, CancellationToken.None)).GetAwaiter().GetResult();
+        var theirs = read.Rows.Where(Theirs).ToArray();
+        Console.WriteLine($"  the list shows {read.Rows.Length} processes, {theirs.Length} of the ordinary user: {string.Join(" | ", theirs.FirstOrDefault()?.Cells ?? [])}");
+        // Windows keeps the accounts of its protected processes to itself, also from SYSTEM.
+        var unnamed = read.Rows.Where(r => r[4] is "").Select(r => $"{r[0]} ({r[9]})").ToArray();
+        Console.WriteLine($"  without an account: {string.Join(", ", unnamed)}");
+        check("the list shows the accounts and processor time", computer.NeedsSystem && !TargetLists.OwnersMissing(read) && theirs.Length == 40 && unnamed.Length < 40 && read.Rows.Count(r => r[3] is not decimal) < 5);
+        if (theirs.Length < 2) return;
+
+        // As in 1.4.0: only the account, which Windows refuses.
+        int Id(ListRow row) => (int)(decimal)row[1]!;
+        var alone = Ask(computer, TargetLists.EndProcess([Id(theirs[0])], "PING"));
+        Console.WriteLine($"  as the account: {alone.Exit}: {alone.Text}");
+        check("Windows does not let the account end it", alone.Exit == TargetLists.EndRefused && alone.Text.Length > 10);
+        computer.NeedsSystem = false;
+        string? End(int[] ids) => Task.Run(() => computer.EndAsync(ids, "PING", CancellationToken.None)).GetAwaiter().GetResult();
+        check("BerAdmin ends it all the same", End([Id(theirs[0])]) is null && computer.NeedsSystem);
+        var same = TargetLists.SameProgram(read.Rows, theirs[1]);
+        check("a program is closed with all its processes", same.Length == theirs.Length && End(same) is null);
+        read = Task.Run(() => computer.ReadAsync(TargetLists.Processes, CancellationToken.None)).GetAwaiter().GetResult();
+        check("they are gone", !read.Rows.Any(Theirs) && read.Rows.Length > 20);
     }
 
     private sealed class Now(Action<string> report) : IProgress<string> { public void Report(string value) => report(value); }
@@ -139,18 +192,19 @@ internal static class Separate
             (HandoffKind.CommandPrompt, "echo %COMPUTERNAME%/%USERNAME%") })
         {
             var expected = target + "/remoteadmin";
-            var before = Acceptance.Ids("powershell");
+            var before = Acceptance.Ids("PsExec64");
+            var heard = "";
             using var launcher = new WindowsClientLauncher(new(target, "remoteadmin", () => password), tool);
-            Task.Run(() => launcher.StartAsync(kind, new(target, IPAddress.Parse(address)), CancellationToken.None)).GetAwaiter().GetResult();
+            Task.Run(() => launcher.StartAsync(kind, new(target, IPAddress.Parse(address)), text => { heard = text; Console.WriteLine("  later: " + text); }, CancellationToken.None)).GetAwaiter().GetResult();
             var window = 0;
-            Acceptance.Until(20, () => (window = Acceptance.Newest(before)) != 0);
+            Acceptance.Until(20, () => (window = Acceptance.Newest("PsExec64", before)) != 0);
             bool Shows(string text) => Acceptance.Screen(window).Contains(text, StringComparison.OrdinalIgnoreCase);
             Acceptance.Until(60, () => Shows("[" + target + "]"));
             Acceptance.Type(window, command);
             check($"{kind} window works on the target as the chosen account", Acceptance.Until(20, () => Shows(expected)));
-            Acceptance.Type(window, "exit");
-            check($"{kind} window says when the session is over", Acceptance.Until(30, () => Acceptance.Closed(Acceptance.Screen(window))));
             Console.WriteLine(Acceptance.Screen(window));
+            Acceptance.Type(window, "exit");
+            check($"{kind} window closes with the session", Acceptance.Until(30, () => !Acceptance.Ids("PsExec64").Contains(window)) && heard == "");
             try { using var process = Process.GetProcessById(window); process.Kill(entireProcessTree: true); } catch (ArgumentException) { }
         }
     }

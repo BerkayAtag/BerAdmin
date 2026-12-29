@@ -94,7 +94,8 @@ internal static class Program
             .Concat(new[] { 5, 2, 32, 112, 183, 53, 1 }.Select(code => RemoteComputer.FileFailure(code, "").Key))
             .Concat(new[] { "Applied", "Skipped", "Denied", "Filtered", "Empty", "Disabled", "LinkDisabled", "Unreadable" }.Select(n => "Gpo" + n))
             .Concat(["PoliciesNone", "PoliciesNoneUser", "PoliciesNoneObjects", "PoliciesNobody", "StateEnabled", "StateDisabled", "ScopeComputer", "AnswerYes", "AnswerNo",
-                "RegistryServiceFailed", "RegistryBlocked", "RegistryNotConnected", "RegistryOpening", "RegistryReady"])
+                "RegistryServiceFailed", "RegistryBlocked", "RegistryNotConnected", "RegistryOpening", "RegistryReady",
+                "LocalBlocked", "ShellEnded", "ShellRetry", "ClientRefused", "EndRefused", "EndCritical", "EndDone", "AsSystem"])
             .Concat(Enum.GetNames<ProbeState>())
             .Concat(Enum.GetNames<CommandCategory>().Select(n => "Cat_" + n))
             .Concat(new[] { "Other", "Unsigned", "Old", "NotInside", "Unreadable", "Found", "FailedDownload" }.Select(n => "PsExec" + n))
@@ -114,7 +115,7 @@ internal static class Program
     {
         var system = Environment.SystemDirectory;
         foreach (var command in Toolbox.Commands)
-            if (!File.Exists(CommandRunner.ProgramPath(command.Program)))
+            if (!command.IsPortTest && !File.Exists(CommandRunner.ProgramPath(command.Program)))
                 Check("program exists " + command.Program, false);
         foreach (var tool in Toolbox.Tools)
         {
@@ -428,6 +429,8 @@ internal static class Program
         foreach (var button in new[] { session.PowerShell, session.CommandPrompt, session.Rdp }) { Press(button); Pump(100); }
         Check("the bar opens windows for the computer", computer.Opened.SequenceEqual([HandoffKind.PowerShell, HandoffKind.CommandPrompt, HandoffKind.Rdp]) &&
             session.Note.Text.EndsWith(App.Text("ClientStarted")));
+        computer.Later!("too late");
+        Check("the bar says why a window has closed", session.Note.Text.EndsWith(": too late") && App.Log.Entries[^1].Outcome == "too late");
         computer.Fail = RemoteComputer.Failure(5, "", "");
         Press(session.Rdp);
         Pump(200);
@@ -455,7 +458,7 @@ internal static class Program
                 tools.List.Grid.Items.Count >= 3 && tools.List.State.Text.StartsWith(FakeComputer.Name) && tools.List.Heading.Text == App.Text("Tool_" + tool.Id));
             Sorted(tools.List);
             if (list == TargetLists.Applications) Applications(tools.List, shot);
-            if (list == TargetLists.Processes) Processes(tools.List, shot);
+            if (list == TargetLists.Processes) Processes(computer, tools.List, shot);
             if (list == TargetLists.Devices) Devices(tools.List, shot);
             if (list == TargetLists.System) Sheet(tools.List);
             if (list == TargetLists.ComputerPolicies) Policies(tools.List, shot);
@@ -486,6 +489,15 @@ internal static class Program
             Check("command goes to the computer: " + id, computer.Bodies[^1] == Toolbox.Command(id).TargetBody && commands.Output.Heading.Text.Contains(FakeComputer.Name) &&
                 App.Log.Entries[^1].Title.Contains(FakeComputer.Name));
         }
+        computer.SystemBodies.Clear();
+        computer.Guarded = true;
+        foreach (var id in new[] { "Klist", "WhoAmI" })
+        {
+            Press(Run(commands, id));
+            Until(() => commands.Output.CopyButton.IsVisible, 10);
+        }
+        Check("only what is SYSTEM's own is asked as SYSTEM", computer.SystemBodies.SequenceEqual([Toolbox.Command("Klist").TargetBody]) && commands.Output.State.Text == App.Text("OutcomeDone"));
+        computer.Guarded = false;
         Press(Run(commands, "IpConfig"));
         Until(() => commands.Output.CopyButton.IsVisible, 10);
         Check("the computer's answer is shown", commands.Output.Body.Text.Contains("10.20.4.27(Preferred)") && commands.Output.State.Text == App.Text("OutcomeDone"));
@@ -549,16 +561,79 @@ internal static class Program
         Check("each column can be sorted", own && panel.Grid.Items.Cast<ListRow>().SequenceEqual(rows));
     }
 
-    private static void Processes(ListPanel panel, Action<string> shot)
+    private static void Processes(FakeComputer computer, ListPanel panel, Action<string> shot)
     {
         Check("nothing can be ended before a row is chosen", panel.End.IsVisible && !panel.End.IsEnabled);
         panel.Grid.Items.SortDescriptions.Add(new(panel.Grid.Columns[1].SortMemberPath, System.ComponentModel.ListSortDirection.Ascending));
         Pump(200);
-        Check("numbers are sorted as numbers", panel.Grid.Items.Cast<ListRow>().Select(r => (decimal)r[1]!).ToArray() is [3312m, 5880m, 7044m, 9120m]);
+        Check("numbers are sorted as numbers", panel.Grid.Items.Cast<ListRow>().Select(r => (decimal)r[1]!).ToArray() is [868m, 3312m, 5880m, 7044m, 9120m, 9204m]);
         Check("a process number has no separators", Find<TextBlock>(panel.Grid).Any(t => t.Text == "3312"));
-        panel.Grid.SelectedIndex = 0;
-        Check("a chosen process can be ended", panel.End.IsEnabled);
+        panel.Grid.SelectedIndex = 1;
+        Check("a chosen process can be ended", panel.End.IsEnabled && panel.EndItem.IsEnabled);
+        Check("the list needs nobody but the account", computer.SystemBodies.Count == 0 && !computer.NeedsSystem);
         shot("islemler");
+
+        void Choose(int id) => panel.Grid.SelectedItem = panel.Grid.Items.Cast<ListRow>().First(r => (decimal)r[1]! == id);
+        var asked = new List<string>();
+        var ask = panel.AskEnd;
+        int[] answer = [];
+        panel.AskEnd = (name, id, same, on) => { asked.Add($"{name} {id} [{string.Join(' ', same)}] {on}"); return answer; };
+        var before = computer.Bodies.Count;
+        Choose(868);
+        Wait(Went(panel.EndAsync()));
+        Check("what Windows cannot do without is not ended", asked.Count == 0 && panel.State.Text == string.Format(App.Text("EndCritical"), "lsass"));
+        Choose(9120);
+        Wait(Went(panel.EndAsync()));
+        Check("a program is ended as a whole, after a question", asked is ["chrome 9120 [9120 9204] PC-0427"] && computer.Bodies.Count == before);
+        Choose(3312);
+        Wait(Went(panel.EndAsync()));
+        Check("services are ended one by one", asked[^1] == "MsMpEng 3312 [3312] PC-0427");
+        answer = [9120, 9204];
+        Choose(9120);
+        Wait(Went(panel.EndAsync()));
+        Check("ending is confirmed and the list read again", computer.Bodies[before..] is [var end, var again] && end == TargetLists.EndProcess(answer, "chrome") && again == TargetLists.Processes.Body &&
+            panel.State.Text.StartsWith(string.Format(App.Text("EndDone"), "chrome", 2)) && panel.Reload.IsEnabled && computer.SystemBodies.Count == 0);
+
+        answer = [5880];
+        computer.Protected = true;
+        Choose(5880);
+        Wait(Went(panel.EndAsync()));
+        Check("a refusal is explained and can be tried again", panel.State.Text == string.Format(App.Text("EndRefused"), "Access is denied") && panel.End.IsEnabled && panel.Reload.IsEnabled &&
+            panel.Grid.SelectedItem is ListRow && !computer.NeedsSystem);
+        (computer.Protected, computer.Guarded) = (false, true);
+        Wait(Went(panel.EndAsync()));
+        Check("what the account may not end is ended as SYSTEM, and that is said", computer.NeedsSystem && computer.SystemBodies is [.., var ended, var whole] && ended == TargetLists.EndProcess(answer, "explorer") && whole == TargetLists.Processes.Body &&
+            panel.State.Text.StartsWith(string.Format(App.Text("EndDone"), "explorer", 1)) && panel.State.Text.EndsWith(App.Text("AsSystem")));
+        computer.NeedsSystem = false;
+        computer.SystemBodies.Clear();
+        Press(panel.Reload);
+        Until(() => panel.Reload.IsEnabled, 5);
+        Check("a list without the accounts is read again as SYSTEM", computer.NeedsSystem && computer.SystemBodies.Count == 1 && panel.Grid.Items.Cast<ListRow>().All(r => r[4] is string { Length: > 0 }));
+        shot("islemler-system");
+        (computer.Guarded, computer.NeedsSystem) = (false, false);
+
+        // The real question, answered by its buttons.
+        panel.AskEnd = ask;
+        foreach (var (button, expected) in new[] { ("All", new[] { 9120, 9204 }), ("One", [9120]), ("Cancel", []) })
+        {
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            var pressed = false;
+            timer.Tick += (_, _) =>
+            {
+                if (Application.Current.Windows.OfType<EndWindow>().FirstOrDefault() is not { } question) return;
+                // Nobody else would answer.
+                if (pressed) { Check("the question goes after " + button, false); question.Close(); return; }
+                pressed = true;
+                if (button == "All") Shot(question, folder, "sonlandir");
+                Check("the question names program and computer", question.Question.Text.Contains("chrome") && question.Question.Text.Contains(FakeComputer.Name) && question.One.IsVisible);
+                // As a click does it: only that closes a window with its Cancel button.
+                ((System.Windows.Automation.Provider.IInvokeProvider)new System.Windows.Automation.Peers.ButtonAutomationPeer((Button)question.FindName(button))).Invoke();
+            };
+            timer.Start();
+            var chosen = ask("chrome", 9120, [9120, 9204], FakeComputer.Name);
+            timer.Stop();
+            Check("the question is answered with " + button, chosen.SequenceEqual(expected));
+        }
     }
 
     /// <summary>A real double click, as the pointer makes it.</summary>
@@ -704,6 +779,28 @@ internal static class Program
         var sent = Directory.CreateDirectory(Path.Combine(work, "yazıcı", "inf")).FullName;
         File.WriteAllText(Path.Combine(sent, "a.inf"), "a");
         Check("a folder is sent there", Wait(files.SendAsync([Path.Combine(work, "yazıcı")])) && File.ReadAllText(Path.Combine(There(@"C:\Kurulum"), "yazıcı", "inf", "a.inf")) == "a" && Names().Contains("yazıcı"));
+        // A virus scanner opens a file the moment it appears and lets go of it soon after.
+        var watched = There(@"C:\Kurulum\taranan.bin");
+        var small = Path.Combine(work, "taranan.bin");
+        File.WriteAllBytes(small, new byte[3_000_000]);
+        FileStream? scanner = null;
+        using (var scan = new FileSystemWatcher(There(@"C:\Kurulum")) { EnableRaisingEvents = true })
+        {
+            void Look(object _, FileSystemEventArgs e)
+            {
+                if (scanner is null) try { scanner = new(e.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); Task.Delay(700).ContinueWith(_ => scanner.Dispose()); } catch (IOException) { }
+            }
+            scan.Created += Look;
+            Check("a scanner that looks at the new file does not disturb", Wait(files.SendAsync([small])) && new FileInfo(watched).Length == 3_000_000 && scanner is not null);
+        }
+        Until(() => { try { scanner?.Dispose(); return true; } catch (IOException) { return false; } }, 3);
+        using (var held = new FileStream(watched, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            _ = Task.Delay(1000).ContinueWith(_ => held.Dispose());
+            Check("a file in use for a moment is waited for", Wait(files.SendAsync([small])) && files.State.Text == string.Format(App.Text("FilesSent"), 1, @"C:\Kurulum"));
+        }
+        Check("nothing half stays behind", Directory.GetFiles(There(@"C:\Kurulum")).Length == 4 && Wait(files.DeleteAsync([Entry("taranan.bin")])));
+        asked.Clear();
         Check("a folder is made", Wait(files.CreateAsync("yeni")) && Directory.Exists(There(@"C:\Kurulum\yeni")) && files.Grid.SelectedItem is FileRow { Name: "yeni" });
         Check("a name is not used twice", !Wait(files.CreateAsync("yeni")) && files.State.Text.Contains(string.Format(App.Text("FileExists"), 183, "").Trim()));
         Check("a file is renamed", Wait(files.RenameAsync("oku.txt", "beni oku.txt")) && File.Exists(There(@"C:\Kurulum\beni oku.txt")) && !Names().Contains("oku.txt"));
@@ -736,7 +833,7 @@ internal static class Program
         Check("back to the tools: files", window.Tools.Overview.IsVisible && !files.IsVisible);
         FilesPanel.Forget();
         Check("opened copies are removed", !File.Exists(opened[0]));
-        string[] did = ["FilesSave", "FilesSend", "FilesCreate", "FilesCreate", "FilesRename", "FilesDelete", "FilesOpen"];
+        string[] did = ["FilesSave", "FilesSend", "FilesSend", "FilesSend", "FilesDelete", "FilesCreate", "FilesCreate", "FilesRename", "FilesDelete", "FilesOpen"];
         Check("the record names what was done with files", App.Log.Entries.Where(e => e.Title.StartsWith(App.Text("Tool_Files") + ": ")).Select(e => e.Title)
             .SequenceEqual(did.Select(key => Titles.On(App.Text("Tool_Files") + ": " + App.Text(key), computer))));
 

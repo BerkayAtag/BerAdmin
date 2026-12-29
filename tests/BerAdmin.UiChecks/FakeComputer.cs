@@ -18,6 +18,16 @@ internal sealed class FakeComputer : IConnectedComputer
 
     internal List<string> Bodies { get; } = [];
     internal List<HandoffKind> Opened { get; } = [];
+    /// <summary>What the last window that was opened may still say.</summary>
+    internal Action<string>? Later { get; private set; }
+    public bool OffersSystem { get; init; } = true;
+    public bool NeedsSystem { get; set; }
+    /// <summary>The scripts that ran as SYSTEM.</summary>
+    internal List<string> SystemBodies { get; } = [];
+    /// <summary>The company has taken the right to reach into other people's processes away from administrators.</summary>
+    internal bool Guarded { get; set; }
+    /// <summary>The process protects itself against everybody.</summary>
+    internal bool Protected { get; set; }
     internal bool Disposed { get; private set; }
     /// <summary>Set to hold answers back until it completes.</summary>
     internal TaskCompletionSource? Hold { get; set; }
@@ -30,22 +40,26 @@ internal sealed class FakeComputer : IConnectedComputer
 
     public Task<HealthSnapshot> RefreshAsync(CancellationToken cancellation) => Task.FromResult(State with { RebootPending = false });
 
-    public Task OpenAsync(HandoffKind kind, CancellationToken cancellation)
+    public Task OpenAsync(HandoffKind kind, Action<string> later, CancellationToken cancellation)
     {
         Opened.Add(kind);
+        Later = later;
         return Fail is null ? Task.CompletedTask : Task.FromException(Fail);
     }
 
-    public async Task<RemoteAnswer> RunAsync(string body, TimeSpan budget, CancellationToken cancellation, bool unicode, bool progress, IProgress<string>? live)
+    public async Task<RemoteAnswer> RunAsync(string body, TimeSpan budget, CancellationToken cancellation, bool unicode, bool progress, IProgress<string>? live, bool system)
     {
         if (Disposed) throw new ObjectDisposedException(Name);
         Bodies.Add(body);
+        if (system) SystemBodies.Add(body);
         live?.Report("half of the answer");
         try { if (Hold is { } hold) await hold.Task.WaitAsync(cancellation); }
         catch (OperationCanceledException) { Canceled++; throw; }
         await Task.Delay(50, cancellation);
         if (Fail is not null) throw Fail;
-        return new(TargetLists.All.FirstOrDefault(l => l.Body == body) is { } list ? FakeAnswers.Of(list)
+        if (body.Contains("Stop-Process")) return Protected || Guarded && !system ? new("Access is denied", TargetLists.EndRefused) : new("", 0);
+        if (body.Contains("klist.exe") && Guarded && !system) return new("Error calling API LsaCallAuthenticationPackage", unchecked((int)0xC0000001));
+        return new(TargetLists.All.FirstOrDefault(l => l.Body == body) is { } list ? FakeAnswers.Of(list, Guarded && !system)
             : body == Toolbox.Command("IpConfig").TargetBody ? FakeAnswers.Network : "Command output of " + Name, 0);
     }
 
