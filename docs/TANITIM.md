@@ -50,7 +50,7 @@ Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alı
 
 - **Hangi bilgisayarda olduğunuz hep görünür:** Üstteki çubuk bilgisayarı, adresini ve hesabı gösterir. Ayar değiştiren her komut önce sorar.
 - **Şifre açıkta durmaz:** Şifreli dosyayı yalnız sizin Windows hesabınız, yalnız o bilgisayarda açabilir. Şifre hiçbir komut satırına yazılmaz.
-- **PsExec Microsoft'tan gelir:** Uzak işler Microsoft'un PsExec aracıyla yapılır. BerAdmin onu ilk bağlantıda onayınızla indirir ve Microsoft imzasını denetler.
+- **Yalnız Microsoft imzalı PsExec:** Uzak işler Microsoft'un PsExec aracıyla yapılır. Dosyayı kendiniz ekler veya BerAdmin'e indirtirsiniz; yalnız Microsoft imzalı olan çalışır.
 - **Kurumun kuralları aşılmaz:** Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.
 
 ## Kurulum
@@ -68,6 +68,6 @@ Kurulum istemiyorsanız [taşınabilir paketi](https://github.com/BerkayAtag/Ber
 
 <div align="center">
 
-BerAdmin 1.2.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
+BerAdmin 1.3.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
 
 </div>

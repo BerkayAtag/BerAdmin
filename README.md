@@ -4,7 +4,7 @@
 
 ### [⬇ BerAdmin'i indir (Windows 11, x64)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe)
 
-[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.2.0.md)
+[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.3.0.md)
 
 ![Uzak bilgisayar](docs/images/uzak-bilgisayar.png)
 
@@ -47,13 +47,12 @@ Hesaplar `%LOCALAPPDATA%\BerAdmin\accounts.dat` dosyasında, Windows'un [veri ko
 
 ### PsExec
 
-Uzak bilgisayardaki işler Microsoft'un ücretsiz [PsExec](https://learn.microsoft.com/sysinternals/downloads/psexec) aracıyla yapılır. [Lisansı](https://learn.microsoft.com/sysinternals/license-terms) dağıtılmasına izin vermediği için BerAdmin paketinde yer almaz. İlk bağlantıda BerAdmin onayınızı alır, PsExec'i Microsoft'tan indirir ve Microsoft imzasını doğrular. Sonraki kullanımlarda bir şey sormaz.
+Uzak bilgisayardaki işler Microsoft'un ücretsiz [PsExec](https://learn.microsoft.com/sysinternals/downloads/psexec) aracıyla yapılır. [Lisansı](https://learn.microsoft.com/sysinternals/license-terms) dağıtılmasına izin vermediği için BerAdmin paketinde yer almaz. Dosyayı bir kez hazırlarsınız; sonraki bağlantılarda bir şey sorulmaz. İlk bağlantıda veya **Uzak bilgisayar** sayfasındaki **Ekle veya indir** düğmesiyle açılan pencerede iki yol vardır:
 
-**İndirme çalışmazsa** [PSTools.zip](https://download.sysinternals.com/files/PSTools.zip) dosyasını kendiniz indirin ve içindeki `PsExec64.exe` dosyasını şu klasöre koyun:
+- **Dosyadan ekle:** Elinizdeki `PsExec64.exe` veya [PSTools.zip](https://download.sysinternals.com/files/PSTools.zip) dosyasını seçin ya da pencereye sürükleyin. ZIP'i açmanız gerekmez, internet kullanılmaz.
+- **İndir:** BerAdmin dosyayı Microsoft'tan indirir.
 
-    %LOCALAPPDATA%\BerAdmin
-
-Aynı pencere klasörün tam yolunu gösterir ve **Klasörü aç** düğmesiyle açar.
+Dosyayı `%LOCALAPPDATA%\BerAdmin` klasörüne veya `BerAdmin.Desktop.exe` dosyasının yanına kendiniz de koyabilirsiniz. BerAdmin onu orada tanır ve indirme istemez; yalnız Microsoft'un lisans koşullarını daha önce kabul etmediyseniz bir kez onay sorar. Bir dosya kabul edilmezse pencere hangi dosya olduğunu ve nedenini yazar. 2.2'den eski PsExec sürümleri kullanılamaz.
 
 PsExec, çalıştığı sürece hedefte `PSEXESVC` adlı geçici bir hizmet çalıştırır. Bazı antivirüs ve güvenlik ürünleri bunu engeller veya alarm üretir. Kurumunuz PsExec'i engelliyorsa BerAdmin bunu aşmaz; güvenlik ekibinizden izin isteyin.
 
@@ -92,7 +91,7 @@ Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 
 ## Bu sürümün sınırları
 
-Aynı anda tek hedefle çalışır. Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı ve Güvenlik Duvarı'nın Windows'taki kendi pencereleri başka bilgisayara yönlendirilemez; BerAdmin onların yerine uzak bilgisayardan okunan listeleri gösterir ve bu listelerden ayar değiştirilmez. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.2.0.md) yazar.
+Aynı anda tek hedefle çalışır. Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı ve Güvenlik Duvarı'nın Windows'taki kendi pencereleri başka bilgisayara yönlendirilemez; BerAdmin onların yerine uzak bilgisayardan okunan listeleri gösterir ve bu listelerden ayar değiştirilmez. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.3.0.md) yazar.
 
 ## Geliştirme
 

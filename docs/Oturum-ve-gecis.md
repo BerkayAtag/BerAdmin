@@ -40,7 +40,15 @@ Hazır komutlar ve listeler PsExec ile hedefte, seçtiğiniz hesabın yetkisiyle
 - Defender'ın [PsExec ve WMI kaynaklı işlemleri engelleyen kuralı](https://learn.microsoft.com/defender-endpoint/attack-surface-reduction-rules-reference#block-process-creations-originating-from-psexec-and-wmi-commands) açıksa PsExec çalışmaz. BerAdmin bunu aşmaz, WinRM'i dener.
 - WinRM yolunda hedefi adıyla yazın. Etki alanı dışında Windows, hedefin sizin tarafınızdan `TrustedHosts` listesine eklenmesini ister.
 
-![PsExec'in ilk kullanım penceresi: lisans bağlantısı, klasör yolu ve indirme adresi](images/psexec.png)
+### PsExec dosyası
+
+PsExec bu bilgisayarda yoksa ilk bağlantıda aşağıdaki pencere açılır. Dosyayı **Dosyadan ekle** ile seçebilir, pencereye sürükleyebilir, gösterilen klasöre koyabilir veya **İndir** ile Microsoft'tan indirebilirsiniz.
+
+- `PsExec64.exe`, `PsExec.exe`, tarayıcının adını değiştirdiği kopyalar (`PsExec64 (1).exe`), açılmış `PSTools` klasörü ve açılmamış `PSTools.zip` tanınır.
+- Aynı dosyalar `BerAdmin.Desktop.exe` dosyasının yanında da aranır. Kurumunuz kullanıcı klasörlerinden program çalıştırmaya izin vermiyorsa `PsExec64.exe` dosyasını yönetici izniyle yalnız BerAdmin'in Program Files altındaki klasörüne koyun.
+- Dosya kabul edilmezse nedeni yazılır: PsExec değil, Microsoft imzası geçersiz, sürüm 2.2'den eski veya dosya okunamıyor. Koyduğunuz dosya kendiliğinden kayboluyorsa antivirüs silmiş olabilir.
+
+![PsExec penceresi: dosyadan ekleme, klasör yolu ve indirme seçenekleri](images/psexec.png)
 
 ## Windows araçları
 

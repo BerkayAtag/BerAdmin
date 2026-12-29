@@ -42,6 +42,7 @@ public partial class TargetView : UserControl
         ShowAccounts(null);
         UpdateButtons();
         Loaded += (_, _) => Host.Focus();
+        IsVisibleChanged += async (_, _) => { if (IsVisible) await LookForToolAsync(); };
     }
 
     /// <summary>Offers one account, after it was added on its own page.</summary>
@@ -75,6 +76,16 @@ public partial class TargetView : UserControl
         Account.ItemsSource = choices;
         name ??= App.Accounts.Last;
         Account.SelectedItem = choices.FirstOrDefault(c => c.Account is not null && c.Name == name) ?? choices[^1];
+    }
+
+    /// <summary>What a connection needs can be brought along before the first one.</summary>
+    internal async Task LookForToolAsync() =>
+        ToolMissing.Visibility = (await PsExec.FindAsync()).Path is null ? Visibility.Visible : Visibility.Collapsed;
+
+    private async void AddToolClick(object sender, RoutedEventArgs e)
+    {
+        await PsExecWindow.ObtainAsync(Window.GetWindow(this));
+        await LookForToolAsync();
     }
 
     private void HostChanged(object sender, TextChangedEventArgs e)
@@ -133,7 +144,7 @@ public partial class TargetView : UserControl
             active = null;
             UpdateButtons();
         }
-        if (computer is null) return;
+        if (computer is null) { await LookForToolAsync(); return; }
         Show(string.Format(App.Text("ConnectDone"), computer.Snapshot.ComputerName));
         App.Log.Add(new(DateTimeOffset.Now, Titles.On(App.Text("NavTarget"), computer), typed, Result.Text, ""));
         try { App.Accounts.Remember(account?.Name ?? ""); }

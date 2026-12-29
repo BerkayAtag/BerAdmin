@@ -30,7 +30,7 @@ internal static class Acceptance
         // The step runs in PowerShell 7. Its module path would follow into every Windows PowerShell window opened from here.
         Environment.SetEnvironmentVariable("PSModulePath", null);
         ThroughTheWindow(target, File.ReadAllText(passwordFile).Trim());
-        tool = Wait(PsExec.FindAsync()) ?? throw new InvalidOperationException("PsExec did not arrive.");
+        tool = Wait(PsExec.FindAsync()).Path ?? throw new InvalidOperationException("PsExec did not arrive.");
         Forged();
         // From here on no window of BerAdmin is needed. Whatever starts must not write into the output of these checks.
         FreeConsole();
@@ -89,8 +89,8 @@ internal static class Acceptance
         timer.Tick += (_, _) =>
         {
             if (app.Windows.OfType<PsExecWindow>().FirstOrDefault() is not { } dialog) return;
-            if (steps.Count == 0) { steps.Add(dialog.FolderPath.Text); Program.Press(dialog.Accept); }
-            else if (dialog.Accept.IsEnabled) { steps.Add(dialog.State.Text); timer.Stop(); dialog.Close(); }
+            if (steps.Count == 0) { steps.Add(dialog.FolderPath.Text); Program.Press(dialog.Download); }
+            else if (dialog.Choices.IsEnabled) { steps.Add(dialog.State.Text); timer.Stop(); dialog.Close(); }
         };
         timer.Start();
         var clock = Stopwatch.StartNew();
@@ -158,6 +158,9 @@ internal static class Acceptance
         Program.Until(() => page.Connect.IsEnabled, 120);
         check("nothing is asked the second time", steps.Count == 1 && PsExec.Accepted && window.Workspace.IsVisible);
         window.Leave();
+        Program.Until(() => page.IsVisible, 10);
+        check("the first page asks for no PsExec", !page.ToolMissing.IsVisible);
+        Supplied(window, target);
         page.Host.Text = "no-such-machine.lab.test";
         Program.Press(page.Connect);
         Program.Until(() => page.Connect.IsEnabled, 60);
@@ -168,10 +171,71 @@ internal static class Acceptance
         check("no answer file stays on the target", AnswerFiles().Length == 0);
     }
 
+    /// <summary>First use again, three times, with a file that the user brings instead of the download.</summary>
+    private static void Supplied(MainWindow window, string target)
+    {
+        var (page, home) = (window.TargetPage, PsExec.Folder);
+        var genuine = Wait(PsExec.FindAsync()).Path!;
+        Console.WriteLine($"  PsExec {FileVersionInfo.GetVersionInfo(genuine).FileVersion}");
+        var work = Directory.CreateTempSubdirectory("beradmin-supplied").FullName;
+        // As a browser leaves them: marked as coming from the internet.
+        var program = Path.Combine(work, "PsExec64 (1).exe");
+        File.Copy(genuine, program);
+        File.WriteAllText(program + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
+        var zip = Path.Combine(work, "PSTools.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+            System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(archive, genuine, "PsExec64.exe");
+
+        void Use(string way, Action before, Action<PsExecWindow> bring, bool consent, string place)
+        {
+            PsExec.Folder = Directory.CreateDirectory(Path.Combine(work, way)).FullName;
+            Registry.CurrentUser.DeleteSubKeyTree(@"Software\Sysinternals\PsExec", false);
+            before();
+            var (asked, brought, offered) = (0, false, "");
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (_, _) =>
+            {
+                if (System.Windows.Application.Current.Windows.OfType<PsExecWindow>().FirstOrDefault() is not { } dialog) return;
+                if (!brought) { brought = true; asked++; bring(dialog); }
+                else if (dialog.Accept.IsVisible)
+                {
+                    timer.Stop();
+                    offered = dialog.State.Text;
+                    Shot(dialog, "gercek-psexec-hazir");
+                    check($"{way}: a file that is there needs no download", !dialog.Choices.IsVisible);
+                    Program.Press(dialog.Accept);
+                }
+                else if (asked++ > 20) { offered = "gave up: " + dialog.State.Text; dialog.Close(); }
+            };
+            page.Host.Text = target;
+            timer.Start();
+            Program.Press(page.Connect);
+            Program.Until(() => page.Connect.IsEnabled, 200);
+            timer.Stop();
+            Console.WriteLine($"  {way}: {offered}; {page.Result.Text}");
+            var path = Path.Combine(PsExec.Folder, place);
+            check($"{way}: the computer opens with it", brought && window.Workspace.IsVisible && File.Exists(path) && offered == (consent ? string.Format(App.Text("PsExecFound"), path) : ""));
+            check($"{way}: nothing is asked again", PsExec.Accepted && Wait(PsExec.FindAsync()).Path == path);
+            window.Leave();
+        }
+        Use("added", () => { }, dialog => _ = dialog.AddAsync(program), false, "PsExec64.exe");
+        Use("zip-before", () => File.Copy(zip, Path.Combine(PsExec.Folder, "PSTools.zip")), _ => { }, true, "PsExec64.exe");
+        Use("unpacked-meanwhile", () => { }, dialog =>
+        {
+            var place = Directory.CreateDirectory(Path.Combine(PsExec.Folder, "PSTools")).FullName;
+            File.Copy(program, Path.Combine(place, "PsExec64.exe"));
+            check("the mark of the internet is still on it", File.ReadAllText(Path.Combine(place, "PsExec64.exe:Zone.Identifier")).Contains("ZoneId=3"));
+            _ = dialog.LookAsync();
+        }, true, @"PSTools\PsExec64.exe");
+        PsExec.Folder = home;
+        // PsExec may still be running for a moment.
+        check("the copies can be removed", Until(30, () => { try { Directory.Delete(work, true); return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }));
+    }
+
     private static Button Named(System.Windows.DependencyObject root, string id) =>
         Program.Find<Button>(root).First(b => AutomationProperties.GetAutomationId(b) == id);
 
-    private static void Shot(MainWindow window, string name)
+    private static void Shot(System.Windows.Window window, string name)
     {
         if (Environment.GetEnvironmentVariable("BERADMIN_SHOTS") is { Length: > 0 } shots) Program.Shot(window, Directory.CreateDirectory(shots).FullName, name);
     }
@@ -311,20 +375,22 @@ internal static class Acceptance
         try
         {
             var place = Path.Combine(PsExec.Folder, "PsExec64.exe");
-            check("an empty folder has no PsExec", Wait(PsExec.FindAsync()) is null);
+            check("an empty folder has no PsExec", Wait(PsExec.FindAsync()) is { Path: null, Refused: null });
             File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), place);
-            check("another Microsoft program under its name is refused", Wait(PsExec.FindAsync()) is null);
+            check("another Microsoft program under its name is refused", Wait(PsExec.FindAsync()) is { Path: null, Refused.Key: "PsExecOther" });
             var bytes = File.ReadAllBytes(tool);
             bytes[bytes.Length / 2] ^= 1;
             File.WriteAllBytes(place, bytes);
-            check("a changed PsExec is refused", Wait(PsExec.FindAsync()) is null);
+            var changed = Wait(PsExec.FindAsync());
+            Console.WriteLine($"  changed: {changed.Refused?.Key} {changed.Refused?.Message}");
+            check("a changed PsExec is refused", changed is { Path: null, Refused.Key: "PsExecUnsigned" });
             var message = "";
             try { Wait(Task.Run(async () => { await PsExec.DownloadAsync(CancellationToken.None, "https://download.sysinternals.com/files/no-such-file.zip"); return 0; })); }
             catch (Exception e) when (e is System.Net.Http.HttpRequestException or InvalidDataException) { message = e.Message; }
             Console.WriteLine("  failed download: " + message);
             check("a failed download is reported and leaves nothing behind", message.Length > 0 && Directory.GetFiles(PsExec.Folder).SequenceEqual([place]));
             File.Copy(tool, Path.Combine(PsExec.Folder, "PsExec.exe"));
-            check("a copy put there by hand is taken", Wait(PsExec.FindAsync())?.EndsWith(@"\PsExec.exe") == true);
+            check("a copy put there by hand is taken", Wait(PsExec.FindAsync()).Path?.EndsWith(@"\PsExec.exe") == true);
         }
         finally { Directory.Delete(PsExec.Folder, true); PsExec.Folder = folder; }
     }

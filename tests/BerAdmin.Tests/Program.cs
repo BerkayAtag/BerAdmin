@@ -13,5 +13,6 @@ RemoteChecks.Run(Check);
 AccountChecks.Run(Check);
 await HandoffChecks.RunAsync(Check);
 ApplicationChecks.Run(Check);
+SuppliedToolChecks.Run(Check);
 await ToolboxChecks.RunAsync(Check);
 Console.WriteLine($"{passed} checks passed.");
