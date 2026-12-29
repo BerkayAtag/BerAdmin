@@ -118,6 +118,8 @@ public partial class ResourcePanel : UserControl
         if (reading is null) return;
         readings.Add(reading);
         if (readings.Count > Kept) readings.RemoveAt(0);
+        // "Copied" was about the readings until now.
+        Copy.SetResourceReference(ContentControl.ContentProperty, "ResourcesCopy");
         Render();
     }
 

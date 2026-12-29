@@ -700,7 +700,7 @@ internal static class Program
         File.WriteAllText(Path.Combine(sent, "a.inf"), "a");
         Check("a folder is sent there", Wait(files.SendAsync([Path.Combine(work, "yazıcı")])) && File.ReadAllText(Path.Combine(There(@"C:\Kurulum"), "yazıcı", "inf", "a.inf")) == "a" && Names().Contains("yazıcı"));
         Check("a folder is made", Wait(files.CreateAsync("yeni")) && Directory.Exists(There(@"C:\Kurulum\yeni")) && files.Grid.SelectedItem is FileRow { Name: "yeni" });
-        Check("a name is not used twice", !Wait(files.CreateAsync("yeni")) && files.State.Text.Contains(string.Format(App.Text("FileExists"), "", "").Trim().Split('.')[0]));
+        Check("a name is not used twice", !Wait(files.CreateAsync("yeni")) && files.State.Text.Contains(string.Format(App.Text("FileExists"), 183, "").Trim()));
         Check("a file is renamed", Wait(files.RenameAsync("oku.txt", "beni oku.txt")) && File.Exists(There(@"C:\Kurulum\beni oku.txt")) && !Names().Contains("oku.txt"));
         asked.Clear();
         Check("files and folders are deleted after a question", Wait(files.DeleteAsync([Entry("yazıcı"), Entry("beni oku.txt")])) && asked.Count == 1 && asked[0].Contains(FakeComputer.Name) && !Directory.Exists(There(@"C:\Kurulum\yazıcı")) &&
@@ -731,7 +731,9 @@ internal static class Program
         Check("back to the tools: files", window.Tools.Overview.IsVisible && !files.IsVisible);
         FilesPanel.Forget();
         Check("opened copies are removed", !File.Exists(opened[0]));
-        Check("the record names what was done with files", App.Log.Entries.Count(e => e.Title.StartsWith(App.Text("Tool_Files") + ": ")) >= 8);
+        string[] did = ["FilesSave", "FilesSend", "FilesCreate", "FilesCreate", "FilesRename", "FilesDelete", "FilesOpen"];
+        Check("the record names what was done with files", App.Log.Entries.Where(e => e.Title.StartsWith(App.Text("Tool_Files") + ": ")).Select(e => e.Title)
+            .SequenceEqual(did.Select(key => Titles.On(App.Text("Tool_Files") + ": " + App.Text(key), computer))));
 
         var prompt = new PromptWindow(App.Text("FilesRename"), App.Text("FileNameAsk"), "rapor.docx", true) { Owner = window };
         prompt.Show();
