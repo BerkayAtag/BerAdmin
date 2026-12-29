@@ -44,6 +44,12 @@ internal static class Acceptance
         NoLocalPrompt();
         Tools();
         ChangingCommands(target);
+        // Windows went on posting to the hidden windows of this thread, which has not looked since the last page was closed.
+        // Such a queue takes 10,000 messages. When it is full, WPF cannot post its own last one and the process ends in an error.
+        var waited = 0;
+        System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage += (ref System.Windows.Interop.MSG _, ref bool _) => waited++;
+        Program.Pump(1000);
+        Console.WriteLine($"  {waited} window messages waited.");
     }
 
     private static T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();

@@ -36,16 +36,6 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
           dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- screenshots
-      - name: Show pictures (temporary)
-        if: always()
-        shell: pwsh
-        run: |
-          foreach ($name in 'psexec','uzak-bilgisayar') {
-            $file = "screenshots/$name.png"
-            if (!(Test-Path $file)) { continue }
-            $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $file).Path))
-            for ($i = 0; $i -lt $text.Length; $i += 4000) { "PIC $name " + $text.Substring($i, [Math]::Min(4000, $text.Length - $i)) }
-          }
       - name: Build the setup and the portable package
         shell: pwsh
         run: tools/Build-Release.ps1 -Output out
@@ -106,16 +96,6 @@ jobs:
         env:
           BERADMIN_SHOTS: ${{ runner.temp }}/screenshots
         run: dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- acceptance beradmin-target.lab.test "$env:RUNNER_TEMP/remoteadmin.txt"
-      - name: Show pictures (temporary)
-        if: always()
-        shell: pwsh
-        run: |
-          foreach ($name in 'gercek-psexec-hazir') {
-            $file = "$env:RUNNER_TEMP/screenshots/$name.png"
-            if (!(Test-Path $file)) { continue }
-            $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $file).Path))
-            for ($i = 0; $i -lt $text.Length; $i += 4000) { "PIC $name " + $text.Substring($i, [Math]::Min(4000, $text.Length - $i)) }
-          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
