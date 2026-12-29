@@ -391,6 +391,8 @@ internal static class Acceptance
             check("a failed download is reported and leaves nothing behind", message.Length > 0 && Directory.GetFiles(PsExec.Folder).SequenceEqual([place]));
             File.Copy(tool, Path.Combine(PsExec.Folder, "PsExec.exe"));
             check("a copy put there by hand is taken", Wait(PsExec.FindAsync()).Path?.EndsWith(@"\PsExec.exe") == true);
+            // The folder now holds a changed copy and a good one.
+            check("a bad copy does not hide a good one in a folder that is added", Wait(PsExec.AddAsync(PsExec.Folder)) == place && Wait(PsExec.FindAsync()).Path == place);
         }
         finally { Directory.Delete(PsExec.Folder, true); PsExec.Folder = folder; }
     }

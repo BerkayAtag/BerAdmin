@@ -60,34 +60,38 @@ internal static class PsExec
     }
 
     /// <summary>Looks into BerAdmin's folder and next to the program itself, where a file is easily put too.</summary>
-    public static Task<PsExecCopy> FindAsync() => Task.Run(() =>
+    public static Task<PsExecCopy> FindAsync() => Task.Run(() => First([Folder, AppContext.BaseDirectory], IsArchive));
+
+    /// <summary>Copies what the user chose, the program, Microsoft's ZIP or a folder with either, into BerAdmin's folder.</summary>
+    /// <returns>The copy to start.</returns>
+    public static Task<string> AddAsync(string source) => Task.Run(() =>
+    {
+        if (Directory.Exists(source))
+        {
+            var found = First([source], _ => true);
+            return found.Path ?? throw found.Refused ?? new PsExecRefused("PsExecNotInside", source);
+        }
+        try { return Place(source); }
+        catch (Exception e) when (IsFileTrouble(e)) { throw new PsExecRefused("PsExecUnreadable", source, e.Message); }
+    });
+
+    /// <summary>The first good one. What is refused does not stand in the way of the next.</summary>
+    /// <param name="copy">Which files are copied into BerAdmin's folder first; the others are used where they are.</param>
+    private static PsExecCopy First(string[] folders, Func<string, bool> copy)
     {
         PsExecRefused? refused = null;
-        foreach (var folder in new[] { Folder, AppContext.BaseDirectory })
+        foreach (var folder in folders)
             foreach (var candidate in Candidates(folder))
                 try
                 {
-                    if (IsArchive(candidate)) return new(Place(candidate));
+                    if (copy(candidate)) return new(Place(candidate));
                     Check(candidate, candidate);
                     return new(candidate);
                 }
                 catch (PsExecRefused e) { refused ??= e; }
                 catch (Exception e) when (IsFileTrouble(e)) { refused ??= new("PsExecUnreadable", candidate, e.Message); }
-        return new PsExecCopy(null, refused);
-    });
-
-    /// <summary>Copies a file that the user chose, the program or Microsoft's ZIP, into BerAdmin's folder.</summary>
-    /// <returns>The copy to start.</returns>
-    public static Task<string> AddAsync(string source) => Task.Run(() =>
-    {
-        try
-        {
-            // A folder dropped onto the window will do as well.
-            if (!Directory.Exists(source)) return Place(source);
-            return Place(Candidates(source) is [var first, ..] ? first : throw new PsExecRefused("PsExecNotInside", source));
-        }
-        catch (Exception e) when (IsFileTrouble(e)) { throw new PsExecRefused("PsExecUnreadable", source, e.Message); }
-    });
+        return new(null, refused);
+    }
 
     /// <returns>The copy to start.</returns>
     public static async Task<string> DownloadAsync(CancellationToken cancellation, string package = Package)
