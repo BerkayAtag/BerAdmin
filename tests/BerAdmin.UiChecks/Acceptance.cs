@@ -29,18 +29,6 @@ internal static class Acceptance
         check = report;
         // The step runs in PowerShell 7. Its module path would follow into every Windows PowerShell window opened from here.
         Environment.SetEnvironmentVariable("PSModulePath", null);
-        if (Environment.GetEnvironmentVariable("BERADMIN_ONLY") is { Length: > 0 } psExec)
-        {
-            var app = new App();
-            app.InitializeComponent();
-            App.SetLanguage(true);
-            App.Accounts.Save(null, AccountName, Environment.MachineName, "remoteadmin", File.ReadAllText(passwordFile).Trim());
-            account = App.Accounts.Find(AccountName)!;
-            tool = psExec;
-            FreeConsole();
-            Forbidden(target);
-            return;
-        }
         ThroughTheWindow(target, File.ReadAllText(passwordFile).Trim());
         tool = Wait(PsExec.FindAsync()).Path ?? throw new InvalidOperationException("PsExec did not arrive.");
         Forged();
