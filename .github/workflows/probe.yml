@@ -4,7 +4,11 @@ on:
     branches: [claude/project-thread-hp17kq]
 jobs:
   ui:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -12,14 +16,43 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - shell: pwsh
-        run: dotnet run --project tests/BerAdmin.UiChecks -c Release -- "$env:RUNNER_TEMP/screenshots"
-      - if: always()
-        shell: pwsh
         run: |
-          foreach ($name in 'sonlandir', 'islemler', 'islemler-system') {
-            $file = "$env:RUNNER_TEMP/screenshots/$name.png"
-            if (!(Test-Path $file)) { "missing $name"; continue }
-            $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
-            "PNG $name $($text.Length)"
-            for ($i = 0; $i -lt $text.Length; $i += 4000) { 'B64 ' + $text.Substring($i, [Math]::Min(4000, $text.Length - $i)) }
+          dotnet build tests/BerAdmin.UiChecks -c Release
+          $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $rule = { param($action, $who, $path) "<FilePathRule Id='$([guid]::NewGuid())' Name='x' Description='' UserOrGroupSid='$who' Action='$action'><Conditions><FilePathCondition Path='$path'/></Conditions></FilePathRule>" }
+          $xml = "<AppLockerPolicy Version='1'><RuleCollection Type='Exe' EnforcementMode='Enabled'>" + (& $rule Allow S-1-1-0 '*') + (& $rule Deny $me '%SYSTEM32%\WindowsPowerShell\v1.0\powershell.exe') + "</RuleCollection></AppLockerPolicy>"
+          Set-Content "$env:RUNNER_TEMP\on.xml" $xml
+          Set-Content "$env:RUNNER_TEMP\off.xml" "<AppLockerPolicy Version='1'><RuleCollection Type='Exe' EnforcementMode='NotConfigured'></RuleCollection></AppLockerPolicy>"
+          function Denied { try { & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command exit; $false } catch { Write-Host "$_"; $true } }
+          function Look($label, $seconds) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            while ($clock.Elapsed.TotalSeconds -lt $seconds) { if (Denied) { "== ${label}: denied after $($clock.Elapsed.TotalSeconds) s"; return }; Start-Sleep 2 }
+            "== ${label}: still allowed"
           }
+          $helper = Start-Process "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -PassThru -NoNewWindow -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', "Set-AppLockerPolicy -XmlPolicy '$env:RUNNER_TEMP\on.xml'; Start-Service AppIDSvc; 'policy set'; while (!(Test-Path '$env:RUNNER_TEMP\done')) { Start-Sleep 1 }; Set-AppLockerPolicy -XmlPolicy '$env:RUNNER_TEMP\off.xml'; 'policy gone'"
+          Start-Sleep 8
+          sc.exe query appidsvc
+          reg.exe query HKLM\SOFTWARE\Policies\Microsoft\Windows\SrpV2 /s
+          Look 'as it is' 30
+          gpupdate.exe /target:computer /force
+          Look 'after gpupdate' 40
+          schtasks.exe /run /tn '\Microsoft\Windows\AppID\PolicyConverter'
+          Look 'after the converter' 40
+          sc.exe stop appidsvc; Start-Sleep 5; sc.exe start appidsvc
+          Look 'after a restart of the service' 60
+          Get-ChildItem "$env:SystemRoot\System32\AppLocker" -Recurse -ErrorAction Continue | Format-Table FullName, Length, LastWriteTime | Out-String -Width 200
+          Get-WinEvent -LogName 'Microsoft-Windows-AppLocker/EXE and DLL' -MaxEvents 8 -ErrorAction Continue | Format-List TimeCreated, Id, Message | Out-String -Width 200
+          Set-Content "$env:RUNNER_TEMP\done" x
+          $helper.WaitForExit(60000)
+          Start-Sleep 10
+          Look 'afterwards' 10
+          exit 0
+      - shell: pwsh
+        run: tests/Initialize-AcceptanceTarget.ps1 -Name beradmin-target.lab.test
+      - shell: pwsh
+        run: |
+          Invoke-WebRequest https://download.sysinternals.com/files/PSTools.zip -OutFile "$env:RUNNER_TEMP\tools.zip"
+          Expand-Archive "$env:RUNNER_TEMP\tools.zip" "$env:RUNNER_TEMP\tools"
+          $env:BERADMIN_ONLY = "$env:RUNNER_TEMP\tools\PsExec64.exe"
+          & $env:BERADMIN_ONLY -accepteula -nobanner cmd.exe /c exit
+          dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- acceptance beradmin-target.lab.test "$env:RUNNER_TEMP/remoteadmin.txt"

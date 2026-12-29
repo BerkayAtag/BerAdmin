@@ -29,6 +29,18 @@ internal static class Acceptance
         check = report;
         // The step runs in PowerShell 7. Its module path would follow into every Windows PowerShell window opened from here.
         Environment.SetEnvironmentVariable("PSModulePath", null);
+        if (Environment.GetEnvironmentVariable("BERADMIN_ONLY") is { Length: > 0 } psExec)
+        {
+            var app = new App();
+            app.InitializeComponent();
+            App.SetLanguage(true);
+            App.Accounts.Save(null, AccountName, Environment.MachineName, "remoteadmin", File.ReadAllText(passwordFile).Trim());
+            account = App.Accounts.Find(AccountName)!;
+            tool = psExec;
+            FreeConsole();
+            Forbidden(target);
+            return;
+        }
         ThroughTheWindow(target, File.ReadAllText(passwordFile).Trim());
         tool = Wait(PsExec.FindAsync()).Path ?? throw new InvalidOperationException("PsExec did not arrive.");
         Forged();
@@ -740,7 +752,7 @@ internal static class Acceptance
                     (HandoffKind.CommandPrompt, "winrshost", Prompt, Prompted));
                 if (!signedIn) continue;
                 using var plain = Launcher(signedIn, winRm: true, port == 5986, withoutPowerShell: true);
-                Shells(target, $"over {port} without this computer's PowerShell", plain, true, (HandoffKind.PowerShell, "winrshost", Where, "winrshost "));
+                Shells(target, $"over {port} without this computer's PowerShell", plain, true, (HandoffKind.PowerShell, "winrshost", Where, "cmd " + Environment.UserName));
             }
         }
     }
@@ -1006,7 +1018,7 @@ internal static class Acceptance
 
         // One PowerShell for both changes: it is running already when the rule comes that forbids the next one.
         using var rules = Process.Start(new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe"), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-            $"$ErrorActionPreference = 'Stop'; Set-AppLockerPolicy -XmlPolicy '{At("on.xml")}'; Start-Service AppIDSvc; while (!(Test-Path '{At("done")}')) {{ Start-Sleep 1 }}; Set-AppLockerPolicy -XmlPolicy '{At("off.xml")}'"])
+            $"$ErrorActionPreference = 'Stop'; Set-AppLockerPolicy -XmlPolicy '{At("on.xml")}'; gpupdate.exe /target:computer /force | Out-Null; Start-Service AppIDSvc; while (!(Test-Path '{At("done")}')) {{ Start-Sleep 1 }}; Set-AppLockerPolicy -XmlPolicy '{At("off.xml")}'"])
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true })!;
         System.ComponentModel.Win32Exception? refused = null;
         bool IsForbidden()
