@@ -45,6 +45,7 @@ internal static class Separate
             return outcome;
         }
 
+        if (Environment.GetEnvironmentVariable("BERADMIN_PROBE") is { Length: > 0 } victims) { Try(target, Account("remoteadmin", password), computer => Probe(computer, target, password, address, tool, victims)); return; }
         check("the current user is not let in", Try(target, null).StartsWith("SignIn"));
         check("a wrong password is named", Try(target, Account("remoteadmin", "wrong")) == "SignInWrong");
         check("an unknown user is named", Try(target, Account("nobody-here", password)) == "SignInWrong");
@@ -56,6 +57,24 @@ internal static class Separate
         Consoles(check, target, password);
         Windows(check, target, address, password, tool);
         check("the current user is still not let in", Try(target, null).StartsWith("SignIn"));
+    }
+
+    private static void Probe(RemoteComputer computer, string target, string password, string address, string tool, string victims)
+    {
+        void Say(string what, Func<string> work) { try { Console.WriteLine($"  PROBE {what}: {work()}"); } catch (Exception e) { Console.WriteLine($"  PROBE {what}: {e.GetType().Name} {e.HResult:X8} {ConnectedComputerExtensions.Explain(e)}"); } }
+        Say("privileges", () => Ask(computer, "whoami /priv").Text);
+        foreach (var victim in victims.Split(',').Select(int.Parse))
+        {
+            Say("owner", () => Ask(computer, $"(Get-Process -Id {victim} -IncludeUserName | ForEach-Object {{ $_.UserName + ' ' + $_.ProcessName + ' ' + $_.SessionId }})").Text);
+            Say("end " + victim, () => Ask(computer, TargetLists.EndProcess(victim, "PING")).ToString());
+            Say("left " + victim, () => Ask(computer, $"@(Get-Process | Where-Object Id -eq {victim}).Count").Text);
+        }
+        var file = Path.Combine(Path.GetTempPath(), "belge ğüş.docx");
+        File.WriteAllBytes(file, new byte[300_000]);
+        foreach (var folder in new[] { @"C:\", @"C:\Users\runneradmin\Desktop", @"C:\Program Files", @"C:\Windows\Temp" })
+            Say("send to " + folder, () => Task.Run(() => computer.FilesAsync(there => FileWork.Copy([file], computer.Share(folder), null, CancellationToken.None, there: there), CancellationToken.None)).GetAwaiter().GetResult() + " file");
+        foreach (var kind in new[] { HandoffKind.PowerShell, HandoffKind.CommandPrompt })
+            Say(kind.ToString(), () => { using var launcher = new WindowsClientLauncher(new(target, "remoteadmin", () => password), tool); Task.Run(() => launcher.StartAsync(kind, new(target, IPAddress.Parse(address)), CancellationToken.None)).GetAwaiter().GetResult(); return "started"; });
     }
 
     private static RemoteAnswer Ask(RemoteComputer computer, string body, IProgress<string>? live = null, CancellationToken cancellation = default) =>
