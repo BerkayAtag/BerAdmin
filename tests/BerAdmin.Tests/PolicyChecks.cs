@@ -93,7 +93,7 @@ internal static class PolicyChecks
             Equals(objects.Rows[1][At(TargetLists.PolicyObjects, "LinkEnforced")], new Word("AnswerYes")));
 
         string[][] records = [
-            ["class=RSOP_GPO", "path=RSOP_GPO.id=\"LocalGPO\"", "id=LocalGPO", "name=Local Group Policy", "enabled=True", "accessDenied=False", "filterAllowed=True", "version=65537"],
+            ["class=RSOP_GPO", "path=RSOP_GPO.id=\"LocalGPO\"", "id=LocalGPO", "name=Local Group Policy", "enabled=True", "accessDenied=False", "filterAllowed=True", "version=131073"],
             ["class=RSOP_GPO", "path=RSOP_GPO.id=\"Other\"", "id=Other", "name=Other", "enabled=True", "accessDenied=True", "filterAllowed=True", "version=3"],
             ["class=RSOP_GPLink", "path=x", "GPO=RSOP_GPO.id=\"LocalGPO\"", "SOM=RSOP_SOM.id=\"Local\",reason=1", "appliedOrder=1", "linkOrder=1", "enabled=True", "noOverride=False"],
             ["class=RSOP_RegistryPolicySetting", "path=x", "GPOID=LocalGPO", "name=NoAutoUpdate", "precedence=1", @"registryKey=Software\Policies\Microsoft\Windows\WindowsUpdate\AU", "value=1,0,0,0", "valueName=NoAutoUpdate", "valueType=4"],
@@ -104,7 +104,12 @@ internal static class PolicyChecks
         var read = TargetLists.ComputerPolicies.Parse(refusedJson);
         check("Windows' own records take the place of a report", read.Rows.Length == 3 && read.Empty is null && Row(read, "NoAutoUpdate")[2] is "1" && Row(read, "Text")[2] is "t=x" &&
             Row(read, "NoAutoUpdate")[3] is "Local Group Policy" && Row(read, "MinimumPasswordAge")[2] is string age && age.Contains("Setting: 2"));
-        check("objects out of the records", TargetLists.PolicyObjects.Parse(refusedJson).Rows is [var local, var other] && Equals(local[2], new Word("GpoApplied")) && local[3] is "Local" && Equals(other[2], new Word("GpoDenied")));
+        check("objects out of the records", TargetLists.PolicyObjects.Parse(refusedJson).Rows is [var local, var other] && Equals(local[2], new Word("GpoApplied")) && local[3] is "Local" && Equals(other[2], new Word("GpoDenied")) &&
+            local[At(TargetLists.PolicyObjects, "VersionDomain")] is "1");
+        ListRow[] Recorded(string account, params string[][] values) => TargetLists.PolicyObjects.Parse(Answer(Part(account, "", "ERROR: Access Denied.", values))).Rows;
+        check("a user has the other half of the version", Recorded(@"CORP\ali", records[0], records[2]) is [var mine] && mine[At(TargetLists.PolicyObjects, "VersionDomain")] is "2" && Equals(mine[2], new Word("GpoApplied")));
+        check("an object that has nothing for computers is empty there", Recorded("", ["class=RSOP_GPO", "path=RSOP_GPO.id=\"U\"", "id=U", "name=Users only", "enabled=True", "accessDenied=False", "filterAllowed=True", "version=131072"],
+            ["class=RSOP_GPLink", "path=x", "GPO=RSOP_GPO.id=\"U\"", "SOM=RSOP_SOM.id=\"corp\",reason=1", "appliedOrder=0", "linkOrder=1", "enabled=True", "noOverride=False"]) is [var nothing] && Equals(nothing[2], new Word("GpoEmpty")));
 
         var templates = Directory.CreateTempSubdirectory("beradmin-admx-").FullName;
         try

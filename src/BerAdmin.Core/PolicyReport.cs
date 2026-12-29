@@ -81,9 +81,10 @@ public sealed record PolicyReport(string Machine, PolicyScope[] Scopes)
                 throw new FormatException("Incomplete policy report.");
             return new(answer.Machine, answer.Reports.Select(p =>
             {
-                var (settings, objects) = p.Xml.Length > 0 ? FromReport(Unpack(p.Xml)) : FromRecords(p.Found);
+                var user = !string.IsNullOrEmpty(p.Account);
+                var (settings, objects) = p.Xml.Length > 0 ? FromReport(Unpack(p.Xml)) : FromRecords(p.Found, user);
                 // The report has the names of the policies; the records only have the registry values behind them.
-                if (p.Xml.Length == 0 && settings.Length > 0 && Names?.Invoke() is { } names) settings = names.Name(settings, user: !string.IsNullOrEmpty(p.Account));
+                if (p.Xml.Length == 0 && settings.Length > 0 && Names?.Invoke() is { } names) settings = names.Name(settings, user);
                 // A refusal matters only where nothing was found another way.
                 return new PolicyScope(p.Account ?? "", settings, objects, settings.Length + objects.Length > 0 ? "" : p.Said ?? "");
             }).ToArray());
@@ -185,8 +186,10 @@ public sealed record PolicyReport(string Machine, PolicyScope[] Scopes)
 
     // ----- What Windows recorded itself, without gpresult.
 
-    private static (PolicySetting[], PolicyObject[]) FromRecords(string?[]?[] found)
+    private static (PolicySetting[], PolicyObject[]) FromRecords(string?[]?[] found, bool user)
     {
+        // One number counts the changes of both halves: the upper 16 bits for users, the lower ones for computers.
+        string Version(string both) => uint.TryParse(both, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0xffff ? (user ? number >> 16 : number & 0xffff).ToString(CultureInfo.InvariantCulture) : both;
         var records = found.Select(values => (values ?? throw new FormatException("Invalid policy record.")).OfType<string>().Select(v => v.Split('=', 2))
             .Where(v => v.Length == 2).GroupBy(v => v[0], StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First()[1], StringComparer.OrdinalIgnoreCase)).ToArray();
         static string Get(Dictionary<string, string> record, string name) => record.GetValueOrDefault(name, "").Trim();
@@ -202,10 +205,10 @@ public sealed record PolicyReport(string Machine, PolicyScope[] Scopes)
             {
                 var order = Number(Get(link, "appliedOrder"));
                 var result = !Is(gpo, "enabled", true) ? "GpoDisabled" : !Is(link, "enabled", true) ? "GpoLinkDisabled" : Is(gpo, "accessDenied", false) ? "GpoDenied"
-                    : !Is(gpo, "filterAllowed", true) ? "GpoFiltered" : Get(gpo, "version") == "0" ? "GpoEmpty" : order > 0 || link.Count == 0 ? "GpoApplied" : "GpoSkipped";
+                    : !Is(gpo, "filterAllowed", true) ? "GpoFiltered" : Get(gpo, "version") == "0" ? "GpoEmpty" : order > 0 || link.Count == 0 ? "GpoApplied" : Version(Get(gpo, "version")) == "0" ? "GpoEmpty" : "GpoSkipped";
                 var place = Regex.Match(Get(link, "SOM"), "id=\"(.*?)\"").Groups[1].Value;
                 return new PolicyObject(Get(gpo, "id"), Get(gpo, "name"), "", result, place, order, Number(Get(link, "linkOrder")), Is(link, "noOverride", false), "",
-                    Get(gpo, "filterId"), "", Get(gpo, "version"), "");
+                    Get(gpo, "filterId"), "", Version(Get(gpo, "version")), "");
             });
         }).ToArray();
 
