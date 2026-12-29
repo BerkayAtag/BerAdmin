@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -71,6 +72,18 @@ internal static class Ui
         var unit = 0;
         for (; bytes >= 1000 && unit < units.Length - 1; unit++) bytes /= 1024;
         return bytes.ToString(unit == 0 || bytes >= 100 ? "0" : bytes >= 10 ? "0.#" : "0.##", culture) + " " + units[unit];
+    }
+
+    /// <summary>Puts other rows into a table and keeps the order that the user chose by clicking a heading, with its arrow.</summary>
+    public static void Fill(DataGrid grid, System.Collections.IEnumerable rows)
+    {
+        var sorting = grid.Items.SortDescriptions.ToArray();
+        grid.ItemsSource = rows;
+        foreach (var sort in sorting)
+        {
+            grid.Items.SortDescriptions.Add(sort);
+            foreach (var column in grid.Columns.Where(c => c.SortMemberPath == sort.PropertyName)) column.SortDirection = sort.Direction;
+        }
     }
 
     /// <summary>The element around the one that was clicked.</summary>

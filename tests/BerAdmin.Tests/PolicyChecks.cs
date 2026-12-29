@@ -88,6 +88,7 @@ internal static class PolicyChecks
             Result("Kapalı bağlantı") == "GpoLinkDisabled" && Result("Kapalı") == "GpoDisabled");
         check("objects in the order in which they were applied", (string?)objects.Rows[0][0] == "Default Domain Policy" && (string?)objects.Rows[1][0] == "Masaüstü ayarları" && Equals(objects.Rows[0][1], new Word("ScopeComputer")) &&
             objects.Rows.Any(r => (r[1] as string) == @"CORP\ayse"));
+        check("every column of every kind can be sorted", new[] { policies.Rows, objects.Rows }.All(rows => rows.Length > 1 && Enumerable.Range(0, rows[0].Cells.Length).All(i => rows.Select(r => r.Sort[i]).Order().ToArray().Length == rows.Length)));
         check("link, filter and areas of an object", (string?)objects.Rows[0][3] == "corp.example" && (string?)objects.Rows[0][5] == @"NT AUTHORITY\Authenticated Users" && (string?)objects.Rows[0][6] == "Registry, Security" &&
             Equals(objects.Rows[1][At(TargetLists.PolicyObjects, "LinkEnforced")], new Word("AnswerYes")));
 

@@ -453,6 +453,7 @@ internal static class Program
             Until(() => tools.List.Grid.Items.Count > 0, 10);
             Check("list opens: " + tool.Id, tools.List.IsVisible && !tools.Overview.IsVisible && computer.Bodies[^1] == list.Body && tools.List.Grid.Columns.Count == list.Columns.Count(c => !c.Detail) &&
                 tools.List.Grid.Items.Count >= 3 && tools.List.State.Text.StartsWith(FakeComputer.Name) && tools.List.Heading.Text == App.Text("Tool_" + tool.Id));
+            Sorted(tools.List);
             if (list == TargetLists.Applications) Applications(tools.List, shot);
             if (list == TargetLists.Processes) Processes(tools.List, shot);
             if (list == TargetLists.Devices) Devices(tools.List, shot);
@@ -527,10 +528,31 @@ internal static class Program
         App.SetLanguage(false);
     }
 
+    /// <summary>Every heading can be clicked, whatever stands below it; the list opens in its own order.</summary>
+    private static void Sorted(ListPanel panel)
+    {
+        var sorting = panel.Grid.Items.SortDescriptions;
+        var own = sorting.Count == 0;
+        var rows = panel.Grid.Items.Cast<ListRow>().ToArray();
+        foreach (var column in panel.Grid.Columns)
+        {
+            sorting.Clear();
+            sorting.Add(new(column.SortMemberPath, System.ComponentModel.ListSortDirection.Descending));
+            Pump(20);
+            own &= panel.Grid.Items.Cast<ListRow>().ToHashSet().SetEquals(rows);
+        }
+        panel.Search.Text = " ";
+        own &= sorting.Count == 1 && panel.Grid.Columns[^1].SortDirection == System.ComponentModel.ListSortDirection.Descending;
+        panel.Search.Text = "";
+        sorting.Clear();
+        panel.Grid.Columns[^1].SortDirection = null;
+        Check("each column can be sorted", own && panel.Grid.Items.Cast<ListRow>().SequenceEqual(rows));
+    }
+
     private static void Processes(ListPanel panel, Action<string> shot)
     {
         Check("nothing can be ended before a row is chosen", panel.End.IsVisible && !panel.End.IsEnabled);
-        panel.Grid.Items.SortDescriptions.Add(new("[1]", System.ComponentModel.ListSortDirection.Ascending));
+        panel.Grid.Items.SortDescriptions.Add(new(panel.Grid.Columns[1].SortMemberPath, System.ComponentModel.ListSortDirection.Ascending));
         Pump(200);
         Check("numbers are sorted as numbers", panel.Grid.Items.Cast<ListRow>().Select(r => (decimal)r[1]!).ToArray() is [3312m, 5880m, 7044m, 9120m]);
         Check("a process number has no separators", Find<TextBlock>(panel.Grid).Any(t => t.Text == "3312"));

@@ -37,6 +37,8 @@ public partial class ListPanel : UserControl
         (this.computer, this.tool, this.list, listing) = (computer, tool, list, null);
         Search.Text = "";
         Hidden.IsChecked = false;
+        // Each list comes in an order of its own; the one chosen for the last list means nothing here.
+        Grid.Items.SortDescriptions.Clear();
         var hidden = list == TargetLists.Applications ? "ShowHiddenApps" : list == TargetLists.ComputerPolicies || list == TargetLists.UserPolicies ? "ShowOverruled" : null;
         Hidden.Visibility = hidden is null ? Visibility.Collapsed : Visibility.Visible;
         if (hidden is not null) Hidden.SetResourceReference(ContentControl.ContentProperty, hidden);
@@ -99,7 +101,7 @@ public partial class ListPanel : UserControl
             if (column.Detail) continue;
             Grid.Columns.Add(new DataGridTextColumn
             {
-                Header = App.Text(column.Key), Width = new DataGridLength(column.Width), SortMemberPath = $"[{i}]",
+                Header = App.Text(column.Key), Width = new DataGridLength(column.Width), SortMemberPath = $"Sort[{i}]",
                 Binding = new Binding($"[{i}]") { ConverterCulture = Culture, StringFormat = Format(column) },
                 // A value of several lines is cut to its first; the details show it whole.
                 ElementStyle = Line
@@ -121,10 +123,7 @@ public partial class ListPanel : UserControl
     private void Filter()
     {
         var shown = Shown;
-        // Keeps the order the user chose by clicking a heading.
-        var sorting = Grid.Items.SortDescriptions.ToArray();
-        Grid.ItemsSource = shown;
-        foreach (var sort in sorting) Grid.Items.SortDescriptions.Add(sort);
+        Ui.Fill(Grid, shown);
         if (listing is { Rows.Length: 0, Empty: { } why }) State.Text = (App.Text(why) + " " + listing.Said).Trim();
         else if (listing is not null) State.Text = string.Format(App.Text("ListCount"), listing.Machine, shown.Length, listing.Rows.Length);
         else if (active is null) State.Text = "";

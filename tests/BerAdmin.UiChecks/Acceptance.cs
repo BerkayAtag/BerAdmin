@@ -73,6 +73,8 @@ internal static class Acceptance
         var app = new App();
         app.InitializeComponent();
         app.ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
+        // Otherwise the app would show a message that nobody closes here.
+        app.DispatcherUnhandledException += (_, e) => { check("no unhandled error: " + e.Exception, false); e.Handled = true; };
         App.SetLanguage(true);
         var window = new MainWindow { Width = 1280, Height = 1000, Left = 0, Top = 0 };
         window.Show();

@@ -27,6 +27,8 @@ public partial class App : Application
         // One failed action should not take the window, its session log and any running command with it.
         DispatcherUnhandledException += (_, error) =>
         {
+            // The checks collect errors themselves; nobody would close the message there.
+            if (error.Handled) return;
             error.Handled = true;
             MessageBox.Show(Text("UnexpectedError") + Environment.NewLine + Environment.NewLine + error.Exception.Message,
                 "BerAdmin", MessageBoxButton.OK, MessageBoxImage.Warning);

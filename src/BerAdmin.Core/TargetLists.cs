@@ -11,12 +11,11 @@ namespace BerAdmin.Core;
 public sealed record ListColumn(string Key, double Width = 140, bool Number = false, bool Id = false, bool Detail = false);
 
 /// <summary>A value that BerAdmin itself puts into a list, so it follows the language.</summary>
-public sealed record Word(string Key) : IComparable
+public sealed record Word(string Key)
 {
     /// <summary>Set by the app, which has the texts.</summary>
     public static Func<string, string> Translate { get; set; } = key => key;
     public override string ToString() => Translate(Key);
-    public int CompareTo(object? other) => string.Compare(ToString(), other?.ToString(), StringComparison.CurrentCultureIgnoreCase);
 }
 
 /// <param name="Hidden">Shown only on request.</param>
@@ -24,6 +23,13 @@ public sealed record ListRow(object?[] Cells, bool Hidden = false)
 {
     /// <summary>For the grid, which binds its columns by position.</summary>
     public object? this[int column] => Cells[column];
+    /// <summary>The same for sorting: Windows' own texts and BerAdmin's words share a column, and only like can be compared with like.</summary>
+    public SortKeys Sort => new(Cells);
+
+    public readonly record struct SortKeys(object?[] Cells)
+    {
+        public object? this[int column] => Cells[column] is Word word ? word.ToString() : Cells[column];
+    }
 }
 
 /// <summary>A complete answer and the target's name as it reports it itself.</summary>

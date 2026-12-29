@@ -141,9 +141,7 @@ public partial class FilesPanel : UserControl
         var words = Search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var shown = (entries ?? []).Where(e => (Protected.IsChecked == true || !e.IsProtected) &&
             words.All(w => Culture.CompareInfo.IndexOf(e.Name, w, CompareOptions.IgnoreCase) >= 0)).Select(e => new FileRow(e, Culture)).ToArray();
-        var sorting = Grid.Items.SortDescriptions.ToArray();
-        Grid.ItemsSource = shown;
-        foreach (var sort in sorting) Grid.Items.SortDescriptions.Add(sort);
+        Ui.Fill(Grid, shown);
         if (entries is not null && working is null)
             State.Text = string.Format(Culture, App.Text("FilesCount"), shown.Count(r => r.Entry.IsFolder), shown.Count(r => !r.Entry.IsFolder), Ui.Bytes(shown.Sum(r => (double)(r.Entry.Size ?? 0)), Culture));
         Ready();
