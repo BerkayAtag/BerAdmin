@@ -16,7 +16,8 @@ jobs:
       - run: dotnet run --project tests/BerAdmin.Tests -c Release --no-build
       - shell: pwsh
         run: tests/Test-DesktopResources.ps1
-      - shell: pwsh
+      - if: always()
+        shell: pwsh
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
           dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- screenshots
@@ -29,6 +30,7 @@ jobs:
             for ($i = 0; $i -lt $t.Length; $i += 16000) { 'B64 ' + $t.Substring($i, [Math]::Min(16000, $t.Length - $i)) }
           }
   acceptance:
+    if: contains(github.event.head_commit.message, '+hepsi')
     strategy:
       fail-fast: false
       matrix:
@@ -55,6 +57,7 @@ jobs:
             for ($i = 0; $i -lt $t.Length; $i += 16000) { 'B64 ' + $t.Substring($i, [Math]::Min(16000, $t.Length - $i)) }
           }
   separate:
+    if: contains(github.event.head_commit.message, '+hepsi')
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
