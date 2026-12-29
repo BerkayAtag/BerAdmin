@@ -57,7 +57,7 @@ public static class RemotePath
 /// <summary>What the Files page does, on folders as this program reaches them.</summary>
 public static class FileWork
 {
-    /// <summary>The name of a file while it is copied: one that nobody else has, so nothing that is there can be lost.</summary>
+    /// <summary>The name of a file while it is copied over another one: nobody else has it, so nothing that is there can be lost.</summary>
     private static string Unfinished(string path) => Path.Combine(Path.GetDirectoryName(path)!, Guid.NewGuid().ToString("N") + ".beradmin-part");
 
     /// <summary>Folders first, each by name.</summary>
@@ -73,8 +73,9 @@ public static class FileWork
         sources.Select(Path.GetFileName).OfType<string>().Where(name => Path.Exists(Path.Combine(folder, name))).ToArray();
 
     /// <summary>
-    /// Copies files and whole folders. A file appears under its name only when it is complete, so a copy that was stopped or
-    /// failed leaves the file that was there before as it is.
+    /// Copies files and whole folders. A new file is written under its own name, the way File Explorer does it: scanners and
+    /// rules of a company watch for files that come under an odd name and are renamed. Where a file is replaced, the copy
+    /// takes its place only when it is complete, so one that was stopped or failed leaves the old file as it is.
     /// </summary>
     /// <param name="here">Opens what is copied, <paramref name="there"/> what it becomes: the two sides can belong to different accounts.</param>
     /// <returns>The number of files.</returns>
@@ -95,13 +96,17 @@ public static class FileWork
             var (from, to, _) = files[i];
             var name = Path.GetFileName(from);
             progress?.Report(new(name, i, files.Count, bytes, all));
-            var part = Unfinished(to);
+            var part = to;
             FileStream? read = null, write = null;
             try
             {
                 var changed = default(DateTime);
-                here(() => { read = new(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); changed = File.GetLastWriteTimeUtc(from); });
-                there(() => write = new(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1));
+                here(() => Patiently(() => { read = new(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); changed = File.GetLastWriteTimeUtc(from); }, cancellation));
+                there(() => Patiently(() =>
+                {
+                    part = File.Exists(to) ? Unfinished(to) : to;
+                    write = new(part, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1);
+                }, cancellation));
                 for (int count; (count = read!.Read(buffer)) > 0;)
                 {
                     cancellation.ThrowIfCancellationRequested();
@@ -109,24 +114,39 @@ public static class FileWork
                     bytes += count;
                     progress?.Report(new(name, i, files.Count, bytes, all));
                 }
+                // Through the open file: once it is closed, a scanner may be the next to have it open.
+                try { File.SetLastWriteTimeUtc(write!.SafeFileHandle, changed); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The date is not worth the copy. */ }
                 write!.Dispose();
-                there(() =>
+                if (part != to) there(() => Patiently(() =>
                 {
-                    File.SetLastWriteTimeUtc(part, changed);
                     if (File.Exists(to)) File.SetAttributes(to, FileAttributes.Normal);
                     File.Move(part, to, overwrite: true);
-                });
+                }, cancellation));
             }
             catch
             {
                 write?.Dispose();
-                if (write is not null) try { there(() => File.Delete(part)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* No longer in reach. */ }
+                if (write is not null) try { there(() => Patiently(() => File.Delete(part), CancellationToken.None)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* No longer in reach. */ }
                 throw;
             }
             finally { read?.Dispose(); }
         }
         progress?.Report(new("", files.Count, files.Count, all, all));
         return files.Count;
+    }
+
+    /// <summary>
+    /// A virus scanner opens a file the moment it appears and keeps others out until it is done. Windows then says that the
+    /// file is in use or that access is denied; both pass within seconds.
+    /// </summary>
+    private static void Patiently(Action work, CancellationToken cancellation)
+    {
+        for (var wait = 100; ; wait *= 2)
+            try { work(); return; }
+            catch (Exception e) when (wait <= 1600 && (e is UnauthorizedAccessException || e is IOException && (e.HResult & 0xffff) is 32 or 33))
+            {
+                if (cancellation.WaitHandle.WaitOne(wait)) cancellation.ThrowIfCancellationRequested();
+            }
     }
 
     /// <summary>Links to other folders are left out: following them could go round in circles or leave the folder.</summary>
@@ -151,8 +171,11 @@ public static class FileWork
     {
         // A change of capital letters only is the same name to Windows.
         if (Path.Exists(next) && !path.Equals(next, StringComparison.OrdinalIgnoreCase)) throw new IOException("It exists already.", unchecked((int)0x800700B7));
-        if (Directory.Exists(path)) Directory.Move(path, next);
-        else File.Move(path, next);
+        Patiently(() =>
+        {
+            if (Directory.Exists(path)) Directory.Move(path, next);
+            else File.Move(path, next);
+        }, CancellationToken.None);
     }
 
     /// <summary>For good: a network share has no recycle bin. A link goes, what it leads to stays.</summary>

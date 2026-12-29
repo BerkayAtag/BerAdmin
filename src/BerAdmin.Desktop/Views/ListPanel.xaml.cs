@@ -22,9 +22,13 @@ public partial class ListPanel : UserControl
     private CancellationTokenSource? active;
     public event Action? Closed;
 
+    /// <summary>Which processes to end, asked with the chosen one and all of the same program. Replaced in checks, where nobody answers.</summary>
+    internal Func<string, int, int[], string, int[]> AskEnd { get; set; }
+
     public ListPanel()
     {
         InitializeComponent();
+        AskEnd = (name, id, same, on) => EndWindow.Ask(Window.GetWindow(this), name, id, same, on);
         App.LanguageChanged += Render;
     }
 
@@ -42,7 +46,7 @@ public partial class ListPanel : UserControl
         var hidden = list == TargetLists.Applications ? "ShowHiddenApps" : list == TargetLists.ComputerPolicies || list == TargetLists.UserPolicies ? "ShowOverruled" : null;
         Hidden.Visibility = hidden is null ? Visibility.Collapsed : Visibility.Visible;
         if (hidden is not null) Hidden.SetResourceReference(ContentControl.ContentProperty, hidden);
-        End.Visibility = list == TargetLists.Processes ? Visibility.Visible : Visibility.Collapsed;
+        End.Visibility = EndItem.Visibility = list == TargetLists.Processes ? Visibility.Visible : Visibility.Collapsed;
         Render();
         return ReadAsync();
     }
@@ -59,7 +63,8 @@ public partial class ListPanel : UserControl
         Stop();
         using var run = new CancellationTokenSource();
         active = run;
-        Reload.IsEnabled = Copy.IsEnabled = End.IsEnabled = false;
+        Reload.IsEnabled = Copy.IsEnabled = false;
+        Choosable();
         // Group Policy works out its report anew each time, which takes longer than reading a list.
         State.Text = App.Text(wanted.Body.Contains("gpresult") ? "PoliciesReading" : "ListReading");
         string outcome;
@@ -84,6 +89,7 @@ public partial class ListPanel : UserControl
                 active = null;
                 Reload.IsEnabled = true;
                 Copy.IsEnabled = listing is not null;
+                Choosable();
             }
         }
         App.Log.Add(new(DateTimeOffset.Now, Titles.On(Title, from), "", outcome, ""));
@@ -125,16 +131,19 @@ public partial class ListPanel : UserControl
         var shown = Shown;
         Ui.Fill(Grid, shown);
         if (listing is { Rows.Length: 0, Empty: { } why }) State.Text = (App.Text(why) + " " + listing.Said).Trim();
-        else if (listing is not null) State.Text = string.Format(App.Text("ListCount"), listing.Machine, shown.Length, listing.Rows.Length);
+        else if (listing is not null) State.Text = string.Format(App.Text("ListCount"), listing.Machine, shown.Length, listing.Rows.Length) +
+            (list == TargetLists.Processes && computer is { NeedsSystem: true } ? " " + App.Text("AsSystem") : "");
         else if (active is null) State.Text = "";
     }
 
     private void SearchChanged(object sender, TextChangedEventArgs e) => Filter();
     private void HiddenChanged(object sender, RoutedEventArgs e) => Filter();
-    private void RowChanged(object sender, SelectionChangedEventArgs e)
+    private void RowChanged(object sender, SelectionChangedEventArgs e) => Choosable();
+    /// <summary>What can be done with the chosen row; ending a process waits for a reading that is under way.</summary>
+    private void Choosable()
     {
-        End.IsEnabled = active is null && Grid.SelectedItem is ListRow;
         Open.IsEnabled = Grid.SelectedItem is ListRow;
+        End.IsEnabled = EndItem.IsEnabled = active is null && Open.IsEnabled;
     }
 
     private void OpenClick(object sender, RoutedEventArgs e) => ShowDetails();
@@ -142,9 +151,10 @@ public partial class ListPanel : UserControl
     private void RowDoubleClicked(object sender, MouseButtonEventArgs e) { if (e.ChangedButton == MouseButton.Left && Ui.Above<DataGridRow>(e.OriginalSource) is not null) ShowDetails(); }
     private void KeyPressed(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Grid.SelectedItem is not ListRow) return;
+        if (Grid.SelectedItem is not ListRow || e.Key is not (Key.Enter or Key.Delete) || e.Key == Key.Delete && !End.IsVisible) return;
         e.Handled = true;
-        ShowDetails();
+        if (e.Key == Key.Enter) ShowDetails();
+        else EndClick(sender, e);
     }
 
     /// <summary>The menu works on the row and cell under the pointer, not on the ones chosen before.</summary>
@@ -199,20 +209,22 @@ public partial class ListPanel : UserControl
             .Select(row => string.Join('\t', row.Select(cell => cell.ReplaceLineEndings(" ").Replace('\t', ' ')))))));
     }
 
-    private async void EndClick(object sender, RoutedEventArgs e)
+    private async void EndClick(object sender, RoutedEventArgs e) => await EndAsync();
+
+    /// <summary>Ends the chosen process, or the whole program it belongs to.</summary>
+    internal async Task EndAsync()
     {
-        if (computer is not { } from || active is not null || Grid.SelectedItem is not ListRow { Cells: [string name, decimal id, ..] }) return;
-        if (!Ui.Confirm(Window.GetWindow(this), App.Text("EndProcess"), string.Format(App.Text("EndProcessConfirm"), name, id, from.Snapshot.ComputerName))) return;
+        if (computer is not { } from || active is not null || listing is null || Grid.SelectedItem is not ListRow { Cells: [string name, decimal number, ..] } row) return;
+        if (TargetLists.IsCritical(name)) { State.Text = string.Format(App.Text("EndCritical"), name); return; }
+        var ids = AskEnd(name, (int)number, TargetLists.SameProgram(listing.Rows, row), from.Snapshot.ComputerName);
+        if (ids.Length == 0) return;
         using var run = new CancellationTokenSource();
         active = run;
-        Reload.IsEnabled = End.IsEnabled = false;
+        Reload.IsEnabled = false;
+        Choosable();
         State.Text = App.Text("OutcomeRunning");
-        string? problem = null;
-        try
-        {
-            var answer = await from.RunAsync(TargetLists.EndProcess((int)id, name), TimeSpan.FromMinutes(1), run.Token);
-            if (answer.Exit != 0) problem = answer.Text;
-        }
+        string? problem;
+        try { problem = await from.EndAsync(ids, name, run.Token); }
         catch (OperationCanceledException) when (run.IsCancellationRequested) { return; }
         catch (Exception error) when (error is RemoteFailure or InventoryNameException or TimeoutException or IOException)
         {
@@ -220,10 +232,16 @@ public partial class ListPanel : UserControl
         }
         finally
         {
-            if (active == run) { active = null; Reload.IsEnabled = true; }
+            if (active == run)
+            {
+                active = null;
+                Reload.IsEnabled = true;
+                Choosable();
+            }
         }
-        App.Log.Add(new(DateTimeOffset.Now, Titles.On(App.Text("EndProcess"), from), $"{name} ({id})", problem ?? App.Text("OutcomeDone"), ""));
+        var outcome = problem ?? string.Format(App.Text("EndDone"), name, ids.Length);
+        App.Log.Add(new(DateTimeOffset.Now, Titles.On(App.Text("EndProcess"), from), $"{name} ({string.Join(", ", ids)})", outcome, ""));
         if (problem is null) await ReadAsync();
-        else State.Text = problem;
+        if (computer == from && active is null) State.Text = problem ?? outcome + " " + State.Text;
     }
 }

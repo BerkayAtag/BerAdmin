@@ -34,12 +34,14 @@ internal sealed class RemoteComputer : IConnectedComputer
     public InventoryEndpoint Endpoint { get; }
     public string AccountName { get; }
     public string Route => psExec is not null ? "PsExec" : "WinRM";
+    public bool OffersSystem => psExec is not null;
+    public bool NeedsSystem { get; set; }
     public HealthSnapshot Snapshot => snapshot ?? throw new InvalidOperationException("Not connected yet.");
 
     private RemoteComputer(InventoryEndpoint endpoint, string accountName, NetworkSignIn? signIn, SafeAccessTokenHandle? token, string? psExec, bool https)
     {
         (Endpoint, AccountName, this.signIn, this.token, this.psExec, this.https) = (endpoint, accountName, signIn, token, psExec, https);
-        launcher = new(signIn, psExec);
+        launcher = new(signIn, psExec, https);
     }
 
     /// <param name="obtainPsExec">Finds or downloads PsExec, asking the user if needed; null when the user declines.</param>
@@ -120,9 +122,10 @@ internal sealed class RemoteComputer : IConnectedComputer
     }
 
     public Task<RemoteAnswer> RunAsync(string body, TimeSpan budget, CancellationToken cancellation,
-        bool unicode = false, bool progress = false, IProgress<string>? live = null)
+        bool unicode = false, bool progress = false, IProgress<string>? live = null, bool system = false)
     {
-        if (live is null) return SendAsync(body, unicode, progress, null, budget, cancellation);
+        if (system && !OffersSystem) throw new InvalidOperationException("Only PsExec can do that.");
+        if (live is null) return SendAsync(body, unicode, progress, null, budget, cancellation, system);
         var raw = new StringBuilder();
         var shown = Stopwatch.StartNew();
         return SendAsync(body, unicode, progress, next =>
@@ -131,7 +134,7 @@ internal sealed class RemoteComputer : IConnectedComputer
             if (shown.ElapsedMilliseconds < 500) return;
             live.Report(RemoteScript.Read(raw.ToString(), progress).Text);
             shown.Restart();
-        }, budget, cancellation);
+        }, budget, cancellation, system);
     }
 
     public Task<RemoteAnswer> FollowAsync(string body, TimeSpan budget, IProgress<string> line, CancellationToken cancellation)
@@ -147,45 +150,43 @@ internal sealed class RemoteComputer : IConnectedComputer
     }
 
     /// <param name="feed">Receives the answer piece by piece while the script runs.</param>
-    private async Task<RemoteAnswer> SendAsync(string body, bool unicode, bool progress, Action<string>? feed, TimeSpan budget, CancellationToken cancellation)
+    private async Task<RemoteAnswer> SendAsync(string body, bool unicode, bool progress, Action<string>? feed, TimeSpan budget, CancellationToken cancellation, bool system = false)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         limit.CancelAfter(budget);
         try
         {
             await TargetResolver.VerifyAsync(Endpoint, limit.Token);
-            return await Task.Run(() => psExec is not null ? OverPsExecAsync(body, unicode, progress, feed, limit.Token)
+            return await Task.Run(() => psExec is not null ? OverPsExecAsync(body, unicode, progress, system, feed, limit.Token)
                 : OverWinRmAsync(body, unicode, progress, feed, limit.Token), limit.Token);
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException(); }
     }
 
-    public async Task OpenAsync(HandoffKind kind, CancellationToken cancellation)
+    public async Task OpenAsync(HandoffKind kind, Action<string> later, CancellationToken cancellation)
     {
         if (kind == HandoffKind.Registry)
         {
             var answer = await RunAsync(RemoteRegistry.Start, ReadBudget, cancellation);
             if (answer.Exit != 0) throw new RemoteFailure("RegistryServiceFailed", answer.Exit ?? 0, answer.Text);
         }
-        await Handoff.RunAsync(Endpoint, kind, launcher, cancellation);
+        await Handoff.RunAsync(Endpoint, kind, launcher, cancellation, later: later);
     }
 
-    private async Task<RemoteAnswer> OverPsExecAsync(string body, bool unicode, bool progress, Action<string>? feed, CancellationToken cancellation)
+    private async Task<RemoteAnswer> OverPsExecAsync(string body, bool unicode, bool progress, bool system, Action<string>? feed, CancellationToken cancellation)
     {
-        var (answer, failure, begun) = await OnceOverPsExecAsync(body, unicode, progress, feed, cancellation);
+        var (answer, failure, begun) = await OnceOverPsExecAsync(body, unicode, progress, system, feed, cancellation);
         if (failure is null) return answer;
-        // PsExec can get in its own way for a moment: 13 when the same computer was reached under another of its names within
-        // the last ten seconds, 6 and 1072 when its service there is just being removed after the use before. A second try
-        // then gets through. A command that has begun is never run twice.
-        var pause = failure.Code switch { 13 => 15, 6 or 1072 => 3, _ => 0 };
+        // A command that has begun is never run twice.
+        var pause = RemoteShell.Pause(failure.Code);
         if (begun || pause == 0) throw failure;
         await Task.Delay(TimeSpan.FromSeconds(pause), cancellation);
-        (answer, failure, _) = await OnceOverPsExecAsync(body, unicode, progress, feed, cancellation);
+        (answer, failure, _) = await OnceOverPsExecAsync(body, unicode, progress, system, feed, cancellation);
         return failure is null ? answer : throw failure;
     }
 
     /// <returns>With a failure, whether the command may have begun on the target.</returns>
-    private async Task<(RemoteAnswer Answer, RemoteFailure? Failure, bool Begun)> OnceOverPsExecAsync(string body, bool unicode, bool progress, Action<string>? feed, CancellationToken cancellation)
+    private async Task<(RemoteAnswer Answer, RemoteFailure? Failure, bool Begun)> OnceOverPsExecAsync(string body, bool unicode, bool progress, bool system, Action<string>? feed, CancellationToken cancellation)
     {
         var file = $"BerAdmin-{Guid.NewGuid():N}.txt";
         var path = $@"\\{Endpoint.Fqdn}\ADMIN$\Temp\{file}";
@@ -194,7 +195,7 @@ internal sealed class RemoteComputer : IConnectedComputer
         var started = false;
         try
         {
-            using var process = Start(PsExecStart(script, capture: true));
+            using var process = Start(PsExecStart(script, capture: true, system));
             started = true;
             process.StandardInput.Close();
             var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellation);
@@ -223,7 +224,7 @@ internal sealed class RemoteComputer : IConnectedComputer
         finally
         {
             // The target carries on without PsExec, so whatever was given up is ended there as well. That also removes the file.
-            if (started) Abandon(file);
+            if (started) Abandon(file, system);
             else
             {
                 // A target that has just gone would hold this up until Windows gives up on it.
@@ -234,11 +235,12 @@ internal sealed class RemoteComputer : IConnectedComputer
         }
     }
 
-    private void Abandon(string file)
+    /// <param name="system">Only SYSTEM may end what runs as SYSTEM.</param>
+    private void Abandon(string file, bool system)
     {
         try
         {
-            using var process = Start(PsExecStart(RemoteScript.Stop(file), capture: false));
+            using var process = Start(PsExecStart(RemoteScript.Stop(file), capture: false, system));
         }
         catch (RemoteFailure) { /* PsExec was removed or blocked meanwhile. */ }
     }
@@ -276,10 +278,10 @@ internal sealed class RemoteComputer : IConnectedComputer
         }
     }
 
-    private ProcessStartInfo PsExecStart(string script, bool capture)
+    private ProcessStartInfo PsExecStart(string script, bool capture, bool system)
     {
         if (script.Contains('"')) throw new InvalidOperationException("A script for the target must not hold a double quote.");
-        var line = $"\"{psExec}\" -accepteula -nobanner \\\\{Endpoint.Fqdn} powershell.exe -NoLogo -NoProfile -NonInteractive -InputFormat None -Command \"{script}\"";
+        var line = $"\"{psExec}\" -accepteula -nobanner {(system ? "-s " : "")}\\\\{Endpoint.Fqdn} powershell.exe -NoLogo -NoProfile -NonInteractive -InputFormat None -Command \"{script}\"";
         if (line.Length > LongestLine) throw new InvalidOperationException("The command is too long.");
         var start = new ProcessStartInfo { CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory };
         if (signIn is null)
@@ -336,6 +338,7 @@ internal sealed class RemoteComputer : IConnectedComputer
 
     private Process Start(ProcessStartInfo start)
     {
+        // Hidden helpers stay the user's own: a policy that forbids them is said, not gone around.
         try
         {
             // Without this Windows would build a fresh environment for the other account.
@@ -343,6 +346,7 @@ internal sealed class RemoteComputer : IConnectedComputer
             signIn?.Apply(start);
             return Process.Start(start)!;
         }
+        catch (Win32Exception e) when (LocalPolicy.Refuses(e)) { throw LocalPolicy.Failure(e, start.FileName); }
         catch (Win32Exception e) { throw new RemoteFailure("RemoteFailed", e.NativeErrorCode, e.Message); }
         catch (CryptographicException e) { throw new RemoteFailure("AccountsUnreadable", e.HResult & 0xffff, e.Message); }
     }

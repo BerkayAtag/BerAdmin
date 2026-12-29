@@ -25,6 +25,7 @@
             <MenuItem Header="{DynamicResource Details}" Click="OpenClick"/>
             <MenuItem Header="{DynamicResource CopyCell}" Click="CopyCellClick"/>
             <MenuItem Header="{DynamicResource CopyRow}" Click="CopyRowClick"/>
+            <MenuItem x:Name="EndItem" Header="{DynamicResource EndProcess}" Click="EndClick"/>
           </ContextMenu>
         </DataGrid.ContextMenu>
       </DataGrid>

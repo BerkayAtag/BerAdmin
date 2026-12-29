@@ -18,21 +18,25 @@ internal static class HandoffChecks
         foreach (var kind in Enum.GetValues<HandoffKind>())
         {
             var launcher = new FakeLauncher();
-            await Handoff.RunAsync(Selected, kind, launcher, default, new FakeDns());
-            check("opens the verified computer: " + kind, launcher.Calls.SequenceEqual([(kind, Selected)]));
+            var heard = "";
+            await Handoff.RunAsync(Selected, kind, launcher, default, new FakeDns(), text => heard = text);
+            launcher.Later!("closed");
+            check("opens the verified computer: " + kind, launcher.Calls.SequenceEqual([(kind, Selected)]) && heard == "closed");
             if (!Handoff.IsShell(kind)) continue;
 
-            var winRm = RemoteShell.Script(kind, "pc-07", "Enter'a basın");
-            check("remote window names its target and quotes its text " + kind, winRm.StartsWith("$name = 'pc-07'; ") && winRm.Contains("· pc-07'") && winRm.Contains("'Enter''a basın'"));
-            var through = RemoteShell.Script(kind, "pc-07", "closed", @"C:\Users\O'Neil\PsExec64.exe", "retry");
-            check("remote window through PsExec " + kind, through.Contains(@"& 'C:\Users\O''Neil\PsExec64.exe' -accepteula -nobanner ('\\' + $name) ") &&
-                !through.Contains("5986") && !through.Contains(" -s ") && !through.Contains(" -u ") && !through.Contains(" -p "));
-            foreach (var (script, client) in new[] { (winRm, "Net.Sockets.TcpClient"), (through, "PsExec64") })
-                check($"remote window never leaves a local prompt {kind} {client}", !script.Contains('"') &&
-                    script.IndexOf("function prompt { [Console]", StringComparison.Ordinal) is > 0 and var guard && guard < script.IndexOf(client, StringComparison.Ordinal) &&
-                    script.Contains("[Environment]::Exit(0) }"));
+            // Windows takes 1024 characters together with an account; the path of the program comes on top.
+            var through = RemoteShell.ThroughPsExec(kind, "pc-07");
+            check("remote window through PsExec " + kind, through.StartsWith(@"-accepteula -nobanner \\pc-07 ") && through.Length < 600 &&
+                !through.Contains(" -s ") && !through.Contains(" -u ") && !through.Contains(" -p "));
+            check("remote window through WinRM " + kind, RemoteShell.ThroughWinRm(kind, "pc-07", true).StartsWith("-r:https://pc-07:5986 ") && RemoteShell.ThroughWinRm(kind, "pc-07", false).StartsWith("-r:http://pc-07:5985 "));
+            check("both ways run the same there " + kind, through.EndsWith(RemoteShell.ThroughWinRm(kind, "pc-07", true)["-r:https://pc-07:5986".Length..]) && through.Contains("COMPUTERNAME"));
         }
-        check("CMD asks for the target's own prompt", RemoteShell.Script(HandoffKind.CommandPrompt, "pc-07", "", "p.exe").Contains("cmd.exe /k 'prompt [%COMPUTERNAME%] $P$G'"));
+        check("CMD asks for the target's own prompt", RemoteShell.ThroughPsExec(HandoffKind.CommandPrompt, "pc-07").EndsWith(" cmd.exe /k \"prompt [%COMPUTERNAME%] $P$G\""));
+        var session = RemoteShell.Session("pc-07", true, "Enter'a \"bas\" !");
+        check("PowerShell's own session names its target and quotes its text", session.Contains("'PowerShell · pc-07'") && session.Contains("'Enter''a ''bas'' !'") && session.EndsWith("Enter-PSSession -ComputerName 'pc-07' -UseSSL:$true") &&
+            RemoteShell.Session("pc-07", false, "").EndsWith("-UseSSL:$false") && !session.Contains('"'));
+        check("it never leaves a local prompt", session.IndexOf("function prompt { [Console]", StringComparison.Ordinal) is > 0 and var guard && guard < session.IndexOf("Enter-PSSession", StringComparison.Ordinal) && session.Contains("[Environment]::Exit(0) }"));
+        check("only what passes by itself is tried again", RemoteShell.Pause(13) == 15 && RemoteShell.Pause(6) == 3 && RemoteShell.Pause(1072) == 3 && new[] { 0, 1, 5, 53, 1326 }.All(code => RemoteShell.Pause(code) == 0));
         check("Registry Editor tries the short name, the full name and the address", await RemoteRegistry.NamesAsync(Selected, default, new FakeDns()) is ["qa", "qa.example.test", "10.5.2.8"] &&
             await RemoteRegistry.NamesAsync(new("pc-07", IPAddress.Parse("10.5.2.8")), default, new FakeDns()) is ["pc-07", "10.5.2.8"] && await RemoteRegistry.NamesAsync(new("10.5.2.8", IPAddress.Parse("10.5.2.8")), default, new FakeDns()) is ["10.5.2.8"]);
         var twins = new FakeDns { Short = "10.9.9.9" };
@@ -41,7 +45,7 @@ internal static class HandoffChecks
             !await RemoteRegistry.IsTargetAsync(Selected, "", default, twins) && await RemoteRegistry.IsTargetAsync(Selected, "qa.example.test", default, twins) && await RemoteRegistry.IsTargetAsync(Selected, "10.5.2.8", default, twins) &&
             await RemoteRegistry.IsTargetAsync(Selected, "QA", default, new FakeDns()));
         check("a service that was switched off is switched off again", Regex.IsMatch(RemoteRegistry.Start, "StartupType Manual .*finally .*StartupType Disabled"));
-        await ResolverChecks.Expect<ArgumentOutOfRangeException>("only shells have a script", check, () => Task.FromResult(RemoteShell.Script(HandoffKind.Rdp, "pc-07", "")));
+        await ResolverChecks.Expect<ArgumentOutOfRangeException>("only shells have a script", check, () => Task.FromResult(RemoteShell.ThroughPsExec(HandoffKind.Rdp, "pc-07")));
 
         var blocked = new FakeLauncher();
         await ResolverChecks.Expect<InventoryNameException>("a name that moved opens nothing", check,
@@ -56,7 +60,8 @@ internal static class HandoffChecks
     private sealed class FakeLauncher : IClientLauncher
     {
         internal List<(HandoffKind, InventoryEndpoint)> Calls { get; } = [];
-        public Task StartAsync(HandoffKind kind, InventoryEndpoint target, CancellationToken cancellation) { Calls.Add((kind, target)); return Task.CompletedTask; }
+        internal Action<string>? Later { get; private set; }
+        public Task StartAsync(HandoffKind kind, InventoryEndpoint target, Action<string> later, CancellationToken cancellation) { Calls.Add((kind, target)); Later = later; return Task.CompletedTask; }
     }
     private sealed class FakeDns : IInventoryDns
     {

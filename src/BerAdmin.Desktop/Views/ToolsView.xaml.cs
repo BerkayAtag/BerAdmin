@@ -123,7 +123,7 @@ public partial class ToolsView : UserControl
         catch (Win32Exception e)
         {
             // Some editions do not include every console (for example Group Policy on Home).
-            outcome = e.NativeErrorCode == 1223 ? App.Text("OutcomeCanceled") : App.Text("ClientFailed");
+            outcome = e.NativeErrorCode == 1223 ? App.Text("OutcomeCanceled") : LocalPolicy.Refuses(e) ? LocalPolicy.Failure(e, tool.Program).Text : App.Text("ClientFailed");
             Note.Text = name + ": " + outcome;
             Note.Visibility = Visibility.Visible;
         }

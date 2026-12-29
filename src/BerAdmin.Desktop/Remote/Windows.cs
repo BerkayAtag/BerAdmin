@@ -33,6 +33,20 @@ internal sealed class NetworkSignIn(string? domain, string user, Func<string> pa
         start.UseCredentialsForNetworkingOnly = true;
     }
 
+    /// <summary>
+    /// Signs a program in as the account on this computer too, the way "Run as different user" does. For what a policy
+    /// forbids to the user who sits here and allows to the account. That needs an account this computer knows.
+    /// </summary>
+    public void ApplyHere(ProcessStartInfo start)
+    {
+        Apply(start);
+        start.UseCredentialsForNetworkingOnly = false;
+        start.LoadUserProfile = true;
+        // The folders of the user who sits here are closed to the account.
+        foreach (var own in new[] { "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "USERNAME", "USERDOMAIN", "PSModulePath" }) start.Environment.Remove(own);
+        start.Environment["TEMP"] = start.Environment["TMP"] = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
+    }
+
     /// <summary>For files that this process opens itself.</summary>
     public SafeAccessTokenHandle Token() =>
         LogonUser(user, domain, password(), NewCredentials, WinNt50, out var token) ? token : throw new Win32Exception();
@@ -62,6 +76,37 @@ internal sealed class NetworkSignIn(string? domain, string user, Func<string> pa
 
     [DllImport("advapi32.dll", EntryPoint = "LogonUserW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool LogonUser(string user, string? domain, string password, int type, int provider, out SafeAccessTokenHandle token);
+}
+
+/// <summary>What a company forbids on this computer.</summary>
+internal static class LocalPolicy
+{
+    /// <summary>Software restriction, AppLocker and App Control each have a number of their own.</summary>
+    public static bool Refuses(Win32Exception error) => error.NativeErrorCode is 786 or 1260 or 1277 or 4551;
+
+    /// <summary>Names the program and the user, because the same program may well be allowed to somebody else.</summary>
+    public static RemoteFailure Failure(Win32Exception error, string program) =>
+        new("LocalBlocked", error.NativeErrorCode, System.IO.Path.GetFileName(program));
+
+    /// <summary>
+    /// Starts a program of this computer for the target: as the chosen account on the network, and as the account altogether
+    /// when a policy forbids the program to the user who sits here.
+    /// </summary>
+    public static Process Start(ProcessStartInfo start, NetworkSignIn? signIn, bool here = false)
+    {
+        // Without this Windows would build a fresh environment for the other account.
+        if (signIn is not null) _ = start.Environment;
+        if (here) signIn!.ApplyHere(start);
+        else signIn?.Apply(start);
+        try { return Process.Start(start) ?? throw new System.IO.IOException("Windows client startup failed."); }
+        catch (Win32Exception refused) when (Refuses(refused))
+        {
+            if (signIn is null || here) throw Failure(refused, start.FileName);
+            try { return Start(start, signIn, here: true); }
+            // The account cannot sign in here, or the policy is the same for everybody.
+            catch (Win32Exception) { throw Failure(refused, start.FileName); }
+        }
+    }
 }
 
 /// <summary>An entry of Windows' Credential Manager.</summary>

@@ -9,12 +9,14 @@ internal static class FakeAnswers
 {
     private const string Name = FakeComputer.Name;
 
-    internal static string Of(TargetList list) => list.Id switch
+    /// <param name="blind">The account does not see whose processes are running.</param>
+    internal static string Of(TargetList list, bool blind = false) => list.Id switch
     {
         "Applications" => Applications(),
         "ComputerPolicies" => Policies(computer: true, users: false),
         "UserPolicies" => Policies(computer: false, users: true),
         "PolicyObjects" => Policies(computer: true, users: true),
+        "Processes" => JsonSerializer.Serialize(new { Machine = Name, Rows = Rows(list).Select(r => blind ? [.. r[..4], "", .. r[5..]] : r) }),
         _ => JsonSerializer.Serialize(new { Machine = Name, Rows = Rows(list) })
     };
 
@@ -23,8 +25,10 @@ internal static class FakeAnswers
         "Processes" =>
         [
             ["chrome", "9120", "812.4", "1204.6", @"ATOLYE\ayse.yilmaz", "2026-12-28 08:41", @"C:\Program Files\Google\Chrome\Application\chrome.exe", "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --profile-directory=Default", "5880", "2", "41", "1822", "Google Chrome", "143.0.7499.110", "Google LLC"],
+            ["chrome", "9204", "233.7", "311.2", @"ATOLYE\ayse.yilmaz", "2026-12-28 08:42", @"C:\Program Files\Google\Chrome\Application\chrome.exe", "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --type=renderer", "9120", "2", "24", "604", "Google Chrome", "143.0.7499.110", "Google LLC"],
             ["OUTLOOK", "7044", "402.9", "388.1", @"ATOLYE\ayse.yilmaz", "2026-12-28 08:39", @"C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE", "\"C:\\Program Files\\Microsoft Office\\root\\Office16\\OUTLOOK.EXE\"", "5880", "2", "78", "3904", "Microsoft Outlook", "16.0.19426.20170", "Microsoft Corporation"],
             ["MsMpEng", "3312", "268.0", "5121.7", @"NT AUTHORITY\SYSTEM", "2026-12-05 09:02", "", "", "844", "0", "39", "1108", "", "", ""],
+            ["lsass", "868", "38.6", "412.5", @"NT AUTHORITY\SYSTEM", "2026-12-05 09:01", @"C:\Windows\System32\lsass.exe", @"C:\Windows\system32\lsass.exe", "712", "0", "12", "2207", "Local Security Authority Process", "10.0.26100.7462", "Microsoft Corporation"],
             ["explorer", "5880", "141.2", "96.3", @"ATOLYE\ayse.yilmaz", "2026-12-28 08:36", @"C:\Windows\explorer.exe", @"C:\Windows\Explorer.EXE", "5512", "2", "64", "2710", "Windows Explorer", "10.0.26100.7462", "Microsoft Corporation"]
         ],
         "Devices" =>

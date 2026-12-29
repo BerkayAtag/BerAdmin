@@ -28,6 +28,7 @@ public static class CommandRunner
     public static async Task<CommandResult> RunAsync(CommandPlan plan, CancellationToken cancellation)
     {
         if (!plan.Command.CapturesOutput) throw new InvalidOperationException("Elevated commands open their own window.");
+        if (plan.Command.IsPortTest) return new(0, await PortTest.RunAsync(plan.Arguments, cancellation));
         var encoding = plan.Command.IsPowerShell ? new UTF8Encoding(false) : Encoding.GetEncoding((int)GetOEMCP());
         var start = new ProcessStartInfo(ProgramPath(plan.Command.Program))
         {
@@ -44,7 +45,8 @@ public static class CommandRunner
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         budget.CancelAfter(Timeout);
         using var process = new Process { StartInfo = start };
-        process.Start();
+        try { process.Start(); }
+        catch (Win32Exception e) when (LocalPolicy.Refuses(e)) { throw LocalPolicy.Failure(e, start.FileName); }
         // Nothing is ever typed into a command; closing input answers any prompt with "no input".
         process.StandardInput.Close();
         try
@@ -90,6 +92,7 @@ public static class CommandRunner
             return true;
         }
         catch (Win32Exception e) when (e.NativeErrorCode == 1223) { return false; }
+        catch (Win32Exception e) when (LocalPolicy.Refuses(e)) { throw LocalPolicy.Failure(e, start.FileName); }
     }
 
     public static void Open(LocalTool tool)

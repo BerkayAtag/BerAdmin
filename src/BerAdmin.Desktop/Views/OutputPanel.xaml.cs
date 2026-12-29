@@ -63,7 +63,7 @@ public partial class OutputPanel : UserControl
         {
             bool started;
             try { started = CommandRunner.RunElevated(plan); }
-            catch (Win32Exception e) { Finish("Failed", plan, title, e.Message); return; }
+            catch (Exception e) when (e is Win32Exception or RemoteFailure) { Finish("Failed", plan, title, e is RemoteFailure blocked ? blocked.Text : e.Message); return; }
             Finish(started ? "Elevated" : "Canceled", plan, title, "");
             return;
         }
