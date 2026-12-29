@@ -1017,8 +1017,12 @@ internal static class Acceptance
         PowerShell(RemoteRegistry.Start);
 
         // One PowerShell for both changes: it is running already when the rule comes that forbids the next one.
+        // A policy becomes rules in a task of Windows, which a change to the local policy does not start, and which is
+        // disabled on some servers. There the service does it, if it runs already when the policy changes.
+        const string task = @"-TaskPath '\Microsoft\Windows\AppID\' -TaskName PolicyConverter";
+        const string convert = $"gpupdate.exe /target:computer /force | Out-Null; Start-ScheduledTask {task}";
         using var rules = Process.Start(new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe"), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-            $"$ErrorActionPreference = 'Stop'; Set-AppLockerPolicy -XmlPolicy '{At("on.xml")}'; gpupdate.exe /target:computer /force | Out-Null; Start-Service AppIDSvc; while (!(Test-Path '{At("done")}')) {{ Start-Sleep 1 }}; Set-AppLockerPolicy -XmlPolicy '{At("off.xml")}'"])
+            $"$ErrorActionPreference = 'Stop'; Start-Service AppIDSvc; Enable-ScheduledTask {task} | Out-Null; Set-AppLockerPolicy -XmlPolicy '{At("on.xml")}'; {convert}; while (!(Test-Path '{At("done")}')) {{ Start-Sleep 1 }}; Set-AppLockerPolicy -XmlPolicy '{At("off.xml")}'; {convert}"])
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true })!;
         System.ComponentModel.Win32Exception? refused = null;
         bool IsForbidden()
@@ -1074,7 +1078,8 @@ internal static class Acceptance
         finally
         {
             File.WriteAllText(At("done"), "");
-            rules.WaitForExit(60_000);
+            rules.WaitForExit(120_000);
+            check("the company's rules are gone again", Until(60, () => !IsForbidden()));
         }
     }
 
