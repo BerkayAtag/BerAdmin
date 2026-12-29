@@ -114,7 +114,7 @@ public partial class OutputPanel : UserControl
     private static async Task<CommandResult> RemoteAsync(ReadyCommand command, IConnectedComputer computer, TimeSpan budget,
         IProgress<string> live, CancellationToken cancellation)
     {
-        var answer = await computer.RunAsync(command.TargetBody, budget, cancellation, command.PrintsUnicode, command.ShowsProgress, live);
+        var answer = await computer.RunAsync(command, budget, live, cancellation);
         return new(answer.Exit ?? -1, SessionLog.Trim(answer.Text));
     }
 

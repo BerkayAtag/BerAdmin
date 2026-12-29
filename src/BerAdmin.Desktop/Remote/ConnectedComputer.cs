@@ -92,6 +92,14 @@ internal static class ConnectedComputerExtensions
         return answer.Exit switch { 0 => null, TargetLists.EndRefused => string.Format(App.Text("EndRefused"), answer.Text), _ => answer.Text };
     }
 
+    /// <summary>Runs a ready command as the account. What is SYSTEM's own is asked as SYSTEM where the account does not get it.</summary>
+    public static async Task<RemoteAnswer> RunAsync(this IConnectedComputer computer, ReadyCommand command, TimeSpan budget, IProgress<string>? live, CancellationToken cancellation)
+    {
+        var answer = await computer.RunAsync(command.TargetBody, budget, cancellation, command.PrintsUnicode, command.ShowsProgress, live);
+        return answer.Exit == 0 || !command.ReadsSystemsOwn || !computer.OffersSystem ? answer
+            : await computer.RunAsync(command.TargetBody, budget, cancellation, command.PrintsUnicode, command.ShowsProgress, live, system: true);
+    }
+
     private static async Task<Listing> ReadAsync(this IConnectedComputer computer, TargetList list, bool system, CancellationToken cancellation)
     {
         var answer = await computer.RunAsync(list.Body, TimeSpan.FromMinutes(3), cancellation, system: system);

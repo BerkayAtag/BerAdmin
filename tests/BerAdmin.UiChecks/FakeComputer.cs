@@ -58,6 +58,7 @@ internal sealed class FakeComputer : IConnectedComputer
         await Task.Delay(50, cancellation);
         if (Fail is not null) throw Fail;
         if (body.Contains("Stop-Process")) return Protected || Guarded && !system ? new("Access is denied", TargetLists.EndRefused) : new("", 0);
+        if (body.Contains("klist.exe") && Guarded && !system) return new("Error calling API LsaCallAuthenticationPackage", unchecked((int)0xC0000001));
         return new(TargetLists.All.FirstOrDefault(l => l.Body == body) is { } list ? FakeAnswers.Of(list, Guarded && !system)
             : body == Toolbox.Command("IpConfig").TargetBody ? FakeAnswers.Network : "Command output of " + Name, 0);
     }

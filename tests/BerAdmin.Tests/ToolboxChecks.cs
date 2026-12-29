@@ -56,6 +56,7 @@ internal static class ToolboxChecks
         check("a target's own policies and tickets", Toolbox.Command("GpResult").TargetPlan().Display == "gpresult /r /scope computer" &&
             Toolbox.Command("GpUpdate").TargetPlan().Display == "gpupdate /target:computer /force" &&
             Toolbox.Command("KlistPurge").TargetPlan().Display == "klist -li 0x3e7 purge" && Toolbox.Command("Klist").Plan().Display == "klist");
+        check("only the machine's own tickets may be asked as SYSTEM", Toolbox.Commands.Where(c => c.ReadsSystemsOwn).Select(c => c.Id).SequenceEqual(["Klist", "KlistPurge"]));
         check("what is shown is what runs", Toolbox.Commands.Where(c => c.IsPowerShell && !c.NeedsTarget).All(c => c.TargetBody == c.TargetPlan().Display));
 
         foreach (var (answers, expected) in new (string[], ProbeState)[] {

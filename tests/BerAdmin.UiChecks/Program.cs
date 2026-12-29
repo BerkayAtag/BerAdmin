@@ -489,6 +489,15 @@ internal static class Program
             Check("command goes to the computer: " + id, computer.Bodies[^1] == Toolbox.Command(id).TargetBody && commands.Output.Heading.Text.Contains(FakeComputer.Name) &&
                 App.Log.Entries[^1].Title.Contains(FakeComputer.Name));
         }
+        computer.SystemBodies.Clear();
+        computer.Guarded = true;
+        foreach (var id in new[] { "Klist", "WhoAmI" })
+        {
+            Press(Run(commands, id));
+            Until(() => commands.Output.CopyButton.IsVisible, 10);
+        }
+        Check("only what is SYSTEM's own is asked as SYSTEM", computer.SystemBodies.SequenceEqual([Toolbox.Command("Klist").TargetBody]) && commands.Output.State.Text == App.Text("OutcomeDone"));
+        computer.Guarded = false;
         Press(Run(commands, "IpConfig"));
         Until(() => commands.Output.CopyButton.IsVisible, 10);
         Check("the computer's answer is shown", commands.Output.Body.Text.Contains("10.20.4.27(Preferred)") && commands.Output.State.Text == App.Text("OutcomeDone"));
@@ -608,13 +617,17 @@ internal static class Program
         foreach (var (button, expected) in new[] { ("All", new[] { 9120, 9204 }), ("One", [9120]), ("Cancel", []) })
         {
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            var pressed = false;
             timer.Tick += (_, _) =>
             {
                 if (Application.Current.Windows.OfType<EndWindow>().FirstOrDefault() is not { } question) return;
-                timer.Stop();
+                // Nobody else would answer.
+                if (pressed) { Check("the question goes after " + button, false); question.Close(); return; }
+                pressed = true;
                 if (button == "All") Shot(question, folder, "sonlandir");
                 Check("the question names program and computer", question.Question.Text.Contains("chrome") && question.Question.Text.Contains(FakeComputer.Name) && question.One.IsVisible);
-                Press((Button)question.FindName(button));
+                // As a click does it: only that closes a window with its Cancel button.
+                ((System.Windows.Automation.Provider.IInvokeProvider)new System.Windows.Automation.Peers.ButtonAutomationPeer((Button)question.FindName(button))).Invoke();
             };
             timer.Start();
             var chosen = ask("chrome", 9120, [9120, 9204], FakeComputer.Name);

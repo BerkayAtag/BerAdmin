@@ -21,6 +21,12 @@ public sealed record ReadyCommand(string Id, CommandCategory Category, string Pr
     /// <summary>Other arguments on a target, where the command runs for the computer and not for somebody's session.</summary>
     public string[]? TargetArguments { get; init; }
 
+    /// <summary>
+    /// Asks a target for something that belongs to its SYSTEM account. An administrator gets at it only with the right to
+    /// "debug programs", which a company can take away; SYSTEM itself always does.
+    /// </summary>
+    public bool ReadsSystemsOwn { get; init; }
+
     /// <summary>Prints in UTF-16 when a program reads it.</summary>
     public bool PrintsUnicode { get; init; }
 
@@ -143,8 +149,8 @@ public static class Toolbox
         Cmd("GpResult", CommandCategory.Identity, "gpresult.exe", "/r /scope user") with { TargetArguments = ["/r", "/scope", "computer"] },
         Cmd("GpUpdate", CommandCategory.Identity, "gpupdate.exe", "/force", changes: true) with { TargetArguments = ["/target:computer", "/force"] },
         // On a target these are the computer's own tickets (logon session 0x3e7). Purging them picks up new group memberships.
-        Cmd("Klist", CommandCategory.Identity, "klist.exe", "") with { TargetArguments = ["-li", "0x3e7"] },
-        Cmd("KlistPurge", CommandCategory.Identity, "klist.exe", "purge", changes: true) with { TargetArguments = ["-li", "0x3e7", "purge"] },
+        Cmd("Klist", CommandCategory.Identity, "klist.exe", "") with { TargetArguments = ["-li", "0x3e7"], ReadsSystemsOwn = true },
+        Cmd("KlistPurge", CommandCategory.Identity, "klist.exe", "purge", changes: true) with { TargetArguments = ["-li", "0x3e7", "purge"], ReadsSystemsOwn = true },
         Cmd("DsRegCmd", CommandCategory.Identity, "dsregcmd.exe", "/status"),
         Cmd("TimeSync", CommandCategory.Identity, "w32tm.exe", "/query /status"),
 

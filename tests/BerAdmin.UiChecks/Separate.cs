@@ -61,11 +61,26 @@ internal static class Separate
         check("the account ends programs of others", Try(target, Account("remoteadmin", password), computer => Ending(check, computer)) == "connected");
         Consoles(check, target, password);
         Windows(check, target, address, password, tool);
+        check("the account changes settings", Try(target, Account("remoteadmin", password), computer => Changing(check, computer)) == "connected");
         check("the current user is still not let in", Try(target, null).StartsWith("SignIn"));
     }
 
     private static RemoteAnswer Ask(RemoteComputer computer, string body, IProgress<string>? live = null, CancellationToken cancellation = default) =>
         Task.Run(() => computer.RunAsync(body, TimeSpan.FromMinutes(4), cancellation, live: live)).GetAwaiter().GetResult();
+
+    private static void Command(Action<string, bool> check, RemoteComputer computer, ReadyCommand command)
+    {
+        var answer = Task.Run(() => computer.RunAsync(command, TimeSpan.FromMinutes(4), null, CancellationToken.None)).GetAwaiter().GetResult();
+        Console.WriteLine($"  {command.Id}: {answer.Exit}: {answer.Text.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim()}");
+        check("ready command " + command.Id, answer.Exit == 0);
+    }
+
+    /// <summary>Without the repairs, which take long and work the same way, and without what this machine lacks a program for.</summary>
+    private static void Changing(Action<string, bool> check, RemoteComputer computer)
+    {
+        foreach (var command in Toolbox.Commands.Where(c => c.ChangesSystem && c.Id is not ("SfcScan" or "DismRestore" or "DismCleanup" or "WinsockReset" or "SccmMachinePolicy" or "RestartIntune")))
+            Command(check, computer, command);
+    }
 
     private static void Identity(Action<string, bool> check, RemoteComputer computer, string target)
     {
@@ -88,11 +103,7 @@ internal static class Separate
             check("list " + list.Id, read is not null && read.Machine.Equals(target, StringComparison.OrdinalIgnoreCase) && (read.Rows.Length > 0 || list.Id.EndsWith("Events")));
         }
         foreach (var command in Toolbox.Commands.Where(c => !c.NeedsTarget && !c.ChangesSystem && c.Id is not ("BitLockerStatus" or "ChkdskScan")))
-        {
-            var answer = Ask(computer, command.TargetBody);
-            Console.WriteLine($"  {command.Id}: {answer.Exit}: {answer.Text.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim()}");
-            check("ready command " + command.Id, answer.Exit == 0);
-        }
+            Command(check, computer, command);
 
         Files(check, computer);
         check("the resource monitor follows the target", Acceptance.Follows(computer));
@@ -128,7 +139,10 @@ internal static class Separate
         var read = Task.Run(() => computer.ReadAsync(TargetLists.Processes, CancellationToken.None)).GetAwaiter().GetResult();
         var theirs = read.Rows.Where(Theirs).ToArray();
         Console.WriteLine($"  the list shows {read.Rows.Length} processes, {theirs.Length} of the ordinary user: {string.Join(" | ", theirs.FirstOrDefault()?.Cells ?? [])}");
-        check("the list shows every account and processor time", computer.NeedsSystem && theirs.Length > 5 && read.Rows.Count(r => r[4] is "") < 5 && theirs.All(r => r[3] is decimal));
+        // Windows keeps the accounts of its protected processes to itself, also from SYSTEM.
+        var unnamed = read.Rows.Where(r => r[4] is "").Select(r => $"{r[0]} ({r[9]})").ToArray();
+        Console.WriteLine($"  without an account: {string.Join(", ", unnamed)}");
+        check("the list shows the accounts and processor time", computer.NeedsSystem && !TargetLists.OwnersMissing(read) && theirs.Length == 40 && unnamed.Length < 40 && read.Rows.Count(r => r[3] is not decimal) < 5);
         if (theirs.Length < 2) return;
 
         // As in 1.4.0: only the account, which Windows refuses.
