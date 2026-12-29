@@ -9,7 +9,12 @@ namespace BerAdmin.Desktop;
 
 public partial class App : Application
 {
-    static App() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    static App()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        Word.Translate = Text;
+        PolicyReport.Names = () => PolicyNames.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "PolicyDefinitions"), English ? "en-US" : "tr-TR");
+    }
 
     public static SessionLog Log { get; } = new();
     internal static AccountBook Accounts { get; set; } = new(Path.Combine(

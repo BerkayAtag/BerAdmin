@@ -34,6 +34,16 @@ internal interface IConnectedComputer : IDisposable
     Task<RemoteAnswer> RunAsync(string body, TimeSpan budget, CancellationToken cancellation,
         bool unicode = false, bool progress = false, IProgress<string>? live = null);
 
+    /// <summary>Runs a fixed script that goes on printing and hands over each line as soon as it has arrived.</summary>
+    Task<RemoteAnswer> FollowAsync(string body, TimeSpan budget, IProgress<string> line, CancellationToken cancellation);
+
+    /// <summary>The path under which this computer reaches a place on the target's drives. See <see cref="RemotePath"/>.</summary>
+    string Share(string place);
+
+    /// <summary>Works with files on another thread, as the Windows user of this computer.</summary>
+    /// <param name="work">What it does through the delegate it is given is done as the chosen account.</param>
+    Task<T> FilesAsync<T>(Func<Action<Action>, T> work, CancellationToken cancellation);
+
     /// <summary>Opens a Windows client or command window for the computer.</summary>
     Task OpenAsync(HandoffKind kind, CancellationToken cancellation);
 }
@@ -44,8 +54,16 @@ internal static class ConnectedComputerExtensions
     {
         var answer = await computer.RunAsync(list.Body, TimeSpan.FromMinutes(3), cancellation);
         if (answer.Exit != 0) throw new RemoteFailure("ListFailed", answer.Exit ?? 0, answer.Text);
-        return list.Parse(answer.Text);
+        return await Task.Run(() => list.Parse(answer.Text), cancellation);
     }
+
+    /// <summary>File work that touches the target only.</summary>
+    public static Task<T> FilesAsync<T>(this IConnectedComputer computer, Func<T> work, CancellationToken cancellation) => computer.FilesAsync(there =>
+    {
+        T result = default!;
+        there(() => result = work());
+        return result;
+    }, cancellation);
 
     /// <summary>What to tell the user about a failure, whatever went wrong.</summary>
     public static string Explain(Exception error) => error switch

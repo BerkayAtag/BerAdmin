@@ -75,15 +75,19 @@ public static class FileWork
     /// Copies files and whole folders. A file appears under its name only when it is complete, so a copy that was stopped or
     /// failed leaves the file that was there before as it is.
     /// </summary>
+    /// <param name="here">Opens what is copied, <paramref name="there"/> what it becomes: the two sides can belong to different accounts.</param>
     /// <returns>The number of files.</returns>
-    public static int Copy(IReadOnlyList<string> sources, string folder, IProgress<CopyProgress>? progress, CancellationToken cancellation)
+    public static int Copy(IReadOnlyList<string> sources, string folder, IProgress<CopyProgress>? progress, CancellationToken cancellation,
+        Action<Action>? here = null, Action<Action>? there = null)
     {
+        here ??= work => work();
+        there ??= work => work();
         var files = new List<(string From, string To, long Size)>();
         var folders = new List<string>();
-        foreach (var source in sources) Collect(source, Path.Combine(folder, Path.GetFileName(source)), files, folders, cancellation);
+        here(() => { foreach (var source in sources) Collect(source, Path.Combine(folder, Path.GetFileName(source)), files, folders, cancellation); });
         var all = files.Sum(f => f.Size);
         long bytes = 0;
-        foreach (var next in folders) Directory.CreateDirectory(next);
+        there(() => { foreach (var next in folders) Directory.CreateDirectory(next); });
         var buffer = new byte[1 << 20];
         for (var i = 0; i < files.Count; i++)
         {
@@ -91,26 +95,34 @@ public static class FileWork
             var name = Path.GetFileName(from);
             progress?.Report(new(name, i, files.Count, bytes, all));
             var part = to + Unfinished;
+            FileStream? read = null, write = null;
             try
             {
-                using (var read = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1))
-                using (var write = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1))
-                    for (int count; (count = read.Read(buffer)) > 0;)
-                    {
-                        cancellation.ThrowIfCancellationRequested();
-                        write.Write(buffer, 0, count);
-                        bytes += count;
-                        progress?.Report(new(name, i, files.Count, bytes, all));
-                    }
-                File.SetLastWriteTimeUtc(part, File.GetLastWriteTimeUtc(from));
-                if (File.Exists(to)) File.SetAttributes(to, FileAttributes.Normal);
-                File.Move(part, to, overwrite: true);
+                var changed = default(DateTime);
+                here(() => { read = new(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); changed = File.GetLastWriteTimeUtc(from); });
+                there(() => write = new(part, FileMode.Create, FileAccess.Write, FileShare.None, 1));
+                for (int count; (count = read!.Read(buffer)) > 0;)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    write!.Write(buffer, 0, count);
+                    bytes += count;
+                    progress?.Report(new(name, i, files.Count, bytes, all));
+                }
+                write!.Dispose();
+                there(() =>
+                {
+                    File.SetLastWriteTimeUtc(part, changed);
+                    if (File.Exists(to)) File.SetAttributes(to, FileAttributes.Normal);
+                    File.Move(part, to, overwrite: true);
+                });
             }
             catch
             {
-                try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* No longer in reach. */ }
+                write?.Dispose();
+                try { there(() => File.Delete(part)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* No longer in reach. */ }
                 throw;
             }
+            finally { read?.Dispose(); }
         }
         progress?.Report(new("", files.Count, files.Count, all, all));
         return files.Count;

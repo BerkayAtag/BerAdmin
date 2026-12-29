@@ -36,6 +36,8 @@ New-LocalUser remoteadmin -Password (ConvertTo-SecureString $password -AsPlainTe
 Add-LocalGroupMember -SID S-1-5-32-544 -Member remoteadmin
 Set-Content (Join-Path $env:RUNNER_TEMP 'remoteadmin.txt') $password -NoNewline
 
+& "$PSScriptRoot/Set-TestPolicies.ps1"
+
 # Back to what Windows ships with: no execution policy value at all.
 & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command {
     Set-ExecutionPolicy Undefined -Scope CurrentUser -Force -ErrorAction SilentlyContinue

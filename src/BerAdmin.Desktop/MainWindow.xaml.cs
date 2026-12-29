@@ -1,9 +1,8 @@
 using System;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using BerAdmin.Core;
+using BerAdmin.Desktop.Views;
 
 namespace BerAdmin.Desktop;
 
@@ -40,12 +39,18 @@ public partial class MainWindow : Window
             Navigate(AppPage.Commands);
             Commands.Run(id);
         };
-        SourceInitialized += (_, _) => ApplyTitleBar();
+        Session.FilesRequested += () =>
+        {
+            Navigate(AppPage.Tools);
+            Tools.OpenFiles();
+        };
+        SourceInitialized += (_, _) => Ui.TitleBar(this);
         Closed += (_, _) =>
         {
             TargetPage.Stop();
             StopPages();
             computer?.Dispose();
+            FilesPanel.Forget();
         };
     }
 
@@ -113,18 +118,6 @@ public partial class MainWindow : Window
     private void ThemeClick(object sender, RoutedEventArgs e)
     {
         App.SetTheme(!App.Dark);
-        ApplyTitleBar();
+        foreach (Window window in Application.Current.Windows) Ui.TitleBar(window);
     }
-
-    private void ApplyTitleBar()
-    {
-        var handle = new WindowInteropHelper(this).Handle;
-        if (handle == IntPtr.Zero) return;
-        int dark = App.Dark ? 1 : 0;
-        // DWMWA_USE_IMMERSIVE_DARK_MODE; older Windows ignores the attribute and returns an error code.
-        _ = DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
-    }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 }

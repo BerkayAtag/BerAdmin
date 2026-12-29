@@ -26,7 +26,7 @@ public sealed record PolicyScope(string Account, PolicySetting[] Settings, Polic
 /// <summary>
 /// What Group Policy does on the target, for the computer and for the people who are signed in there. Windows' own gpresult
 /// writes the report, because it knows the names of the policies. Where it refuses, the same results are read from the place
-/// in which Windows records them; they carry registry names only.
+/// in which Windows records them; they carry registry values only, which <see cref="PolicyNames"/> puts back into words.
 /// </summary>
 public sealed record PolicyReport(string Machine, PolicyScope[] Scopes)
 {
@@ -66,6 +66,9 @@ public sealed record PolicyReport(string Machine, PolicyScope[] Scopes)
         ConvertTo-Json -Compress -Depth 6 -InputObject @{ Machine = [Environment]::MachineName; Reports = [object[]]$reports.ToArray() }
         """, @"\s*\n\s*", " ").Trim();
 
+    /// <summary>Set by the app, which knows where this computer keeps its templates and in which language to read them.</summary>
+    public static Func<PolicyNames>? Names { get; set; }
+
     private sealed record Part(string? Account, string Xml, string Said, string?[]?[] Found);
     private sealed record Answer(string Machine, Part[] Reports);
 
@@ -79,6 +82,8 @@ public sealed record PolicyReport(string Machine, PolicyScope[] Scopes)
             return new(answer.Machine, answer.Reports.Select(p =>
             {
                 var (settings, objects) = p.Xml.Length > 0 ? FromReport(Unpack(p.Xml)) : FromRecords(p.Found);
+                // The report has the names of the policies; the records only have the registry values behind them.
+                if (p.Xml.Length == 0 && settings.Length > 0 && Names?.Invoke() is { } names) settings = names.Name(settings, user: !string.IsNullOrEmpty(p.Account));
                 // A refusal matters only where nothing was found another way.
                 return new PolicyScope(p.Account ?? "", settings, objects, settings.Length + objects.Length > 0 ? "" : p.Said ?? "");
             }).ToArray());
@@ -259,7 +264,7 @@ public sealed record PolicyReport(string Machine, PolicyScope[] Scopes)
 
     public Listing ToObjects() => Answered(Scopes.SelectMany(scope => scope.Objects.OrderBy(o => o.Result != "GpoApplied").ThenBy(o => o.Order).ThenBy(o => o.Name, StringComparer.CurrentCultureIgnoreCase)
         .Select(o => new ListRow([o.Name.Length > 0 ? o.Name : o.Id, scope.Account.Length > 0 ? scope.Account : new Word("ScopeComputer"), new Word(o.Result), o.Link, o.Order > 0 ? (decimal)o.Order : null,
-            o.SecurityFilter, o.Areas, o.Id, o.Domain, o.LinkOrder > 0 ? o.LinkOrder.ToString(CultureInfo.InvariantCulture) : "", Word(o.Enforced ? "Yes" : "No"), o.WmiFilter, o.VersionDomain, o.VersionShare]))).ToArray(), "PoliciesNoneObjects");
+            o.SecurityFilter, o.Areas, o.Id, o.Domain, o.LinkOrder > 0 ? o.LinkOrder.ToString(CultureInfo.InvariantCulture) : "", Word(o.Enforced ? "AnswerYes" : "AnswerNo"), o.WmiFilter, o.VersionDomain, o.VersionShare]))).ToArray(), "PoliciesNoneObjects");
 
     private Listing Answered(ListRow[] rows, string none) => new(Machine, rows, rows.Length > 0 ? null : Scopes.Length == 0 ? "PoliciesNobody" : none,
         string.Join(" ", Scopes.Select(s => s.Said).Where(s => s.Length > 0).Distinct()));

@@ -10,5 +10,7 @@
       </StackPanel>
     </ScrollViewer>
     <v:ListPanel x:Name="List" Visibility="Collapsed"/>
+    <v:FilesPanel x:Name="Files" Visibility="Collapsed"/>
+    <v:ResourcePanel x:Name="Usage" Visibility="Collapsed"/>
   </Grid>
 </UserControl>

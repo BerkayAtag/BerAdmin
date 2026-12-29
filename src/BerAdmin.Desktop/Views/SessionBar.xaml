@@ -6,7 +6,7 @@
           <StackPanel x:Name="Remote" Orientation="Horizontal">
             <Button x:Name="PowerShell" Content="PowerShell" ToolTip="{DynamicResource ShellHelp}" Click="OpenClick" Margin="0,0,8,0" Padding="12,5"/>
             <Button x:Name="CommandPrompt" Content="CMD" ToolTip="{DynamicResource ShellHelp}" Click="OpenClick" Margin="0,0,8,0" Padding="12,5"/>
-            <Button x:Name="ShareC" Content="{DynamicResource SessionFiles}" ToolTip="{DynamicResource Tool_FilesC}" Click="OpenClick" Margin="0,0,8,0" Padding="12,5"/>
+            <Button x:Name="Files" Content="{DynamicResource Tool_Files}" ToolTip="{DynamicResource Tool_Files_Desc}" Click="FilesClick" Margin="0,0,8,0" Padding="12,5"/>
             <Button x:Name="Rdp" Content="{DynamicResource RdpClient}" Click="OpenClick" Margin="0,0,8,0" Padding="12,5"/>
           </StackPanel>
           <Button x:Name="Close" Click="CloseClick" Padding="12,5"/>

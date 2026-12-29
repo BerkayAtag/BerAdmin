@@ -89,7 +89,7 @@ internal static class PolicyChecks
         check("objects in the order in which they were applied", (string?)objects.Rows[0][0] == "Default Domain Policy" && (string?)objects.Rows[1][0] == "Masaüstü ayarları" && Equals(objects.Rows[0][1], new Word("ScopeComputer")) &&
             objects.Rows.Any(r => (r[1] as string) == @"CORP\ayse"));
         check("link, filter and areas of an object", (string?)objects.Rows[0][3] == "corp.example" && (string?)objects.Rows[0][5] == @"NT AUTHORITY\Authenticated Users" && (string?)objects.Rows[0][6] == "Registry, Security" &&
-            Equals(objects.Rows[1][At(TargetLists.PolicyObjects, "LinkEnforced")], new Word("Yes")));
+            Equals(objects.Rows[1][At(TargetLists.PolicyObjects, "LinkEnforced")], new Word("AnswerYes")));
 
         string[][] records = [
             ["class=RSOP_GPO", "path=RSOP_GPO.id=\"LocalGPO\"", "id=LocalGPO", "name=Local Group Policy", "enabled=True", "accessDenied=False", "filterAllowed=True", "version=65537"],
@@ -104,6 +104,27 @@ internal static class PolicyChecks
         check("Windows' own records take the place of a report", read.Rows.Length == 3 && read.Empty is null && Row(read, "NoAutoUpdate")[2] is "1" && Row(read, "Text")[2] is "t=x" &&
             Row(read, "NoAutoUpdate")[3] is "Local Group Policy" && Row(read, "MinimumPasswordAge")[2] is string age && age.Contains("Setting: 2"));
         check("objects out of the records", TargetLists.PolicyObjects.Parse(refusedJson).Rows is [var local, var other] && Equals(local[2], new Word("GpoApplied")) && local[3] is "Local" && Equals(other[2], new Word("GpoDenied")));
+
+        var templates = Directory.CreateTempSubdirectory("beradmin-admx-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(templates, "tr-TR"));
+            File.WriteAllText(Path.Combine(templates, "Windows.admx"), """<policyDefinitions xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions"><policyNamespaces><target prefix="windows" namespace="Microsoft.Policies.Windows"/></policyNamespaces><supportedOn><definitions><definition name="Win10" displayName="$(string.Win10)"/></definitions></supportedOn><categories><category name="WindowsComponents" displayName="$(string.WindowsComponents)"/></categories></policyDefinitions>""");
+            File.WriteAllText(Path.Combine(templates, "tr-TR", "Windows.adml"), """<policyDefinitionResources><resources><stringTable><string id="WindowsComponents">Windows Bileşenleri</string><string id="Win10">En az Windows 10</string></stringTable></resources></policyDefinitionResources>""");
+            File.WriteAllText(Path.Combine(templates, "WindowsUpdate.admx"), """<policyDefinitions><policyNamespaces><target prefix="wu" namespace="Microsoft.Policies.WindowsUpdate"/><using prefix="windows" namespace="Microsoft.Policies.Windows"/></policyNamespaces><categories><category name="Update" displayName="$(string.Update)"><parentCategory ref="windows:WindowsComponents"/></category></categories><policies><policy name="User" class="User" displayName="$(string.Wrong)" key="Software\Policies\Microsoft\Windows\WindowsUpdate\AU" valueName="NoAutoUpdate"/><policy name="AU" class="Machine" displayName="$(string.AU)" explainText="$(string.AUHelp)" key="Software\Policies\Microsoft\Windows\WindowsUpdate\AU" valueName="NoAutoUpdate"><parentCategory ref="Update"/><supportedOn ref="windows:Win10"/><enabledValue><decimal value="0"/></enabledValue><disabledValue><decimal value="1"/></disabledValue><elements><enum id="Mode" valueName="AUOptions"/><list id="Sites" key="Software\Sites"/></elements></policy></policies></policyDefinitions>""");
+            File.WriteAllText(Path.Combine(templates, "tr-TR", "WindowsUpdate.adml"), """<policyDefinitionResources><resources><stringTable><string id="Update">Windows Update</string><string id="AU">Otomatik Güncelleştirmeleri Yapılandır</string><string id="AUHelp">Açıklama</string></stringTable></resources></policyDefinitionResources>""");
+            File.WriteAllText(Path.Combine(templates, "Damaged.admx"), "<policyDefinitions>");
+            PolicyReport.Names = () => PolicyNames.Load(templates, "tr-TR");
+            static string[] Registry(string key, string name, int value) => ["class=RSOP_RegistryPolicySetting", "path=x", "GPOID=LocalGPO", "precedence=1", "registryKey=" + key, $"value={value},0,0,0", "valueName=" + name, "valueType=4"];
+            const string key = @"Software\Policies\Microsoft\Windows\WindowsUpdate\AU";
+            Listing Named(params string[][] values) => TargetLists.ComputerPolicies.Parse(Answer(Part("", "", "ERROR: Access Denied.", [.. records[..3], .. values])));
+            check("a registry value gets the name of its policy", Named(Registry(key, "NoAutoUpdate", 1), Registry("K", "Other", 5)).Rows is [var plain, var policy] && plain[0] is "Other" && plain[2] is "5" &&
+                policy[0] is "Otomatik Güncelleştirmeleri Yapılandır" && Equals(policy[1], new Word("StateDisabled")) && policy[2] is "" && policy[4] is "Windows Bileşenleri/Windows Update" && policy[7] is "Açıklama" && policy[8] is "En az Windows 10");
+            check("the fields of a policy become one row", Named(Registry(key, "AUOptions", 4), Registry(key, "NoAutoUpdate", 0), Registry(@"Software\Sites", "a", 2)).Rows is [var one] &&
+                Equals(one[1], new Word("StateEnabled")) && one[2] is "AUOptions: 4; a: 2");
+            check("templates that are not there change nothing", PolicyNames.Load(Path.Combine(templates, "missing")).Count == 0);
+        }
+        finally { PolicyReport.Names = null; Directory.Delete(templates, recursive: true); }
 
         check("nothing found says why", TargetLists.ComputerPolicies.Parse(Answer(Part("", "", "ERROR: Access Denied."))) is { Rows.Length: 0, Empty: "PoliciesNone", Said: "ERROR: Access Denied." });
         check("nobody is signed in", TargetLists.UserPolicies.Parse(Answer()) is { Rows.Length: 0, Empty: "PoliciesNobody" });

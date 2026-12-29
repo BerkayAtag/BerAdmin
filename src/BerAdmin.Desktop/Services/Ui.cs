@@ -1,5 +1,10 @@
+using System;
+using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace BerAdmin.Desktop;
 
@@ -46,6 +51,36 @@ internal static class Ui
         return border;
     }
 
+    /// <summary>The frame of a window in the colors of the theme.</summary>
+    public static void TitleBar(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero) return;
+        int dark = App.Dark ? 1 : 0;
+        // DWMWA_USE_IMMERSIVE_DARK_MODE; older Windows ignores the attribute and returns an error code.
+        _ = DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    /// <summary>"1,4 GB", in the units of Windows.</summary>
+    public static string Bytes(double bytes, CultureInfo culture)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB", "PB"];
+        var unit = 0;
+        for (; bytes >= 1000 && unit < units.Length - 1; unit++) bytes /= 1024;
+        return bytes.ToString(unit == 0 || bytes >= 100 ? "0" : bytes >= 10 ? "0.#" : "0.##", culture) + " " + units[unit];
+    }
+
+    /// <summary>The element around the one that was clicked.</summary>
+    public static T? Above<T>(object source) where T : DependencyObject
+    {
+        for (var at = source as DependencyObject; at is not null; at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at))
+            if (at is T found) return found;
+        return null;
+    }
+
     public static bool Confirm(Window? owner, string title, string message)
     {
         var result = owner is null
@@ -58,6 +93,6 @@ internal static class Ui
     {
         // Another process can hold the clipboard for a moment.
         try { Clipboard.SetText(text); return true; }
-        catch (System.Runtime.InteropServices.ExternalException) { return false; }
+        catch (ExternalException) { return false; }
     }
 }

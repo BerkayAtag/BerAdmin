@@ -1,6 +1,6 @@
 // A connected computer that exists only here, so that every page can be drawn and pressed without a network.
+using System.IO;
 using System.Net;
-using System.Text.Json;
 using BerAdmin.Core;
 using BerAdmin.Desktop;
 
@@ -23,6 +23,10 @@ internal sealed class FakeComputer : IConnectedComputer
     internal TaskCompletionSource? Hold { get; set; }
     internal Exception? Fail { get; set; }
     internal int Canceled { get; private set; }
+    /// <summary>The computer's drives, each a folder here.</summary>
+    internal string Drives { get; } = FakeAnswers.Drives();
+    /// <summary>Everything that was done with files, on the target and around it.</summary>
+    internal int FileWorks { get; private set; }
 
     public Task<HealthSnapshot> RefreshAsync(CancellationToken cancellation) => Task.FromResult(State with { RebootPending = false });
 
@@ -41,55 +45,45 @@ internal sealed class FakeComputer : IConnectedComputer
         catch (OperationCanceledException) { Canceled++; throw; }
         await Task.Delay(50, cancellation);
         if (Fail is not null) throw Fail;
-        return new(TargetLists.All.FirstOrDefault(l => l.Body == body) is { } list ? list == TargetLists.Applications ? Applications() : Rows(list)
-            : body == Toolbox.Command("IpConfig").TargetBody ? Network : "Command output of " + Name, 0);
+        return new(TargetLists.All.FirstOrDefault(l => l.Body == body) is { } list ? FakeAnswers.Of(list)
+            : body == Toolbox.Command("IpConfig").TargetBody ? FakeAnswers.Network : "Command output of " + Name, 0);
     }
 
-    public void Dispose() => Disposed = true;
-
-    private static string Applications()
+    /// <summary>The counters of a computer that has something to do, five minutes of them at once and then one every second.</summary>
+    public async Task<RemoteAnswer> FollowAsync(string body, TimeSpan budget, IProgress<string> line, CancellationToken cancellation)
     {
-        static object App(string name, string version, string publisher, string installed, int size, string scope, string uninstall, bool hidden = false) =>
-            new { Name = name, Version = version, Publisher = publisher, Installed = installed, Size = size.ToString(), Scope = scope, Uninstall = uninstall, Hidden = hidden };
-        return JsonSerializer.Serialize(new { Machine = Name, Apps = new[]
+        if (Disposed) throw new ObjectDisposedException(Name);
+        Bodies.Add(body);
+        Following++;
+        try
         {
-            App("Google Chrome", "143.0.7499.110", "Google LLC", "20261218", 0, "64 bit", "MsiExec.exe /X{2D0C6C1F-0B6B-3E0B-9E1D-8A5B1C2D3E4F}"),
-            App("7-Zip 26.01 (x64)", "26.01", "Igor Pavlov", "20261103", 5938, "64 bit", "\"C:\\Program Files\\7-Zip\\Uninstall.exe\""),
-            App("Adobe Acrobat (64-bit)", "25.001.20997", "Adobe", "20261209", 1289216, "64 bit", "MsiExec.exe /I{AC76BA86-1033-FF00-7760-BC15014EA700}"),
-            App("Microsoft Edge", "143.0.3650.96", "Microsoft Corporation", "20261220", 0, "32 bit", "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\143.0.3650.96\\Installer\\setup.exe\" --uninstall --system-level"),
-            App("Microsoft Visual C++ 2015-2022 Redistributable (x64)", "14.44.35211", "Microsoft Corporation", "20260914", 21094, "32 bit", "\"C:\\ProgramData\\Package Cache\\{d8bbe9f9}\\VC_redist.x64.exe\" /uninstall"),
-            App("Notepad++ (64-bit x64)", "8.9.1", "Notepad++ Team", "20261027", 16384, "64 bit", "\"C:\\Program Files\\Notepad++\\uninstall.exe\""),
-            App("Visual Studio Code (User)", "1.107.1", "Microsoft Corporation", "20261215", 430080, "ATOLYE\\ayse.yilmaz", "\"C:\\Users\\ayse.yilmaz\\AppData\\Local\\Programs\\Microsoft VS Code\\unins000.exe\""),
-            App("Microsoft Visual C++ 2022 X64 Minimum Runtime", "14.44.35211", "Microsoft Corporation", "20260914", 2048, "64 bit", "MsiExec.exe /I{86AB2CC9}", hidden: true)
-        } });
+            for (var look = 0; ; look++)
+            {
+                if (Fail is not null) throw Fail;
+                line.Report(FakeAnswers.Counters(look));
+                if (look >= 150) await Task.Delay(1000, cancellation);
+            }
+        }
+        finally { Following--; }
     }
 
-    private static string Rows(TargetList list) => JsonSerializer.Serialize(new { Machine = Name, Rows = list.Id == "Processes" ? new[]
-        {
-            new[] { "chrome", "9120", "812.4", "1204.6", @"ATOLYE\ayse.yilmaz", "2026-12-28 08:41", @"C:\Program Files\Google\Chrome\Application\chrome.exe" },
-            ["OUTLOOK", "7044", "402.9", "388.1", @"ATOLYE\ayse.yilmaz", "2026-12-28 08:39", @"C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE"],
-            ["MsMpEng", "3312", "268.0", "5121.7", @"NT AUTHORITY\SYSTEM", "2026-12-05 09:02", ""],
-            ["explorer", "5880", "141.2", "96.3", @"ATOLYE\ayse.yilmaz", "2026-12-28 08:36", @"C:\Windows\explorer.exe"]
-        } : Enumerable.Range(1, 3).Select(row => list.Columns.Select(c => c.Number ? (row * 7).ToString() : c.Key + " " + row).ToArray()).ToArray() });
+    /// <summary>How many measurements are running.</summary>
+    internal int Following { get; private set; }
 
-    private const string Network = """
-        Windows IP Configuration
+    public string Share(string place) => Path.Combine(Drives, place[..1], place[3..]);
 
-           Host Name . . . . . . . . . . . . : PC-0427
-           Primary Dns Suffix  . . . . . . . : atolye.example
-           Node Type . . . . . . . . . . . . : Hybrid
-           DNS Suffix Search List. . . . . . : atolye.example
+    public async Task<T> FilesAsync<T>(Func<Action<Action>, T> work, CancellationToken cancellation)
+    {
+        if (Disposed) throw new ObjectDisposedException(Name);
+        if (Fail is not null) throw Fail;
+        FileWorks++;
+        try { return await Task.Run(() => work(one => one()), cancellation); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw RemoteComputer.FileFailure(e is UnauthorizedAccessException ? 5 : e.HResult & 0xffff, e.Message); }
+    }
 
-        Ethernet adapter Ethernet:
-
-           Description . . . . . . . . . . . : Intel(R) Ethernet Connection (18) I219-LM
-           Physical Address. . . . . . . . . : 8C-47-BE-12-6A-F0
-           DHCP Enabled. . . . . . . . . . . : Yes
-           IPv4 Address. . . . . . . . . . . : 10.20.4.27(Preferred)
-           Subnet Mask . . . . . . . . . . . : 255.255.255.0
-           Default Gateway . . . . . . . . . : 10.20.4.1
-           DHCP Server . . . . . . . . . . . : 10.20.0.10
-           DNS Servers . . . . . . . . . . . : 10.20.0.10
-                                               10.20.0.11
-        """;
+    public void Dispose()
+    {
+        Disposed = true;
+        if (Directory.Exists(Drives)) FileWork.Delete(Drives, CancellationToken.None);
+    }
 }
