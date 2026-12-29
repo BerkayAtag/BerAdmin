@@ -57,7 +57,8 @@ public static class RemotePath
 /// <summary>What the Files page does, on folders as this program reaches them.</summary>
 public static class FileWork
 {
-    private const string Unfinished = ".beradmin-part";
+    /// <summary>The name of a file while it is copied: one that nobody else has, so nothing that is there can be lost.</summary>
+    private static string Unfinished(string path) => Path.Combine(Path.GetDirectoryName(path)!, Guid.NewGuid().ToString("N") + ".beradmin-part");
 
     /// <summary>Folders first, each by name.</summary>
     public static FileEntry[] List(string folder) => new DirectoryInfo(folder)
@@ -94,13 +95,13 @@ public static class FileWork
             var (from, to, _) = files[i];
             var name = Path.GetFileName(from);
             progress?.Report(new(name, i, files.Count, bytes, all));
-            var part = to + Unfinished;
+            var part = Unfinished(to);
             FileStream? read = null, write = null;
             try
             {
                 var changed = default(DateTime);
                 here(() => { read = new(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); changed = File.GetLastWriteTimeUtc(from); });
-                there(() => write = new(part, FileMode.Create, FileAccess.Write, FileShare.None, 1));
+                there(() => write = new(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1));
                 for (int count; (count = read!.Read(buffer)) > 0;)
                 {
                     cancellation.ThrowIfCancellationRequested();
@@ -119,7 +120,7 @@ public static class FileWork
             catch
             {
                 write?.Dispose();
-                try { there(() => File.Delete(part)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* No longer in reach. */ }
+                if (write is not null) try { there(() => File.Delete(part)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* No longer in reach. */ }
                 throw;
             }
             finally { read?.Dispose(); }

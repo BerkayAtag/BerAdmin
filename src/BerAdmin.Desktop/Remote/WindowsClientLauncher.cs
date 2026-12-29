@@ -19,13 +19,27 @@ internal sealed class WindowsClientLauncher(NetworkSignIn? signIn, string? psExe
         var start = Handoff.IsShell(kind) ? Shell(kind, target.Fqdn) : Client(kind, target.Fqdn);
         if (signIn is not null && kind == HandoffKind.Rdp) { RemoteDesktop(start, target.Fqdn); return; }
         if (signIn is not null) signIn.Apply(start);
+        if (kind == HandoffKind.Registry) { await RegistryAsync(start, target, cancellation); return; }
         using var process = Process.Start(start) ?? throw new IOException("Windows client startup failed.");
-        if (kind != HandoffKind.Registry) return;
-        // Once its window is there it is connected to the end, also when the user goes to another page: half way it would
-        // show this computer's registry.
-        var connection = await RegistryEditor.ConnectAsync(process, RemoteRegistry.Names(target), CancellationToken.None);
-        if (!connection.Started) throw new RemoteFailure("RegistryBlocked", 0, connection.Said);
-        if (connection.Name is null) throw new RemoteFailure("RegistryNotConnected", 0, connection.Said);
+    }
+
+    private static async Task RegistryAsync(ProcessStartInfo start, InventoryEndpoint target, CancellationToken cancellation)
+    {
+        var shown = "";
+        // By name first. Should the directory lead that name to another computer, the window goes and the address decides.
+        foreach (var names in new[] { await RemoteRegistry.NamesAsync(target, cancellation), [target.Address.ToString()] })
+        {
+            using var process = Process.Start(start) ?? throw new IOException("Windows client startup failed.");
+            // Once its window is there it is connected to the end, also when the user goes to another page: half way it would
+            // show this computer's registry.
+            var connection = await RegistryEditor.ConnectAsync(process, names, CancellationToken.None);
+            if (!connection.Started) throw new RemoteFailure("RegistryBlocked", 0, connection.Said);
+            if (connection.Name is null) throw new RemoteFailure("RegistryNotConnected", 0, connection.Said);
+            shown = connection.Shown;
+            if (shown.Length == 0 || await RemoteRegistry.IsTargetAsync(target, shown, CancellationToken.None)) return;
+            process.Kill();
+        }
+        throw new RemoteFailure("RegistryOther", 0, shown);
     }
 
     internal ProcessStartInfo Client(HandoffKind kind, string name)

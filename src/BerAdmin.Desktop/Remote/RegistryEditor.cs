@@ -11,8 +11,9 @@ namespace BerAdmin.Desktop;
 
 /// <param name="Name">The name under which Registry Editor reached the computer; null when it did not.</param>
 /// <param name="Said">What a message of Registry Editor or of Windows' name search said last.</param>
+/// <param name="Shown">The computer that Registry Editor itself names now; empty where its address bar is missing.</param>
 /// <param name="Started">False when Windows did not let Registry Editor open at all.</param>
-internal sealed record RegistryConnection(string? Name, string Said, bool Started = true);
+internal sealed record RegistryConnection(string? Name, string Said, string Shown = "", bool Started = true);
 
 /// <summary>
 /// Connects a Registry Editor that has just been started to another computer. It has no command-line option for that, so its
@@ -51,7 +52,7 @@ internal sealed class RegistryEditor
         var said = "";
         foreach (var name in names)
         {
-            var before = Roots();
+            var (before, address) = (Roots(), Address());
             var picker = await PickAsync(name, press: true, cancellation);
             if (picker == 0) continue;
             await Until(() => Roots().Length > before.Length || Dialogs().Any(d => d != picker) || Dialogs().Length == 0 && Waited(ref quiet), Searching, cancellation);
@@ -61,7 +62,8 @@ internal sealed class RegistryEditor
                 foreach (var dialog in Dialogs()) Post(dialog, Command, Ok);
                 await Until(() => Dialogs().Length == 0, TimeSpan.FromSeconds(3), cancellation);
                 Show(found);
-                return new(name, said);
+                await Until(() => Address() != address, TimeSpan.FromSeconds(3), cancellation);
+                return new(name, said, Address().Split('\\', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "");
             }
             foreach (var dialog in Dialogs().Where(d => d != picker).ToArray())
             {
@@ -112,12 +114,14 @@ internal sealed class RegistryEditor
         SetForegroundWindow(main);
     }
 
-    /// <summary>What the address bar shows, for checks.</summary>
+    /// <summary>What the address bar shows: the computer whose registry is open, and the key.</summary>
+    private string Address() => Children(main).Where(c => Class(c) == "Edit").Select(Text).FirstOrDefault() ?? "";
+
     internal static string Address(Process process)
     {
         var editor = new RegistryEditor(process);
-        var main = editor.Windows().FirstOrDefault(w => Class(w) == "RegEdit_RegEdit");
-        return string.Join(" | ", Children(main).Where(c => Class(c) == "Edit").Select(Text));
+        editor.main = editor.Windows().FirstOrDefault(w => Class(w) == "RegEdit_RegEdit");
+        return editor.Address();
     }
 
     private static async Task Until(Func<bool> done, TimeSpan budget, CancellationToken cancellation)

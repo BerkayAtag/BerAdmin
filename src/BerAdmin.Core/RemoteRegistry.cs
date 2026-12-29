@@ -26,8 +26,26 @@ public static class RemoteRegistry
 
     /// <summary>
     /// The names under which Registry Editor is asked for the target, one after the other. In a domain it looks the name up
-    /// in the directory, which knows the short name best; the address works without any directory.
+    /// in the directory, which knows the short name best; the address works without any directory. The short name is left
+    /// out when it does not lead to the target: another domain can have a computer of the same name.
     /// </summary>
-    public static string[] Names(InventoryEndpoint target) => IPAddress.TryParse(target.Fqdn, out _) ? [target.Fqdn]
-        : new[] { target.Fqdn.Split('.')[0], target.Fqdn, target.Address.ToString() }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    public static async Task<string[]> NamesAsync(InventoryEndpoint target, CancellationToken cancellation, IInventoryDns? dns = null)
+    {
+        if (IPAddress.TryParse(target.Fqdn, out _)) return [target.Fqdn];
+        string[] certain = [target.Fqdn, target.Address.ToString()];
+        var brief = target.Fqdn.Split('.')[0];
+        return brief != target.Fqdn && await IsTargetAsync(target, brief, cancellation, dns) ? [brief, .. certain] : certain;
+    }
+
+    /// <summary>
+    /// Whether a name leads to the target and nowhere else. Registry Editor shows the name that the directory gave it, which
+    /// can be another one than it was asked for.
+    /// </summary>
+    public static async Task<bool> IsTargetAsync(InventoryEndpoint target, string name, CancellationToken cancellation, IInventoryDns? dns = null)
+    {
+        if (IPAddress.TryParse(name, out var address)) return address.Equals(target.Address);
+        if (Target.Parse(name) is null) return false;
+        try { await TargetResolver.VerifyAsync(new(name, target.Address), cancellation, dns); return true; }
+        catch (Exception e) when (e is InventoryNameException or TimeoutException) { return false; }
+    }
 }

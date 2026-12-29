@@ -460,6 +460,7 @@
   <s:String x:Key="RegistryReady">Uzak Kayıt Defteri hizmeti çalışıyor, regedit uzak bilgisayara bağlandı.</s:String>
   <s:String x:Key="RegistryServiceFailed">Uzak Kayıt Defteri hizmeti başlatılamadı (kod {0}). {1}</s:String>
   <s:String x:Key="RegistryBlocked">Bu bilgisayarda Kayıt Defteri Düzenleyicisi açılamadı. {1}</s:String>
+  <s:String x:Key="RegistryOther">Regedit bu ad için başka bir bilgisayar açtı ({1}); pencere kapatıldı. Bağlantıyı kesip bilgisayarın IP adresiyle yeniden bağlanın.</s:String>
   <s:String x:Key="RegistryNotConnected">Uzak Kayıt Defteri hizmeti çalışıyor ama regedit bilgisayarı kendiliğinden bulamadı. Açık kalan pencerede bilgisayarın adını denetleyip Tamam'a basın. {1}</s:String>
   <s:String x:Key="PoliciesReading">Windows ilke raporunu hazırlıyor; bu bir dakikayı bulabilir…</s:String>
   <s:String x:Key="PoliciesNone">Bu bilgisayara uygulanmış bir ilke ayarı yok.</s:String>

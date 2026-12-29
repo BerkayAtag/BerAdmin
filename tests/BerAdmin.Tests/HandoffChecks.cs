@@ -33,8 +33,13 @@ internal static class HandoffChecks
                     script.Contains("[Environment]::Exit(0) }"));
         }
         check("CMD asks for the target's own prompt", RemoteShell.Script(HandoffKind.CommandPrompt, "pc-07", "", "p.exe").Contains("cmd.exe /k 'prompt [%COMPUTERNAME%] $P$G'"));
-        check("Registry Editor tries the short name, the full name and the address", RemoteRegistry.Names(Selected) is ["qa", "qa.example.test", "10.5.2.8"] &&
-            RemoteRegistry.Names(new("pc-07", IPAddress.Parse("10.5.2.8"))) is ["pc-07", "10.5.2.8"] && RemoteRegistry.Names(new("10.5.2.8", IPAddress.Parse("10.5.2.8"))) is ["10.5.2.8"]);
+        check("Registry Editor tries the short name, the full name and the address", await RemoteRegistry.NamesAsync(Selected, default, new FakeDns()) is ["qa", "qa.example.test", "10.5.2.8"] &&
+            await RemoteRegistry.NamesAsync(new("pc-07", IPAddress.Parse("10.5.2.8")), default, new FakeDns()) is ["pc-07", "10.5.2.8"] && await RemoteRegistry.NamesAsync(new("10.5.2.8", IPAddress.Parse("10.5.2.8")), default, new FakeDns()) is ["10.5.2.8"]);
+        var twins = new FakeDns { Short = "10.9.9.9" };
+        check("the short name of another computer is not tried", await RemoteRegistry.NamesAsync(Selected, default, twins) is ["qa.example.test", "10.5.2.8"]);
+        check("another computer's registry is recognized", !await RemoteRegistry.IsTargetAsync(Selected, "QA", default, twins) && !await RemoteRegistry.IsTargetAsync(Selected, "10.9.9.9", default, twins) &&
+            !await RemoteRegistry.IsTargetAsync(Selected, "", default, twins) && await RemoteRegistry.IsTargetAsync(Selected, "qa.example.test", default, twins) && await RemoteRegistry.IsTargetAsync(Selected, "10.5.2.8", default, twins) &&
+            await RemoteRegistry.IsTargetAsync(Selected, "QA", default, new FakeDns()));
         check("a service that was switched off is switched off again", Regex.IsMatch(RemoteRegistry.Start, "StartupType Manual .*finally .*StartupType Disabled"));
         await ResolverChecks.Expect<ArgumentOutOfRangeException>("only shells have a script", check, () => Task.FromResult(RemoteShell.Script(HandoffKind.Rdp, "pc-07", "")));
 
@@ -56,7 +61,9 @@ internal static class HandoffChecks
     private sealed class FakeDns : IInventoryDns
     {
         internal string Answer { get; init; } = "10.5.2.8";
-        public Task<IPAddress[]> ForwardAsync(string name, CancellationToken cancellation) => Task.FromResult<IPAddress[]>([IPAddress.Parse(Answer)]);
+        /// <summary>What a name without a domain leads to, when that is something else.</summary>
+        internal string? Short { get; init; }
+        public Task<IPAddress[]> ForwardAsync(string name, CancellationToken cancellation) => Task.FromResult<IPAddress[]>([IPAddress.Parse(name.Contains('.') ? Answer : Short ?? Answer)]);
         public Task<string[]> ReverseAsync(IPAddress address, CancellationToken cancellation) => throw new InvalidOperationException("Unexpected reverse DNS query");
     }
 }

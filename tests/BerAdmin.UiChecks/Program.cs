@@ -574,7 +574,12 @@ internal static class Program
         Console.WriteLine("  double click with the " + (mine ? "pointer" : "event only, because another window is in front"));
         Pump(100);
         if (mine) for (var i = 0; i < 2; i++) { mouse_event(2 /* left down */, 0, 0, 0, 0); mouse_event(4 /* left up */, 0, 0, 0, 0); }
-        else Ui.Above<DataGrid>(on)!.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent, Source = on });
+        else
+        {
+            // The first of two real clicks chooses the row.
+            Ui.Above<DataGridRow>(on)!.IsSelected = true;
+            Ui.Above<DataGrid>(on)!.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent, Source = on });
+        }
         Pump(400);
         window.Topmost = false;
         SetCursorPos(5000, 5000);

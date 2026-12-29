@@ -45,15 +45,20 @@ internal static class FileChecks
 
             check("names that are taken are found first", FileWork.Taken(sources, At("to")).Length == 3 && FileWork.Taken(sources, At("from", "folder")).Length == 0);
             File.WriteAllText(At("to", "a.txt"), "old");
+            File.WriteAllText(At("to", "large.bin.beradmin-part"), "mine");
+            string[] Halves() => Directory.GetFiles(At("to"), "*.beradmin-part").Select(p => Path.GetFileName(p)).ToArray();
             using (var stop = new CancellationTokenSource())
             {
                 var stopped = false;
                 try { FileWork.Copy([At("from", "large.bin")], At("to"), new Steps(p => { if (p.Bytes > 0) stop.Cancel(); }), stop.Token); }
                 catch (OperationCanceledException) { stopped = true; }
-                check("a stopped copy leaves the file that was there", stopped && new FileInfo(At("to", "large.bin")).Length == (5 << 20) + 3 && !Path.Exists(At("to", "large.bin.beradmin-part")));
+                check("a stopped copy leaves the file that was there", stopped && new FileInfo(At("to", "large.bin")).Length == (5 << 20) + 3 && Halves() is ["large.bin.beradmin-part"]);
             }
             FileWork.Copy([At("from", "a.txt")], At("to"), null, default);
             check("a file is replaced", File.ReadAllText(At("to", "a.txt")) == "first");
+            FileWork.Copy([At("from", "large.bin")], At("to"), null, default);
+            check("a file named like a half one is not touched", Halves() is ["large.bin.beradmin-part"] && File.ReadAllText(At("to", "large.bin.beradmin-part")) == "mine");
+            File.Delete(At("to", "large.bin.beradmin-part"));
 
             FileWork.Create(At("to", "New folder"));
             FileWork.Rename(At("to", "New folder"), At("to", "Yeni klasör"));

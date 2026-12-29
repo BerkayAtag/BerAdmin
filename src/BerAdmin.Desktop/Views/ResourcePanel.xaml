@@ -6,6 +6,15 @@
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
     </Style>
+    <!-- One line in a narrow window too, so the charts beside each other stay level; the pointer shows the rest. -->
+    <Style x:Key="Aside" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+      <Setter Property="TextWrapping" Value="NoWrap"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      <Setter Property="Margin" Value="12,0,0,5"/>
+      <Setter Property="VerticalAlignment" Value="Bottom"/>
+      <Setter Property="HorizontalAlignment" Value="Right"/>
+    </Style>
     <Style x:Key="Card" TargetType="Border">
       <Setter Property="Background" Value="{DynamicResource Surface}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
@@ -55,21 +64,21 @@
           <Border Style="{StaticResource Card}">
             <DockPanel>
               <TextBlock DockPanel.Dock="Top" Text="{DynamicResource ResourcesCpu}" Style="{StaticResource CardTitle}" Margin="0"/>
-              <DockPanel DockPanel.Dock="Top"><TextBlock x:Name="CpuNow" Style="{StaticResource Figure}"/><TextBlock x:Name="CpuNote" Style="{StaticResource Caption}" Margin="12,0,0,5" VerticalAlignment="Bottom" HorizontalAlignment="Right"/></DockPanel>
+              <DockPanel DockPanel.Dock="Top"><TextBlock x:Name="CpuNow" Style="{StaticResource Figure}"/><TextBlock x:Name="CpuNote" Style="{StaticResource Aside}"/></DockPanel>
               <v:HistoryChart x:Name="CpuChart" Height="140" Margin="0,6,0,0"/>
             </DockPanel>
           </Border>
           <Border Grid.Column="1" Style="{StaticResource Card}">
             <DockPanel>
               <TextBlock DockPanel.Dock="Top" Text="{DynamicResource ResourcesMemory}" Style="{StaticResource CardTitle}" Margin="0"/>
-              <DockPanel DockPanel.Dock="Top"><TextBlock x:Name="MemoryNow" Style="{StaticResource Figure}"/><TextBlock x:Name="MemoryNote" Style="{StaticResource Caption}" Margin="12,0,0,5" VerticalAlignment="Bottom" HorizontalAlignment="Right"/></DockPanel>
+              <DockPanel DockPanel.Dock="Top"><TextBlock x:Name="MemoryNow" Style="{StaticResource Figure}"/><TextBlock x:Name="MemoryNote" Style="{StaticResource Aside}"/></DockPanel>
               <v:HistoryChart x:Name="MemoryChart" Height="140" Margin="0,6,0,0"/>
             </DockPanel>
           </Border>
           <Border Grid.Row="1" Style="{StaticResource Card}">
             <DockPanel>
               <TextBlock DockPanel.Dock="Top" Text="{DynamicResource ResourcesDisk}" Style="{StaticResource CardTitle}" Margin="0"/>
-              <DockPanel DockPanel.Dock="Top"><TextBlock x:Name="DiskNow" Style="{StaticResource Figure}"/><TextBlock x:Name="DiskNote" Style="{StaticResource Caption}" Margin="12,0,0,5" VerticalAlignment="Bottom" HorizontalAlignment="Right"/></DockPanel>
+              <DockPanel DockPanel.Dock="Top"><TextBlock x:Name="DiskNow" Style="{StaticResource Figure}"/><TextBlock x:Name="DiskNote" Style="{StaticResource Aside}"/></DockPanel>
               <v:HistoryChart x:Name="DiskChart" Height="140" Margin="0,6,0,0"/>
             </DockPanel>
           </Border>
@@ -84,7 +93,7 @@
                 </StackPanel>
                 <TextBlock Text="{DynamicResource ResourcesNetwork}" Style="{StaticResource CardTitle}" Margin="0"/>
               </DockPanel>
-              <DockPanel DockPanel.Dock="Top"><TextBlock x:Name="NetworkNow" Style="{StaticResource Figure}"/><TextBlock x:Name="NetworkNote" Style="{StaticResource Caption}" Margin="12,0,0,5" VerticalAlignment="Bottom" HorizontalAlignment="Right"/></DockPanel>
+              <DockPanel DockPanel.Dock="Top"><TextBlock x:Name="NetworkNow" Style="{StaticResource Figure}"/><TextBlock x:Name="NetworkNote" Style="{StaticResource Aside}"/></DockPanel>
               <v:HistoryChart x:Name="NetworkChart" Height="140" Margin="0,6,0,0"/>
             </DockPanel>
           </Border>

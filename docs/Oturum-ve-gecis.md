@@ -83,6 +83,7 @@ Regedit açılışta başka bilgisayar adı almaz. BerAdmin bunun yerine sırayl
 
 1. Hedefte **Uzak Kayıt Defteri** (Remote Registry) hizmetini başlatır. Windows 11'de bu hizmet kapalı gelir; başlatmak için kısa süreliğine "El ile" yapılır ve başlangıç türü hemen eski hâline döner. Hizmet, Windows onu durdurana veya hedef yeniden başlatılana kadar çalışır.
 2. Regedit'i seçtiğiniz hesapla açar ve kendi **Ağ Kayıt Defterine Bağlan** komutuyla hedefe bağlar. Bağlanırken birkaç saniye pencereye dokunmayın.
+3. Regedit'in gösterdiği adın seçtiğiniz bilgisayara ait olduğunu DNS'ten denetler. Aynı adı taşıyan başka bir bilgisayar açıldıysa pencereyi kapatır ve IP adresiyle yeniden bağlanır.
 
 Sonunda pencerede uzak bilgisayarın adı açık durur. Listede kendi bilgisayarınız da görünür; üstteki adres çubuğundan hangisinde olduğunuza bakın. Regedit başka bir bilgisayarda yalnız `HKEY_LOCAL_MACHINE` ve `HKEY_USERS` anahtarlarını gösterir.
 
@@ -91,6 +92,7 @@ Sonunda pencerede uzak bilgisayarın adı açık durur. Listede kendi bilgisayar
 | Uzak Kayıt Defteri hizmeti başlatılamadı | Hizmet hedefte ilkeyle kapatılmış olabilir. **Hizmetler** penceresinden bakın. |
 | Bu bilgisayarda Kayıt Defteri Düzenleyicisi açılamadı | Bu bilgisayarda "Kayıt defteri düzenleme araçlarına erişimi engelle" ilkesi açık olabilir. |
 | Regedit bilgisayarı kendiliğinden bulamadı | Regedit'in sorduğu pencere hedefin adıyla açık kalır; adı denetleyin veya IP adresini yazıp **Tamam**'a basın. |
+| Regedit bu ad için başka bir bilgisayar açtı | Pencere kapatılmıştır. Bağlantıyı kesip bilgisayarın IP adresiyle yeniden bağlanın. |
 
 ### İlkeler ve GPO'lar
 

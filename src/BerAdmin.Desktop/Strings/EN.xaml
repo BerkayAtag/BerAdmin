@@ -460,6 +460,7 @@
   <s:String x:Key="RegistryReady">The Remote Registry service is running and Registry Editor is connected to the remote computer.</s:String>
   <s:String x:Key="RegistryServiceFailed">The Remote Registry service could not be started (code {0}). {1}</s:String>
   <s:String x:Key="RegistryBlocked">Registry Editor could not be opened on this computer. {1}</s:String>
+  <s:String x:Key="RegistryOther">Registry Editor opened another computer for this name ({1}); its window was closed. Disconnect and connect again with the IP address of the computer.</s:String>
   <s:String x:Key="RegistryNotConnected">The Remote Registry service is running, but Registry Editor did not find the computer by itself. Check the computer name in the window that stayed open and press OK. {1}</s:String>
   <s:String x:Key="PoliciesReading">Windows is preparing the policy report; this can take up to a minute…</s:String>
   <s:String x:Key="PoliciesNone">No policy setting is applied to this computer.</s:String>
