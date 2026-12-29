@@ -57,12 +57,55 @@ Windows'un bazı konsolları başka bilgisayara yönlendirilebilir, bazıları v
 | Araç | Uzakta nasıl açılır |
 |---|---|
 | Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Yerel Kullanıcılar, Grup İlkesi, Sistem Bilgisi, Uzaktan Yardım | Windows'un kendi penceresi, uzak bilgisayara bağlı |
-| C$, D$ | Dosya Gezgini. Paylaşım bağlantısı BerAdmin'de bağlantıyı kesince kaldırılır; Windows oturumu yaklaşık 15 saniye daha tanır. Önce açık Dosya Gezgini pencerelerini kapatın: paylaşımda açık dosya veya pencere varsa Windows bağlantıyı siz oturumu kapatana kadar korur. |
-| Kayıt Defteri | `HKLM:` konumunda açılan uzak PowerShell penceresi. Regedit komut satırından başka bilgisayar almaz. |
-| Programlar ve Özellikler, Görev Yöneticisi, Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı, Ağ Bağlantıları, Sistem, Kaynak İzleyicisi, Güvenlik duvarı, Sertifikalar, Hizmet listesi, Sistem ve Uygulama olayları | Aranabilir, sıralanabilir ve Excel'e kopyalanabilir liste |
+| Kayıt Defteri | Windows'un kendi Kayıt Defteri Düzenleyicisi, uzak bilgisayara bağlı. [Ayrıntılar](#kayıt-defteri) |
+| Dosyalar (C$, D$) | Uygulama penceresinde. [Ayrıntılar](#dosyalar) |
+| Kaynak İzleyicisi | Uygulama penceresinde, canlı grafiklerle. [Ayrıntılar](#kaynak-izleyicisi) |
+| Programlar ve Özellikler, Görev Yöneticisi, Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı, Ağ Bağlantıları, Sistem, Bilgisayar ilkeleri, Kullanıcı ilkeleri, Grup ilkesi nesneleri, Güvenlik duvarı, Sertifikalar, Hizmet listesi, Sistem ve Uygulama olayları | Aranabilir, sıralanabilir ve Excel'e kopyalanabilir liste |
 | Disk Temizleme | Bileşen deposu temizliği (`dism /StartComponentCleanup`), Hazır komutlar sayfasında |
 
 Görev Yöneticisi listesinde seçtiğiniz işlemi **İşlemi sonlandır** ile kapatabilirsiniz. Öteki listeler yalnız okur.
+
+Listede bir satıra çift tıklayınca (veya Enter'a basınca) o kaydın bütün değerleri ayrı bir tabloda açılır; listede yer almayanlar da oradadır. Bir değerin tamamını veya bir parçasını seçip Ctrl+C ile kopyalayabilir, yanındaki düğmeyle tek değeri, **Tümünü kopyala** ile tabloyu alabilirsiniz. Birkaç kaydı yan yana açık tutabilirsiniz. Listede sağ tıklama tek hücreyi veya satırı kopyalar.
+
+### Dosyalar
+
+BerAdmin hedefin yönetim paylaşımlarını (`C$`, `D$`) seçtiğiniz hesapla kendisi açar. Dosya Gezgini kullanılmaz, bu yüzden Windows şifre sormaz ve bağlantı bittikten sonra geriye açık paylaşım kalmaz.
+
+- Klasöre çift tıklayınca açılır. Adres kutusuna `C:\Kurulum` veya `\\PC-0142\C$\Kurulum` yazabilirsiniz; sunucu adı ne olursa olsun bağlı olduğunuz bilgisayar açılır.
+- **Bu bilgisayara kopyala** seçtiklerinizi alır, **Dosya gönder** ve **Klasör gönder** açık klasöre koyar. Klasörler içindekilerle birlikte kopyalanır. Dosyaları pencereye sürükleyip bırakabilirsiniz. Yarıda kalan kopya, hedefteki eski dosyaya dokunmaz.
+- Bir belgeye çift tıklayınca salt okunur bir kopyası bu bilgisayarda açılır. Değiştirmek için dosyayı bu bilgisayara kopyalayın, düzenleyin, geri gönderin. `.exe`, `.bat`, `.ps1` gibi programlar açılmaz, yalnız kopyalanır.
+- Silinenler Geri Dönüşüm Kutusu'na gitmez; bu yüzden her silme sorulur. Windows'un kendi klasörleri (`Windows`, `Program Files`, `Users` ve benzeri) silinmez.
+- Yönetici hesabının bile giremediği klasörler vardır (`System Volume Information` gibi). O zaman erişimin reddedildiği yazar.
+
+### Kayıt Defteri
+
+Regedit açılışta başka bilgisayar adı almaz. BerAdmin bunun yerine sırayla şunları yapar:
+
+1. Hedefte **Uzak Kayıt Defteri** (Remote Registry) hizmetini başlatır. Windows 11'de bu hizmet kapalı gelir; başlatmak için kısa süreliğine "El ile" yapılır ve başlangıç türü hemen eski hâline döner. Hizmet, Windows onu durdurana veya hedef yeniden başlatılana kadar çalışır.
+2. Regedit'i seçtiğiniz hesapla açar ve kendi **Ağ Kayıt Defterine Bağlan** komutuyla hedefe bağlar. Bağlanırken birkaç saniye pencereye dokunmayın.
+
+Sonunda pencerede uzak bilgisayarın adı açık durur. Listede kendi bilgisayarınız da görünür; üstteki adres çubuğundan hangisinde olduğunuza bakın. Regedit başka bir bilgisayarda yalnız `HKEY_LOCAL_MACHINE` ve `HKEY_USERS` anahtarlarını gösterir.
+
+| İleti | Ne yapmalı |
+|---|---|
+| Uzak Kayıt Defteri hizmeti başlatılamadı | Hizmet hedefte ilkeyle kapatılmış olabilir. **Hizmetler** penceresinden bakın. |
+| Bu bilgisayarda Kayıt Defteri Düzenleyicisi açılamadı | Bu bilgisayarda "Kayıt defteri düzenleme araçlarına erişimi engelle" ilkesi açık olabilir. |
+| Regedit bilgisayarı kendiliğinden bulamadı | Regedit'in sorduğu pencere hedefin adıyla açık kalır; adı denetleyin veya IP adresini yazıp **Tamam**'a basın. |
+
+### İlkeler ve GPO'lar
+
+- **Bilgisayar ilkeleri** ve **Kullanıcı ilkeleri** uygulanan her ayarı durumu, değeri, kategorisi ve geldiği GPO ile listeler. Kullanıcı ilkeleri hedefte oturumu açık kullanıcılar içindir; kimse yoksa son üç kullanıcının kayıtlı sonuçları okunur. Başka bir GPO'nun geçersiz kıldığı ayarlar ayrı kutuyla açılır.
+- **Grup ilkesi nesneleri (GPO)** hem uygulanan hem uygulanmayan GPO'ları, bağlı oldukları yeri, sırayı, güvenlik filtresini ve uygulanmadıysa nedenini gösterir.
+- Bilgi Windows'un kendi `gpresult` raporundan gelir. Hedef raporu vermezse (Windows 11'de uzaktan "Access Denied" görülebiliyor) BerAdmin aynı sonuçları Windows'un ilke kayıtlarından (RSoP) okur ve ayarların adlarını bu bilgisayardaki ilke şablonlarından bulur. Şablonu olmayan ayarlar kayıt defteri adlarıyla görünür.
+- Listeler uygulananı gösterir, GPO düzenlemez. Yeni ilkeler ancak `gpupdate` sonrasında görünür; **Hazır komutlar** sayfasında hazırdır.
+
+### Kaynak İzleyicisi
+
+İşlemci, bellek, disk ve ağ iki saniyede bir okunur ve son 5 dakikası grafikte kalır. Fareyi grafiğin üzerinde gezdirince o anın değeri yazar. Altta çekirdekler, en çok işlemci ve bellek kullanan işlemler, diskler ve ağ bağdaştırıcıları görünür.
+
+- Ölçüm yalnız sayfa açıkken hedefte küçük bir PowerShell işlemiyle yapılır. Başka sayfaya geçince veya **Duraklat**'a basınca biter.
+- **Ölçümleri kopyala** grafiklerdeki değerleri Excel'e yapıştırılabilir biçimde alır.
+- İşlemlerin "okuma/yazma" değeri yalnız diski değil, ağ dahil bütün giriş çıkışı kapsar.
 
 Uzak Masaüstü'nde seçtiğiniz hesap, Windows'un Kimlik Bilgisi Yöneticisi'ne yalnız pencere açıkken yazılır ve kapanınca silinir. Kurumunuz kayıtlı kimlik bilgisiyle bağlanmayı yasakladıysa Windows şifreyi yine sorar.
 

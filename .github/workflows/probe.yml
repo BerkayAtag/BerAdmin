@@ -4,9 +4,6 @@ on:
     branches: ['claude/project-thread-hp17kq']
 permissions:
   contents: read
-concurrency:
-  group: probe
-  cancel-in-progress: true
 jobs:
   ui:
     runs-on: windows-latest

@@ -23,7 +23,10 @@ Komutları aramanız ya da ezberlemeniz gerekmez.
 |---|---|
 | **Bilgisayarı ve hesabı seçin** | Kısa ad, tam ad ya da özel IP yazın, hesabı verdiğiniz adla seçin, **Bağlan**'a basın. Windows'a yönetici hesabıyla girmeniz gerekmez. |
 | **Yetkili hesaplar** | Birden fazla yönetici hesabı tanımlayın. Şifreler Windows'un veri koruma özelliğiyle şifreli saklanır. |
-| **24 Windows aracı** | Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, C$ ve ötekiler uzak bilgisayara bağlı açılır. Programlar, işlemler, aygıtlar, diskler, görevler, sertifikalar aranabilir listeler hâlinde gelir. |
+| **26 Windows aracı** | Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Kayıt Defteri ve ötekiler uzak bilgisayara bağlı açılır. Programlar, işlemler, aygıtlar, diskler, görevler, sertifikalar aranabilir listeler hâlinde gelir; satıra çift tıklayınca bütün değerleri kopyalanabilir bir tabloda açılır. |
+| **Dosyalar (C$, D$)** | Uzak bilgisayarın sürücüleri uygulama penceresinde açılır, şifre sorulmaz. Dosya ve klasör alın, gönderin, yeniden adlandırın, silin. |
+| **İlkeler ve GPO'lar** | Bilgisayara ve oturumu açık kullanıcılara uygulanan ilkeler, değerleri ve hangi GPO'dan geldikleri; uygulanmayan GPO'ların nedeni. |
+| **Kaynak İzleyicisi** | İşlemci, bellek, disk ve ağ son 5 dakikanın grafikleriyle; çekirdekler ve en yoğun işlemler canlı. |
 | **33 hazır komut** | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Uzak bilgisayarda çalışır, çıktısı uygulamada canlı görünür. |
 | **PowerShell ve CMD** | Hedefe bağlı, istediğiniz komutu yazabileceğiniz ayrı pencere. |
 | **Genel bakış ve rapor** | Disk, bellek ve bekleyen yeniden başlatma uyarıları, 6 sık sorun akışı. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür. |
@@ -43,6 +46,10 @@ Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alı
 | ![Uzak bilgisayarın durumu, uyarılar, diskler ve sık sorun kısayolları](images/genel-bakis.png) | ![Uzak bilgisayar için Windows araçları](images/windows-araclari.png) |
 | **Hazır komutlar** | **Yetkili hesaplar** |
 | ![Uzak bilgisayarda çalışan komut ve çıktısı](images/hazir-komutlar.png) | ![Yetkili hesap tanımlama ekranı](images/yetkili-hesaplar.png) |
+| **Dosyalar** | **Kaynak İzleyicisi** |
+| ![Uzak bilgisayarın C sürücüsü](images/dosyalar.png) | ![İşlemci, bellek, disk ve ağ grafikleri](images/kaynak-izleyicisi.png) |
+| **Bilgisayar ilkeleri** | **Çift tıklayınca açılan ayrıntılar** |
+| ![Uzak bilgisayara uygulanan ilkeler](images/ilkeler.png) | ![Bir aygıtın bütün değerleri, seçilip kopyalanabilir](images/ayrintilar.png) |
 | **Programlar** | **Görev Yöneticisi** |
 | ![Uzak bilgisayardaki programlar: ad, sürüm, yayımcı, kurulum tarihi, boyut](images/uygulama-listesi.png) | ![Uzak bilgisayardaki işlemler: bellek, işlemci süresi, hesap](images/islemler.png) |
 
@@ -68,6 +75,6 @@ Kurulum istemiyorsanız [taşınabilir paketi](https://github.com/BerkayAtag/Ber
 
 <div align="center">
 
-BerAdmin 1.3.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
+BerAdmin 1.4.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
 
 </div>

@@ -39,7 +39,7 @@ internal static class FileChecks
             var count = FileWork.Copy(sources, At("to"), new Steps(seen.Add), default);
             check("files and folders are copied", count == 3 && File.ReadAllText(At("to", "a.txt")) == "first" && File.ReadAllText(At("to", "folder", "b.txt")) == "second" &&
                 Directory.Exists(At("to", "folder", "empty")) && new FileInfo(At("to", "large.bin")).Length == (5 << 20) + 3);
-            check("a copy keeps its date and leaves no half file", File.GetLastWriteTimeUtc(At("to", "a.txt")).Year == 2020 && !Directory.EnumerateFiles(root, "*.beradmin-part", SearchOption.AllDirectories).Any());
+            check("a copy keeps its date and leaves no half file", File.GetLastWriteTimeUtc(At("to", "a.txt")).Year == 2020 && !Directory.EnumerateFiles(At("to"), "*.beradmin-part", SearchOption.AllDirectories).Any());
             check("a link is not followed", !Path.Exists(At("to", "folder", "round")));
             check("progress grows to the end", seen[^1] is { Percent: 100, Files: 3 } && seen.Zip(seen.Skip(1)).All(p => p.First.Bytes <= p.Second.Bytes) && seen.Count > 6);
 

@@ -4,7 +4,7 @@
 
 ### [⬇ BerAdmin'i indir (Windows 11, x64)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe)
 
-[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.3.0.md)
+[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.4.0.md)
 
 ![Uzak bilgisayar](docs/images/uzak-bilgisayar.png)
 
@@ -25,7 +25,7 @@
 1. Windows'ta her gün kullandığınız hesapla oturum açın ve BerAdmin'i normal şekilde başlatın. "Farklı kullanıcı olarak çalıştır" gerekmez.
 2. **Yetkili hesaplar** sayfasında yönetici hesabınızı bir kez tanımlayın: ona vereceğiniz ad, etki alanı, kullanıcı adı ve şifre. İstediğiniz kadar hesap ekleyebilirsiniz.
 3. **Uzak bilgisayar** sayfasında bilgisayarın kısa adını (`PC-0142`), tam adını (`pc-0142.kurum.local`) veya özel IP adresini yazın, hesabı adıyla seçin ve **Bağlan**'a basın.
-4. O bilgisayarın sayfaları açılır: **Genel bakış**, **Windows araçları**, **Hazır komutlar**; üstteki çubukta **PowerShell**, **CMD**, **Dosyalar** (C$) ve **Uzak Masaüstü**. Hepsi uzak bilgisayarda, seçtiğiniz hesapla çalışır.
+4. O bilgisayarın sayfaları açılır: **Genel bakış**, **Windows araçları**, **Hazır komutlar**; üstteki çubukta **PowerShell**, **CMD**, **Dosyalar** ve **Uzak Masaüstü**. Hepsi uzak bilgisayarda, seçtiğiniz hesapla çalışır.
 
 Hesap seçmezseniz BerAdmin, onu açan Windows hesabının yetkilerini kullanır. Kendi bilgisayarınız için aynı sayfadaki **Bu bilgisayarda çalış** düğmesini kullanın.
 
@@ -33,8 +33,7 @@ Hedef, bulunduğunuz yerel ağda veya VPN üzerinden erişilen bir özel ağda o
 
 | Ne yapmak istiyorsunuz | Hedef bilgisayarda gereken |
 |---|---|
-| Bağlanma, genel bakış, hazır komutlar, listeler, PowerShell, CMD, Kayıt Defteri | Hesap yerel yönetici, yönetim paylaşımları açık; TCP 445. WinRM gerekmez. |
-| C$ / D$ | Aynı koşullar |
+| Bağlanma, genel bakış, hazır komutlar, listeler, ilkeler, kaynak izleyicisi, dosyalar (C$, D$), Kayıt Defteri, PowerShell, CMD | Hesap yerel yönetici, yönetim paylaşımları açık; TCP 445. WinRM gerekmez. |
 | Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Yerel Kullanıcılar, Grup İlkesi, Sistem Bilgisi | Hesap yerel yönetici; [uzaktan yönetim](https://learn.microsoft.com/windows-server/administration/server-core/server-core-manage#managing-with-microsoft-management-console) güvenlik duvarı kural grupları açık (olay günlüğü, hizmet, WMI) |
 | Uzak Masaüstü | Uzak Masaüstü açık, hesabın oturum açma izni var; TCP 3389 |
 | Uzaktan Yardım | "Uzaktan Yardım Sun" grup ilkesi ve yardımcı listesinde hesabınız |
@@ -62,7 +61,7 @@ PsExec, çalıştığı sürece hedefte `PSEXESVC` adlı geçici bir hizmet çal
 |---|---|
 | Uzak bilgisayar | Bilgisayar ve hesap seçimi; bağlanmadan önce kullanabileceğiniz ping, rota, DNS ve port testleri |
 | Genel bakış | Bağlı bilgisayarın Windows sürümü, oturumu açık kullanıcısı, çalışma süresi, belleği, diskleri, modeli ve seri numarası; dikkat isteyenler ve 6 sık sorun akışı |
-| Windows araçları | 24 araç: ayrı pencerede açılan 10 yönetim aracı; programlar, görev yöneticisi (işlem sonlandırma dahil), aygıtlar, diskler, görevler, ağ, güvenlik duvarı, sertifikalar, olaylar ve diğerleri için aranabilir, kopyalanabilir 13 liste; disk temizleme |
+| Windows araçları | 26 araç: uzak bilgisayarın sürücülerini gösteren **Dosyalar**, grafikli **Kaynak İzleyicisi**, bilgisayar ve kullanıcı ilkeleri ile GPO'lar dahil 15 liste, uzak bilgisayara bağlı açılan 8 Windows penceresi (Kayıt Defteri dahil) ve disk temizleme. Listede bir satıra çift tıklayınca bütün değerleri seçilip kopyalanabilen bir tablo açılır. |
 | Hazır komutlar | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune için 33 komut |
 | Yetkili hesaplar | Şifreli saklanan, adını sizin verdiğiniz yönetici hesapları |
 | Oturum kaydı | Çalıştırılanların destek kaydına eklenebilecek metin raporu |
@@ -74,6 +73,10 @@ Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 | ![Uzak bilgisayarın genel bakışı](docs/images/genel-bakis.png) | ![Windows araçları](docs/images/windows-araclari.png) |
 | **Hazır komutlar** | **Yetkili hesaplar** |
 | ![Hazır komutlar](docs/images/hazir-komutlar.png) | ![Yetkili hesaplar](docs/images/yetkili-hesaplar.png) |
+| **Dosyalar** | **Kaynak İzleyicisi** |
+| ![Uzak bilgisayarın C sürücüsü](docs/images/dosyalar.png) | ![İşlemci, bellek, disk ve ağ grafikleri](docs/images/kaynak-izleyicisi.png) |
+| **Bilgisayar ilkeleri** | **Çift tıklayınca açılan ayrıntılar** |
+| ![Uzak bilgisayara uygulanan ilkeler](docs/images/ilkeler.png) | ![Bir aygıtın bütün değerleri, seçilip kopyalanabilir](docs/images/ayrintilar.png) |
 | **Programlar** | **Görev yöneticisi** |
 | ![Uzak bilgisayardaki programlar](docs/images/uygulama-listesi.png) | ![Uzak bilgisayardaki işlemler](docs/images/islemler.png) |
 
@@ -85,13 +88,15 @@ Türkçe/İngilizce ve açık/koyu tema kenar çubuğundan değişir.
 - **Şifreler şifreli saklanır** ve yalnız Windows'un oturum açma işlevlerine verilir; PsExec'in veya başka bir programın komut satırına yazılmaz.
 - **Uzak işlemler özel ağla sınırlıdır.** Girilen ad tek bir özel adrese çözülmezse bağlanılmaz. Ad sonradan başka bir adrese dönerse yeni komut çalışmaz.
 - **PsExec yalnız Microsoft imzasıyla çalışır.** Dosya her bağlantıdan önce denetlenir; değiştirilmiş veya başka bir program çalıştırılmaz.
+- **Dosyalarda silme ve üzerine yazma sorulur.** `Windows`, `Program Files`, `Users` gibi klasörlerin kendisi silinmez ve yeniden adlandırılmaz. Bir belgeyi açınca salt okunur bir kopyası açılır; programlar çalıştırılmaz.
 - **Hedefte dosya bırakmaz.** Yanıt için `Windows\Temp` klasörüne yazılan dosya okunduktan sonra silinir. Durdurduğunuz komut hedefte de sonlandırılır.
+- **Uzak Kayıt Defteri hizmeti istenince başlar.** Kayıt Defteri'ni açtığınızda hedefte bu Windows hizmeti (Remote Registry) başlatılır; başlangıç türü eskisi gibi kalır. Hizmet, Windows onu durdurana veya hedef yeniden başlatılana kadar çalışır.
 - **Kurumun kuralları aşılmaz.** Güvenlik duvarı kuralı açılmaz, PowerShell ilkesi veya antivirüs atlatılmaz.
 - **Oturum kaydı yalnız bellekte tutulur.** Siz kaydetmedikçe diske yazılmaz. Rapor komut çıktılarını içerir; paylaşmadan önce gözden geçirin.
 
 ## Bu sürümün sınırları
 
-Aynı anda tek hedefle çalışır. Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı ve Güvenlik Duvarı'nın Windows'taki kendi pencereleri başka bilgisayara yönlendirilemez; BerAdmin onların yerine uzak bilgisayardan okunan listeleri gösterir ve bu listelerden ayar değiştirilmez. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.3.0.md) yazar.
+Aynı anda tek hedefle çalışır. Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı ve Güvenlik Duvarı'nın Windows'taki kendi pencereleri başka bilgisayara yönlendirilemez; BerAdmin onların yerine uzak bilgisayardan okunan listeleri gösterir ve bu listelerden ayar değiştirilmez. İlke listeleri uygulanan ilkeleri gösterir; GPO düzenlemez. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.4.0.md) yazar.
 
 ## Geliştirme
 
