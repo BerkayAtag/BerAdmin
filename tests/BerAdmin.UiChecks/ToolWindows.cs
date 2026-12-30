@@ -475,7 +475,8 @@ internal static partial class Program
     /// <summary>Windows' Remote Desktop control inside the app. Nobody lets it in here, so it has to say so.</summary>
     private static void Desktops(MainWindow window)
     {
-        using var computer = new FakeComputer { Endpoint = new("127.0.0.1", IPAddress.Loopback) };
+        // A name that nobody has, so that no question comes up before the answer does.
+        using var computer = new FakeComputer { Endpoint = new("yok.atolye.example", IPAddress.Loopback) };
         using var desk = new Desk(computer);
         var opened = desk.OpenDesktop()!;
         Until(() => opened.Control is not null || !opened.IsVisible || opened.Said != App.Text("RdpOpening") && opened.Said.Length > 0, 10);
@@ -487,5 +488,16 @@ internal static partial class Program
         Check("a connection that fails says why", !opened.IsLive && opened.IsVisible && opened.Said.StartsWith(App.Text("RdpClosed").Split('(')[0]) && opened.Said.Length > App.Text("RdpClosed").Length);
         Shot(opened, folder, "uzak-masaustu-kapandi");
         opened.Close();
+
+        // This computer, with an account that it does not know. What Windows asks on the way is answered with no.
+        using var asked = new Acceptance.Questions();
+        using var here = new FakeComputer { Endpoint = new("127.0.0.1", IPAddress.Loopback) };
+        using var other = new Desk(here);
+        var refused = other.OpenDesktop()!;
+        Until(() => refused.IsLive, 10);
+        Until(() => !refused.IsLive, 90);
+        Console.WriteLine($"  Remote Desktop with a wrong account: {refused.Said}; asked: {asked.Said}");
+        Check("BerAdmin goes on after a question of Windows is answered with no", !refused.IsLive);
+        refused.Close();
     }
 }

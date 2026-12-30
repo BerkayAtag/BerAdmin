@@ -346,11 +346,12 @@ internal static partial class Acceptance
         PowerShell("Get-ChildItem 'Cert:\\LocalMachine\\Remote Desktop' | ForEach-Object { $s = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine'); $s.Open('ReadWrite'); $s.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($_.RawData)); $s.Close() }");
         using var computer = new FakeComputer { Endpoint = new(name, IPAddress.Loopback), SignIn = (name, account.User, App.Accounts.Password(account)) };
         using var desk = new Desk(computer);
+        using var asked = new Questions();
         var clock = Stopwatch.StartNew();
         var opened = desk.OpenDesktop()!;
         // Said is empty once the desktop is there.
         Program.Until(() => opened.Control is not null && (opened.Said == "" || !opened.IsLive), 120);
-        Console.WriteLine($"  Remote Desktop in the app: '{opened.Said}', {(opened.IsLive ? "open" : "not open")} after {clock.Elapsed.TotalSeconds:N1} s");
+        Console.WriteLine($"  Remote Desktop in the app: '{opened.Said}', {(opened.IsLive ? "open" : "not open")} after {clock.Elapsed.TotalSeconds:N1} s; asked: {asked.Said}");
         if (opened.IsLive) Program.Pump(8000);
         ShotOf(new WindowInteropHelper(opened).Handle, "gercek-uzak-masaustu");
         var sessions = Said("quser.exe 2>&1 | Out-String");

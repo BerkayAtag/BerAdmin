@@ -17,36 +17,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Temporary, what makes a local PowerShell slow
-        shell: pwsh
-        run: |
-          $registry = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
-          "registry: $registry"
-          "here: $env:PSModulePath"
-          $own = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
-          function Try-It([string]$name, [string]$modules, [string]$script, [string]$body) {
-            $start = [Diagnostics.ProcessStartInfo]::new("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe")
-            $start.UseShellExecute = $false; $start.RedirectStandardInput = $start.RedirectStandardOutput = $start.RedirectStandardError = $true
-            [void]$start.Environment.Remove('PSModulePath')
-            if ($modules) { $start.Environment['PSModulePath'] = $modules }
-            if ($body) { $start.Environment['BERADMIN_BODY'] = $body }
-            foreach ($a in '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', $script) { $start.ArgumentList.Add($a) }
-            $clock = [Diagnostics.Stopwatch]::StartNew()
-            $p = [Diagnostics.Process]::Start($start); $p.StandardInput.Close()
-            $e = $p.StandardError.ReadToEndAsync(); $o = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
-            '{0,-34} {1,6:N1} s  {2} {3}' -f $name, $clock.Elapsed.TotalSeconds, $o.Trim(), $e.Result.Trim()
-          }
-          $wrapped = '$out = New-Object IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object Text.UTF8Encoding($false))); $out.AutoFlush = $true; & ([scriptblock]::Create($env:BERADMIN_BODY)) | ForEach-Object { $out.WriteLine([string]$_) }'
-          foreach ($round in 1, 2) {
-            Try-It 'nothing, no path' '' '1' ''
-            Try-It 'New-Object, no path' '' '(New-Object Text.StringBuilder 5).Capacity' ''
-            Try-It 'New-Object, registry path' $registry '(New-Object Text.StringBuilder 5).Capacity' ''
-            Try-It 'New-Object, own path' $own '(New-Object Text.StringBuilder 5).Capacity' ''
-            Try-It 'New-Object, path of pwsh' $env:PSModulePath '(New-Object Text.StringBuilder 5).Capacity' ''
-            Try-It 'Get-CimInstance, own path' $own '(Get-CimInstance Win32_OperatingSystem).Caption' ''
-            Try-It 'wrapped, no path' '' $wrapped 'Write-Output 1'
-            Try-It 'wrapped, own path' $own $wrapped 'Write-Output 1'
-          }
       - name: Build
         run: dotnet build BerAdmin.slnx -c Release -warnaserror
       - name: Unit checks
@@ -66,6 +36,14 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
           dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- screenshots
+      - name: Temporary, the pictures into the log
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem screenshots -Filter *.png -ErrorAction SilentlyContinue) {
+            $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes($file.FullName))
+            for ($at = 0; $at -lt $text.Length; $at += 8000) { "PNG $($file.BaseName) $($text.Substring($at, [Math]::Min(8000, $text.Length - $at)))" }
+          }
       - name: Build the setup and the portable package
         shell: pwsh
         run: tools/Build-Release.ps1 -Output out

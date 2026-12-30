@@ -20,10 +20,13 @@ internal static partial class Program
 {
     private static int passed;
     private static readonly List<string> failures = [];
+    private static long lastWord = Environment.TickCount64;
 
     [STAThread]
     private static int Main(string[] args)
     {
+        // The repair commands of the real target take many minutes; nothing else does.
+        Watch(TimeSpan.FromMinutes(args is ["acceptance" or "separate", _, _] ? 25 : 4));
         if (args is ["acceptance" or "separate", _, _])
         {
             try
@@ -69,6 +72,19 @@ internal static partial class Program
         return Report();
     }
 
+    /// <summary>A window that waits for an answer would hold up the checks until the machine is taken away, and nobody would know why.</summary>
+    private static void Watch(TimeSpan patience) => new Thread(() =>
+    {
+        while (Environment.TickCount64 - Volatile.Read(ref lastWord) < patience.TotalMilliseconds) Thread.Sleep(5000);
+        Console.WriteLine($"STUCK: no check for {patience.TotalMinutes} minutes. On the screen:");
+        // A thread that does not come back does not say what its windows are called either.
+        var screen = Task.Run(Acceptance.Screen);
+        Console.WriteLine(screen.Wait(TimeSpan.FromSeconds(30)) ? screen.Result : "  its windows do not answer");
+        foreach (var failure in failures.ToArray()) Console.WriteLine("FAIL " + failure);
+        Console.Out.Flush();
+        Process.GetCurrentProcess().Kill();
+    }) { IsBackground = true }.Start();
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetCursorPos(int x, int y);
 
@@ -81,6 +97,7 @@ internal static partial class Program
 
     private static void Check(string name, bool ok)
     {
+        Volatile.Write(ref lastWord, Environment.TickCount64);
         if (ok) { passed++; Console.WriteLine("PASS " + name); }
         else { failures.Add(name); Console.WriteLine("FAIL " + name); }
     }
