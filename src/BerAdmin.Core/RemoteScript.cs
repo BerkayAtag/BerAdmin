@@ -55,22 +55,25 @@ public static partial class RemoteScript
     /// them, and for somebody who has never used it on that computer it does so each time: 22 seconds on a small machine.
     /// </summary>
     public static string Modules(string script) =>
-        "Import-Module " + string.Join(", ", Commands().Matches(script).Select(m => ModuleOf(m.Value)).OfType<string>().Prepend(Utility).Distinct()) + " -ErrorAction SilentlyContinue; ";
+        "Import-Module " + string.Join(", ", Commands().Matches(script).Select(m => ModuleOf(m.Value)).OfType<string>().SelectMany(With).Prepend(Utility).Distinct()) + " -ErrorAction SilentlyContinue; ";
 
     [GeneratedRegex(@"\b[A-Z][a-z]+-[A-Z][A-Za-z]+\b")]
     public static partial Regex Commands();
 
-    private const string Utility = "Microsoft.PowerShell.Utility";
+    private const string Utility = "Microsoft.PowerShell.Utility", Management = "Microsoft.PowerShell.Management", Cim = "CimCmdlets", Storage = "Storage";
+
+    /// <summary>The module for disks is itself written with commands of others, which have to be there before it.</summary>
+    private static string[] With(string module) => module == Storage ? [Management, Cim, Storage] : [module];
 
     /// <summary>Where a command comes from; null for those that are always there, and for what is no command.</summary>
     public static string? ModuleOf(string command) => command switch
     {
         "New-Object" or "Sort-Object" or "Select-Object" or "Format-Table" or "Format-List" or "Out-String" or "Get-Date" or "Start-Sleep" or "Write-Output" or "Write-Host" or "ConvertTo-Json" => Utility,
         "Get-Process" or "Stop-Process" or "Get-Service" or "Start-Service" or "Stop-Service" or "Restart-Service" or "Set-Service" or "Get-WmiObject" or "Get-HotFix" or
-            "Get-ChildItem" or "Get-ItemProperty" or "Remove-Item" or "Test-Path" => "Microsoft.PowerShell.Management",
-        "Get-CimInstance" or "Invoke-CimMethod" => "CimCmdlets",
+            "Get-ChildItem" or "Get-ItemProperty" or "Remove-Item" or "Test-Path" => Management,
+        "Get-CimInstance" or "Invoke-CimMethod" => Cim,
         "Get-WinEvent" => "Microsoft.PowerShell.Diagnostics",
-        "Get-Disk" or "Get-PhysicalDisk" or "Get-Partition" or "Get-Volume" => "Storage",
+        "Get-Disk" or "Get-PhysicalDisk" or "Get-Partition" or "Get-Volume" => Storage,
         "Get-NetAdapter" => "NetAdapter",
         "Get-MpComputerStatus" => "Defender",
         _ when command.EndsWith("-LocalUser") || command.Contains("-LocalGroup") => "Microsoft.PowerShell.LocalAccounts",
