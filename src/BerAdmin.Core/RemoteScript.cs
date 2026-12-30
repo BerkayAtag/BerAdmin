@@ -21,7 +21,7 @@ public static partial class RemoteScript
     /// there, and reads it while the command still writes. Without the file nothing runs: BerAdmin has given the command up.
     /// </summary>
     public static string ToFile(string body, string file, bool unicode = false) =>
-        "$file = New-Object IO.FileStream(($env:SystemRoot + '\\Temp\\" + file + "'), 'Open', 'Write', 'ReadWrite, Delete'); if (-not $file) { exit 1 }; " +
+        Modules(body) + "$file = New-Object IO.FileStream(($env:SystemRoot + '\\Temp\\" + file + "'), 'Open', 'Write', 'ReadWrite, Delete'); if (-not $file) { exit 1 }; " +
         "$out = New-Object IO.StreamWriter($file, (New-Object Text.UTF8Encoding($false))); $out.AutoFlush = $true; " +
         "function Say($line) { $out.WriteLine($line) }; " + Run(body, unicode) + "; $out.Dispose()";
 
@@ -36,7 +36,7 @@ public static partial class RemoteScript
 
     /// <summary>For WinRM, which hands over what the command prints.</summary>
     public static string ToOutput(string body, bool unicode = false) =>
-        "function Say($line) { Write-Output $line }; " + Run(body, unicode);
+        Modules(body) + "function Say($line) { Write-Output $line }; " + Run(body, unicode);
 
     private static string Run(string body, bool unicode) =>
         "$ProgressPreference = 'SilentlyContinue'; $global:LASTEXITCODE = 0; $bad = 0; " +
@@ -49,6 +49,35 @@ public static partial class RemoteScript
         "if ($_.FullyQualifiedErrorId -like 'NativeCommandError*') { Say $_.Exception.Message } else { $bad = 1; Say (Why $_) } } else { Say ([string]$_) } } } " +
         "catch { $bad = 1; Say (Why $_) }; " +
         "if ($LASTEXITCODE) { $bad = $LASTEXITCODE }; Say ('" + End + "' + $bad)";
+
+    /// <summary>
+    /// Names the modules of the commands in a script. Otherwise Windows PowerShell goes through every module there is to find
+    /// them, and for somebody who has never used it on that computer it does so each time: 22 seconds on a small machine.
+    /// </summary>
+    public static string Modules(string script) =>
+        "Import-Module " + string.Join(", ", Commands().Matches(script).Select(m => ModuleOf(m.Value)).OfType<string>().Prepend(Utility).Distinct()) + " -ErrorAction SilentlyContinue; ";
+
+    [GeneratedRegex(@"\b[A-Z][a-z]+-[A-Z][A-Za-z]+\b")]
+    public static partial Regex Commands();
+
+    private const string Utility = "Microsoft.PowerShell.Utility";
+
+    /// <summary>Where a command comes from; null for those that are always there, and for what is no command.</summary>
+    public static string? ModuleOf(string command) => command switch
+    {
+        "New-Object" or "Sort-Object" or "Select-Object" or "Format-Table" or "Format-List" or "Out-String" or "Get-Date" or "Start-Sleep" or "Write-Output" or "Write-Host" or "ConvertTo-Json" => Utility,
+        "Get-Process" or "Stop-Process" or "Get-Service" or "Start-Service" or "Stop-Service" or "Restart-Service" or "Set-Service" or "Get-WmiObject" or "Get-HotFix" or
+            "Get-ChildItem" or "Get-ItemProperty" or "Remove-Item" or "Test-Path" => "Microsoft.PowerShell.Management",
+        "Get-CimInstance" or "Invoke-CimMethod" => "CimCmdlets",
+        "Get-WinEvent" => "Microsoft.PowerShell.Diagnostics",
+        "Get-Disk" or "Get-PhysicalDisk" or "Get-Partition" or "Get-Volume" => "Storage",
+        "Get-NetAdapter" => "NetAdapter",
+        "Get-MpComputerStatus" => "Defender",
+        _ when command.EndsWith("-LocalUser") || command.Contains("-LocalGroup") => "Microsoft.PowerShell.LocalAccounts",
+        _ when command.Contains("-Smb") => "SmbShare",
+        _ when command.EndsWith("-PnpDevice") => "PnpDevice",
+        _ => null
+    };
 
     /// <summary>A program of the target's own System32 with fixed arguments.</summary>
     public static string Program(string program, IEnumerable<string> arguments) =>

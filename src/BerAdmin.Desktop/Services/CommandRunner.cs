@@ -37,7 +37,7 @@ public static class CommandRunner
         };
         var arguments = plan.Arguments.ToArray();
         if (plan.Command.IsPowerShell)
-            arguments[^1] = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ProgressPreference='SilentlyContinue'; " + arguments[^1];
+            arguments[^1] = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ProgressPreference='SilentlyContinue'; " + RemoteScript.Modules(arguments[^1]) + arguments[^1];
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         return start;
     }

@@ -69,7 +69,7 @@ internal sealed class LocalComputer : IConnectedComputer
         start.Environment["BERADMIN_BODY"] = RemoteScript.ToOutput(body, unicode);
         // What a program prints is read in one encoding and handed on in another, so the pipe is written directly.
         foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-            "$out = New-Object IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object Text.UTF8Encoding($false))); $out.AutoFlush = $true; " +
+            RemoteScript.Modules(body) + "$out = New-Object IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object Text.UTF8Encoding($false))); $out.AutoFlush = $true; " +
             "& ([scriptblock]::Create($env:BERADMIN_BODY)) | ForEach-Object { $out.WriteLine([string]$_) }" }) start.ArgumentList.Add(argument);
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation, gone.Token);

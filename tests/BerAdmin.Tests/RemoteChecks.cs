@@ -18,6 +18,11 @@ internal static class RemoteChecks
             check($"{id} fits into one quoted argument ({script.Length})", !script.Contains('"') && !script.Contains('\n') && !script.Contains('\r') &&
                 script.All(char.IsAscii) && script.Length < 7000);
         }
+        // Without its module a command is found only after a search through all of them.
+        string[] always = ["Where-Object", "ForEach-Object"], words = ["Cleanup-Image", "Microsoft-Windows"];
+        foreach (var (id, body) in bodies.Concat(TargetLists.All.SelectMany(l => RowActions.For(l).Where(a => a.Input != ActionInput.Password).Select(a => (a.Key, a.Script(new(l.Columns.Select(c => c.Number ? (object)1m : "1").ToArray()), "1"))))))
+            check($"{id} names the modules of its commands", RemoteScript.Commands().Matches(body).Select(m => m.Value).Except(always).Except(words).Where(c => RemoteScript.ModuleOf(c) is null) is var unknown && !unknown.Any());
+        check("the modules are named before anything else", RemoteScript.ToFile("Get-CimInstance x; Get-SmbShare; Get-CimInstance y", "f").StartsWith("Import-Module Microsoft.PowerShell.Utility, CimCmdlets, SmbShare -ErrorAction SilentlyContinue; $file"));
         foreach (var (id, body) in TargetLists.All.Append(TargetLists.Events("System", EventKind.All, 0)).Select(l => (l.Id, l.Body)).Append(("Resources", ResourceMeter.Body)))
             check($"{id} only reads", !new[] { "Set-", "Remove-", "Clear-", "Stop-", "New-Item", "SetValue", "DeleteSubKey", "CreateSubKey", "Start-Process", "Invoke-Expression", "Restart-" }.Any(body.Contains));
         check("lists are told apart by what they run", TargetLists.All.Select(l => l.Body).Distinct().Count() == TargetLists.All.Count);
