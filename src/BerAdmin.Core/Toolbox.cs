@@ -135,6 +135,15 @@ public static class Toolbox
         "try { $found = @(Get-WinEvent -FilterHashtable @{" + wanted + "} -MaxEvents " + most + " -ErrorAction Stop) } catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatching*') { throw }; $found = @() }; " +
         "if ($found) { " + show + " } else { '" + none + "' }";
 
+    /// <summary>
+    /// Has Defender do something and reads its state as $now. An update of Defender's own program starts its service anew,
+    /// which cuts off whatever is being asked of it at that moment: the remote procedure call failed, or found nobody there.
+    /// Then it is asked again. Any other error is one at once.
+    /// </summary>
+    private static string Defended(string work) =>
+        "for ($i = 0; ; $i++) { try { " + work + " -ErrorAction Stop; $now = Get-MpComputerStatus -ErrorAction Stop; break } " +
+        "catch { if ($i -ge 4 -or ($i -eq 0 -and $_.FullyQualifiedErrorId -notmatch '800706b[ae]')) { throw }; Start-Sleep 10 } }; ";
+
     /// <summary>What Windows itself does with drive C: after 'chkdsk C: /F' was answered with yes, also in a language that knows no Y.</summary>
     /// <param name="sectors">Looks at every sector as well, as /R does.</param>
     private static string Chkdsk(bool sectors) =>
@@ -255,9 +264,9 @@ public static class Toolbox
             "Get-LocalGroupMember -SID 'S-1-5-32-544' | Select-Object Name,ObjectClass,PrincipalSource | Format-Table -AutoSize | Out-String -Width 160"),
 
         Ps("DefenderUpdate", CommandCategory.Security,
-            "Update-MpSignature; Get-MpComputerStatus | Select-Object AntivirusSignatureVersion,AntivirusSignatureLastUpdated | Format-List | Out-String", admin: true, changes: true) with { TakesLong = true },
+            Defended("Update-MpSignature") + "$now | Select-Object AntivirusSignatureVersion,AntivirusSignatureLastUpdated | Format-List | Out-String", admin: true, changes: true) with { TakesLong = true },
         Ps("DefenderScan", CommandCategory.Security,
-            "Start-MpScan -ScanType QuickScan; Get-MpComputerStatus | Select-Object QuickScanStartTime,QuickScanEndTime | Format-List | Out-String; $found = @(Get-MpThreatDetection); " +
+            Defended("Start-MpScan -ScanType QuickScan") + "$now | Select-Object QuickScanStartTime,QuickScanEndTime | Format-List | Out-String; $found = @(Get-MpThreatDetection); " +
             "if ($found) { $found | Sort-Object InitialDetectionTime -Descending | Select-Object InitialDetectionTime,ActionSuccess,Resources | Format-List | Out-String -Width 160 } else { 'Defender has found no threat.' }", admin: true, changes: true) with { TakesLong = true },
         Ps("DeviceSecurity", CommandCategory.Security,
             "$tpm = Get-CimInstance Win32_Tpm -Namespace root/cimv2/Security/MicrosoftTpm -ErrorAction SilentlyContinue; if ($tpm) { 'TPM: version ' + ([string]$tpm.SpecVersion).Split(',')[0] + ', enabled ' + $tpm.IsEnabled_InitialValue + ', activated ' + $tpm.IsActivated_InitialValue } else { 'TPM: none' }; " +
