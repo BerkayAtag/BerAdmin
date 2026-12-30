@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,7 +11,7 @@ namespace BerAdmin.Desktop.Views;
 /// <param name="Count">How many entries it holds; null before the target has said so.</param>
 internal sealed record EventLogChoice(string Name, string Label, decimal? Count)
 {
-    public string Shown => Label + (Count is { } count ? $" ({count:#,0})" : "");
+    public string Shown => Label + (Count is { } count ? $" ({count.ToString("#,0", CultureInfo.GetCultureInfo(App.English ? "en-US" : "tr-TR"))})" : "");
 }
 
 internal sealed record EventFilter<T>(T Value, string Name);

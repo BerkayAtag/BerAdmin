@@ -5,6 +5,8 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using BerAdmin.Core;
 using BerAdmin.Desktop;
@@ -270,6 +272,19 @@ internal static partial class Program
         Check("an empty group has nobody to remove", !Named(panel.Actions, "Act_GroupRemove").IsEnabled && Named(panel.Actions, "Act_GroupAdd").IsEnabled);
     }
 
+    /// <summary>The text that a closed combo box shows.</summary>
+    private static bool Says(ComboBox box, string text) => Find<TextBlock>(box).Any(t => t.Text == text);
+
+    /// <summary>How many points of a drawing have a color.</summary>
+    private static int Colored(FrameworkElement drawn, Func<Color, bool> wanted)
+    {
+        var bitmap = new RenderTargetBitmap((int)drawn.ActualWidth, (int)drawn.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(drawn);
+        var points = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+        bitmap.CopyPixels(points, bitmap.PixelWidth * 4, 0);
+        return points.Chunk(4).Count(p => wanted(Color.FromRgb(p[2], p[1], p[0])));
+    }
+
     private static void Events(MainWindow window, FakeComputer computer)
     {
         var opened = Tool(window, "EventViewer");
@@ -278,6 +293,8 @@ internal static partial class Program
         var logs = events.Log.Items.Cast<EventLogChoice>().Select(l => l.Name).ToArray();
         Check("the event viewer begins with the problems of the last days", events.List.Read is { Rows.Length: 4 } && computer.Bodies.Any(b => b.Contains("LogName = 'System'; Level = 1, 2, 3") && b.Contains("AddHours(-168)")));
         Check("every log that holds something can be chosen, Windows' own first", logs is ["System", "Application", "Security", "Setup", "Microsoft-Windows-PrintService/Admin", "Microsoft-Windows-TaskScheduler/Maintenance"]);
+        Pump(200);
+        Check("the filters say what is chosen", Says(events.Kind, App.Text("Events_Problems")) && Says(events.Period, App.Text("EventHours_168")) && Find<TextBlock>(events.Log).Any(t => t.Text.StartsWith(App.Text("EventLog_System"))));
         Shot(opened, folder, "olaylar");
         events.Log.SelectedIndex = 2;
         Wait(Went(events.Reading));
@@ -374,6 +391,7 @@ internal static partial class Program
             Check("what is no number is refused", !number.Accept.IsEnabled && number.Entered is null);
             number.Data.Text = "0xff";
             Check("a hexadecimal number is taken", number.Entered is { Name: "Kat", Data: [255, 0, 0, 0] });
+            Check("the kind of a value is named as Windows does", Says(number.Type, "REG_DWORD"));
             Shot(number, folder, "kayit-degeri");
             number.Close();
             opened.Close();
@@ -418,6 +436,7 @@ internal static partial class Program
         Type(shell.View, "bozuk");
         Pump(300);
         Check("what is typed goes there and the answer is shown", terminal.Typed == "Get-Service Spooler\rbozuk\r" && shell.View.Screen.Text().Contains("Running  Spooler            Print Spooler"));
+        Check("an error is red and a heading is green", Colored(shell.View, c => c is { R: > 150, G: < 100, B: < 100 }) > 50 && Colored(shell.View, c => c is { R: < 100, G: > 120, B: < 100 }) > 50);
         Shot(shell, folder, "powershell");
         shell.View.Paste("hostname\n");
         Pump(200);

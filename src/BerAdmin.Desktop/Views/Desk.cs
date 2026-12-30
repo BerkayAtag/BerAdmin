@@ -15,7 +15,6 @@ internal sealed class Desk(IConnectedComputer? target) : IDisposable
 {
     private readonly Dictionary<string, ToolWindow> tools = [];
     private readonly Dictionary<string, CommandWindow> commands = [];
-    private int placed;
     private bool gone;
 
     public IConnectedComputer? Target => target;
@@ -78,24 +77,35 @@ internal sealed class Desk(IConnectedComputer? target) : IDisposable
         window.Activate();
     }
 
-    /// <summary>Each new window a little lower and further right, so that none hides another one, also on a small screen.</summary>
-    private void Show(Window window)
+    /// <summary>Each new window a little lower and further right than the last one, where no other begins; also on a small screen.</summary>
+    private static void Show(Window window)
     {
-        const double step = 32, spare = 3.5 * step;
+        const double spare = 112;
         var area = SystemParameters.WorkArea;
         var main = Application.Current.MainWindow;
         var (left, top) = main is { WindowState: WindowState.Normal, IsVisible: true } ? (main.Left, main.Top) : (area.Left + 40, area.Top + 20);
-        var further = step * (placed++ % 8);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Width = Math.Min(window.Width, Math.Max(window.MinWidth, area.Width - spare));
         window.Height = Math.Min(window.Height, Math.Max(window.MinHeight, area.Height - spare));
-        window.Left = area.Left + Place(left + 70 + further - area.Left, area.Width - window.Width);
-        window.Top = area.Top + Place(top + 40 + further - area.Top, area.Height - window.Height);
+        var taken = Application.Current.Windows.OfType<Window>().Where(w => w != window && w.IsVisible).Select(w => new Point(w.Left, w.Top)).ToArray();
+        var place = Places(new(left + 70 - area.Left, top + 40 - area.Top), new(Math.Max(0, area.Width - window.Width), Math.Max(0, area.Height - window.Height)))
+            .Select(p => p + (Vector)area.TopLeft).Take(200);
+        var free = place.Where(p => !taken.Any(t => Math.Abs(t.X - p.X) < 8 && Math.Abs(t.Y - p.Y) < 8)).DefaultIfEmpty(area.TopLeft).First();
+        (window.Left, window.Top) = (free.X, free.Y);
         window.Show();
     }
 
-    /// <summary>What does not fit any more starts again at the edge.</summary>
-    internal static double Place(double wanted, double room) => room < 1 ? 0 : (wanted % room + room) % room;
+    /// <summary>One place after the other. What does not fit any more starts again at the edge, a little beside the last round.</summary>
+    /// <param name="room">How far a window can move without leaving the screen.</param>
+    internal static IEnumerable<Point> Places(Point first, Size room)
+    {
+        static double Within(double wanted, double room) => room < 1 ? 0 : (wanted % room + room) % room;
+        for (var step = 0; ; step++)
+        {
+            var (x, y) = (first.X + 32 * step, first.Y + 32 * step);
+            yield return new(Within(x + (room.Height < 1 ? 0 : 20 * Math.Floor(y / room.Height)), room.Width), Within(y, room.Height));
+        }
+    }
 
     /// <summary>
     /// The connection ends, and what works through it. Command windows and Remote Desktop hold connections of their own, in

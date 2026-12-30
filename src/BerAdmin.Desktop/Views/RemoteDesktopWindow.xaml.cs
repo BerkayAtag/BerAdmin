@@ -58,6 +58,7 @@ public partial class RemoteDesktopWindow : Window, ISession, IRemoteDesktopEvent
     {
         End();
         again.Visibility = Visibility.Collapsed;
+        full.Visibility = Visibility.Visible;
         Say(App.Text("RdpOpening"), "Warn");
         try
         {
@@ -154,7 +155,9 @@ public partial class RemoteDesktopWindow : Window, ISession, IRemoteDesktopEvent
         IsLive = false;
         watch.Stop();
         Place.Child = new TextBlock { Text = why, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(30), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("ConsoleText") };
-        Say(why, "Bad");
+        Said = why;
+        Bar.Say("", "Bad");
+        full.Visibility = Visibility.Collapsed;
         again.Visibility = Visibility.Visible;
     }
 

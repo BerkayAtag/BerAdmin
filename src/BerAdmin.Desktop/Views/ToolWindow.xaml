@@ -4,7 +4,7 @@
   <Border Background="{DynamicResource Bg}" TextElement.Foreground="{DynamicResource Text}" Padding="16,14,16,16">
     <DockPanel>
       <v:WindowBar x:Name="Bar" DockPanel.Dock="Top"/>
-      <ScrollViewer x:Name="Side" DockPanel.Dock="Left" Width="206" Margin="0,0,12,0" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+      <ScrollViewer x:Name="Side" DockPanel.Dock="Left" Width="222" Margin="0,0,12,0" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
         <StackPanel x:Name="Choices"/>
       </ScrollViewer>
       <Grid x:Name="Place"/>

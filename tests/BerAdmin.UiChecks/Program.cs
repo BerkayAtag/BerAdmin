@@ -939,7 +939,10 @@ internal static partial class Program
         Check("a tool shows this computer in a window of the app", services.Title == App.Text("Tool_Services") + " · " + Environment.MachineName && list.Grid.Items.Count > 50 && services.Native is { IsVisible: true });
         var registry = Tool(window, "Registry");
         Wait(Went(registry.Ready));
-        Check("the registry of this computer opens in the app", ((RegistryPanel)registry.Current!).Path == RegistryPath.Machine && Find<TreeViewItem>(registry).Any(i => i.DataContext is RegistryNode { Name: "SOFTWARE" }));
+        bool Shown() => Find<TreeViewItem>(registry).Any(i => i.DataContext is RegistryNode { Name: "SOFTWARE" });
+        // The tree draws what was read a moment later.
+        Until(Shown, 5);
+        Check("the registry of this computer opens in the app", ((RegistryPanel)registry.Current!).Path == RegistryPath.Machine && Shown());
         window.Navigate(AppPage.Commands);
         Pump(300);
         var commands = window.Commands;

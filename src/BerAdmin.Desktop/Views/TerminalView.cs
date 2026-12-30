@@ -126,7 +126,8 @@ internal sealed class TerminalView : FrameworkElement
     private SolidColorBrush Of(int color)
     {
         if (brushes.TryGetValue(color, out var brush)) return brush;
-        brush = new(Color.FromRgb((byte)(color >> 16), (byte)(color >> 8), (byte)color));
+        var mixed = color < 256 ? TerminalScreen.Palette(color) : color;
+        brush = new(Color.FromRgb((byte)(mixed >> 16), (byte)(mixed >> 8), (byte)mixed));
         brush.Freeze();
         return brushes[color] = brush;
     }

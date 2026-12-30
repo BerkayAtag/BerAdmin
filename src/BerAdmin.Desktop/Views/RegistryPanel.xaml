@@ -9,7 +9,7 @@
         <TextBox x:Name="Address" KeyDown="AddressKey" FontFamily="{StaticResource Mono}" AutomationProperties.Name="{DynamicResource RegistryAddress}" ToolTip="{DynamicResource RegistryAddress}"/>
       </DockPanel>
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2">
-        <DockPanel DockPanel.Dock="Right" Margin="12,0,0,6">
+        <DockPanel DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,0,0,6">
           <Button x:Name="Find" DockPanel.Dock="Right" Content="{DynamicResource RegistryFind}" Click="FindClick" Margin="8,0,0,0" Padding="12,6"/>
           <TextBox x:Name="Wanted" Width="190" KeyDown="WantedKey" TextChanged="WantedChanged" AutomationProperties.Name="{DynamicResource RegistryFindHelp}" ToolTip="{DynamicResource RegistryFindHelp}"/>
         </DockPanel>
@@ -70,7 +70,7 @@
                     PreviewMouseRightButtonDown="ValueRightPressed">
             <DataGrid.Columns>
               <DataGridTextColumn Header="{DynamicResource ItemName}" Binding="{Binding Name}" Width="220"/>
-              <DataGridTextColumn Header="{DynamicResource FileKind}" Binding="{Binding Type}" Width="110"/>
+              <DataGridTextColumn Header="{DynamicResource FileKind}" Binding="{Binding Type}" Width="135"/>
               <DataGridTextColumn Header="{DynamicResource ItemValue}" Binding="{Binding Data}" Width="*" MinWidth="200"/>
             </DataGrid.Columns>
             <DataGrid.ContextMenu>
