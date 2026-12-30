@@ -538,7 +538,7 @@ internal static partial class Program
         Pump(300);
         Check("PowerShell opens in the main window", shell is { IsVisible: true, IsLive: true, Own: null, Where: PanePlace.Page } && shell.Bar.Heading.Text == "PowerShell" && shell.Bar.Back.IsVisible && shell.Bar.Light.IsVisible && !window.Overview.IsVisible &&
             computer.Opened.Count == 0 && shell.View.Screen.Text().EndsWith("[PC-0427]: PS C:\\>"));
-        Check("the command line has the size of its place", (shell.View.Screen.Columns, shell.View.Screen.Rows) == terminal.Size && terminal.Size.Columns > 90 && terminal.Size.Rows > 25);
+        Check("the command line has the size of its place", (shell.View.Screen.Columns, shell.View.Screen.Rows) == terminal.Size && terminal.Size == shell.View.Fits(shell.View.RenderSize) && terminal.Size.Columns > 70 && terminal.Size.Rows > 20);
         Type(shell.View, "Get-Service Spooler");
         Type(shell.View, "bozuk");
         Pump(300);
@@ -550,11 +550,12 @@ internal static partial class Program
         Check("text can be pasted", terminal.Typed.EndsWith("hostname\r") && shell.View.Screen.Text().Split(Environment.NewLine).Contains(FakeComputer.Name));
         shell.View.Paste("a\x1b[Ab");
         Check("nothing pasted can pass for a key", terminal.Typed.EndsWith("a[Ab"));
-        var wide = terminal.Size.Columns;
-        window.Width -= 200;
+        // As narrow as it gets, for on a small screen the window is not much wider than that to begin with.
+        var (wide, width) = (terminal.Size.Columns, window.Width);
+        window.Width = window.MinWidth;
         Pump(300);
-        Check("a new size reaches the command line", (shell.View.Screen.Columns, shell.View.Screen.Rows) == terminal.Size && terminal.Size.Columns < wide - 10);
-        window.Width += 200;
+        Check("a new size reaches the command line", (shell.View.Screen.Columns, shell.View.Screen.Rows) == terminal.Size && terminal.Size == shell.View.Fits(shell.View.RenderSize) && terminal.Size.Columns < wide - 4);
+        window.Width = width;
         Pump(300);
 
         var prompt = Terminal(window, session.CommandPrompt);
