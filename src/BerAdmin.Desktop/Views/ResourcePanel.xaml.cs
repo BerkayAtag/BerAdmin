@@ -59,7 +59,9 @@ public partial class ResourcePanel : UserControl, IToolPanel
         return Task.CompletedTask;
     }
 
-    /// <summary>Ends the measuring: the window is closing.</summary>
+    public bool Busy => false;
+
+    /// <summary>Ends the measuring for good.</summary>
     public void Stop()
     {
         App.LanguageChanged -= Render;

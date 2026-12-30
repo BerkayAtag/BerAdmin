@@ -9,8 +9,26 @@
       </DockPanel>
       <WrapPanel x:Name="Categories"/>
     </StackPanel>
-    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
-      <StackPanel x:Name="List" Margin="0,0,10,0"/>
-    </ScrollViewer>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MinWidth="300"/>
+        <ColumnDefinition Width="14"/>
+        <ColumnDefinition Width="1.1*" MinWidth="300"/>
+      </Grid.ColumnDefinitions>
+      <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="List" Margin="0,0,8,0"/>
+      </ScrollViewer>
+      <DockPanel Grid.Column="2" Margin="0,0,10,0">
+        <ComboBox x:Name="Runs" DockPanel.Dock="Top" Margin="0,0,0,10" DisplayMemberPath="Text" SelectionChanged="RunChosen" Visibility="Collapsed" AutomationProperties.Name="{DynamicResource Output}"/>
+        <Grid x:Name="Place">
+          <Border x:Name="Idle" Style="{StaticResource Panel}" Margin="0" Padding="14">
+            <StackPanel>
+              <TextBlock Text="{DynamicResource Output}" Style="{StaticResource CardTitle}"/>
+              <TextBlock Text="{DynamicResource OutputIdle}" Style="{StaticResource Caption}"/>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </DockPanel>
+    </Grid>
   </DockPanel>
 </UserControl>

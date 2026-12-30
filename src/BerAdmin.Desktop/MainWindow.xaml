@@ -19,20 +19,20 @@
           </StackPanel>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
-          <RadioButton x:Name="NavAccounts" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE8D7;" Content="{DynamicResource NavAccounts}" Checked="NavigationChanged"/>
-          <RadioButton x:Name="NavHistory" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE81C;" Content="{DynamicResource NavHistory}" Checked="NavigationChanged" Margin="0,0,0,12"/>
-          <UniformGrid Columns="2">
-            <Button x:Name="LanguageButton" Content="TR / EN" Click="LanguageClick" Margin="0,0,3,0" Padding="6,6"/>
-            <Button x:Name="ThemeButton" Content="{DynamicResource Theme}" Click="ThemeClick" Margin="3,0,0,0" Padding="6,6"/>
-          </UniformGrid>
+          <RadioButton x:Name="NavAccounts" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE8D7;" Content="{DynamicResource NavAccounts}" Checked="NavigationChanged" Click="NavigationClick"/>
+          <RadioButton x:Name="NavHistory" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE81C;" Content="{DynamicResource NavHistory}" Checked="NavigationChanged" Click="NavigationClick" Margin="0,0,0,12"/>
+          <DockPanel>
+            <Button x:Name="ThemeButton" DockPanel.Dock="Right" Style="{StaticResource Square}" Content="{DynamicResource ThemeSign}" ToolTip="{DynamicResource Theme}" AutomationProperties.Name="{DynamicResource Theme}" Click="ThemeClick" Margin="6,0,0,0"/>
+            <Button x:Name="LanguageButton" Content="TR / EN" Click="LanguageClick" Height="32" Padding="6,0"/>
+          </DockPanel>
         </StackPanel>
         <StackPanel>
-          <RadioButton x:Name="NavTarget" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE977;" Content="{DynamicResource NavTarget}" IsChecked="True" Checked="NavigationChanged"/>
+          <RadioButton x:Name="NavTarget" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE977;" Content="{DynamicResource NavTarget}" IsChecked="True" Checked="NavigationChanged" Click="NavigationClick"/>
           <StackPanel x:Name="Workspace" Visibility="Collapsed" Margin="0,14,0,0">
             <TextBlock x:Name="WorkspaceName" Style="{StaticResource Caption}" FontWeight="SemiBold" Margin="12,0,0,6" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-            <RadioButton x:Name="NavOverview" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE80F;" Content="{DynamicResource NavOverview}" Checked="NavigationChanged"/>
-            <RadioButton x:Name="NavTools" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE90F;" Content="{DynamicResource NavTools}" Checked="NavigationChanged"/>
-            <RadioButton x:Name="NavCommands" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE756;" Content="{DynamicResource NavCommands}" Checked="NavigationChanged"/>
+            <RadioButton x:Name="NavOverview" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE80F;" Content="{DynamicResource NavOverview}" Checked="NavigationChanged" Click="NavigationClick"/>
+            <RadioButton x:Name="NavTools" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE90F;" Content="{DynamicResource NavTools}" Checked="NavigationChanged" Click="NavigationClick"/>
+            <RadioButton x:Name="NavCommands" GroupName="Pages" Style="{StaticResource Nav}" Tag="&#xE756;" Content="{DynamicResource NavCommands}" Checked="NavigationChanged" Click="NavigationClick"/>
           </StackPanel>
         </StackPanel>
       </DockPanel>
@@ -46,6 +46,7 @@
         <v:CommandsView x:Name="Commands" Visibility="Collapsed"/>
         <v:AccountsView x:Name="AccountsPage" Visibility="Collapsed"/>
         <v:HistoryView x:Name="History" Visibility="Collapsed"/>
+        <Grid x:Name="Stage" Margin="0,0,10,0" Visibility="Collapsed"/>
       </Grid>
     </DockPanel>
   </Grid>

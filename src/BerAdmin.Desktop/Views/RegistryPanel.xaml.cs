@@ -114,6 +114,8 @@ public partial class RegistryPanel : UserControl, IToolPanel
         if (Roots.FirstOrDefault(r => r.Path == RegistryPath.Machine) is { IsRead: true } first) first.IsExpanded = true;
     }
 
+    public bool Busy => busy;
+
     public void Stop()
     {
         App.LanguageChanged -= Render;

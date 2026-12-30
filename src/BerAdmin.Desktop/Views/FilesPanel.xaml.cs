@@ -79,6 +79,8 @@ public partial class FilesPanel : UserControl, IToolPanel
     }
 
     /// <summary>Ends reading and copying: the window is closing.</summary>
+    public bool Busy => working is not null;
+
     public void Stop()
     {
         App.LanguageChanged -= Render;

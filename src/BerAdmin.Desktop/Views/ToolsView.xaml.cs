@@ -7,7 +7,7 @@ using BerAdmin.Core;
 
 namespace BerAdmin.Desktop.Views;
 
-/// <summary>The tools, each of which opens in a window of its own.</summary>
+/// <summary>The tools, each of which opens in place of this page.</summary>
 public partial class ToolsView : UserControl
 {
     private readonly Launch launch;

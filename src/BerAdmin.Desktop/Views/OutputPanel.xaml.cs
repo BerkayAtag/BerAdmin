@@ -15,18 +15,32 @@ public partial class OutputPanel : UserControl
     private CancellationTokenSource? active;
     private int shown;
 
-    public OutputPanel() => InitializeComponent();
+    public OutputPanel()
+    {
+        InitializeComponent();
+        PaneBar.Mark(TakeOut, own: false);
+    }
+
+    public bool IsRunning => active is not null;
+    public event Action? RunningChanged;
+
+    /// <summary>What runs now, with a button to stop it.</summary>
+    private void Follow(CancellationTokenSource? run)
+    {
+        active = run;
+        StopButton.Visibility = run is null ? Visibility.Collapsed : Visibility.Visible;
+        RunningChanged?.Invoke();
+    }
 
     public void Stop()
     {
         var run = active;
-        active = null;
-        run?.Cancel();
-        StopButton.Visibility = Visibility.Collapsed;
+        if (run is null) return;
+        Follow(null);
+        run.Cancel();
     }
 
-    /// <summary>Checking takes seconds, repairing Windows can take the better part of an hour.</summary>
-    internal static TimeSpan Budget(ReadyCommand command, bool remote) => command.Category == CommandCategory.Repair ? TimeSpan.FromMinutes(90)
+    internal static TimeSpan Budget(ReadyCommand command, bool remote) => command.TakesLong ? TimeSpan.FromMinutes(90)
         : remote ? TimeSpan.FromMinutes(5) : CommandRunner.Timeout;
 
     /// <summary>Asks before a command that changes something or needs an administrator.</summary>
@@ -36,8 +50,10 @@ public partial class OutputPanel : UserControl
         // On a connected computer the account decides; Windows here has nothing to ask.
         if (!plan.Command.ChangesSystem && (!plan.Command.NeedsElevation || computer is not null)) return true;
         var name = App.Text("Cmd_" + plan.Command.Id);
+        // A script is on its card for those who want to read it. In a question it says less than its description does.
+        var what = plan.Command.IsPowerShell ? App.Text("Cmd_" + plan.Command.Id + "_Desc") : plan.Display;
         return Ask(owner, name, string.Format(App.Text(computer is not null ? "ConfirmRemote" : plan.Command.ChangesSystem ? "ConfirmChange" : "ConfirmElevated"),
-            name, plan.Display, computer?.Snapshot.ComputerName, computer?.AccountName));
+            name, what, computer?.Snapshot.ComputerName, computer?.AccountName));
     }
     /// <summary>Replaced in checks, where nobody answers a question.</summary>
     internal static Func<Window?, string, string, bool> Ask { get; set; } = Ui.Confirm;
@@ -56,9 +72,8 @@ public partial class OutputPanel : UserControl
         CopyButton.Visibility = Visibility.Collapsed;
 
         using var run = new CancellationTokenSource();
-        active = run;
+        Follow(run);
         Show("Running");
-        StopButton.Visibility = Visibility.Visible;
         var budget = Budget(command, computer is not null);
         try
         {
@@ -69,16 +84,15 @@ public partial class OutputPanel : UserControl
                 Body.ScrollToEnd();
             });
             var result = computer is not null ? await RemoteAsync(command, computer, budget, live, run.Token)
-                : command.NeedsElevation ? await ElevatedHost.RunAsync(command, budget, live, run.Token) : await CommandRunner.RunAsync(plan, run.Token);
+                : command.NeedsElevation ? await ElevatedHost.RunAsync(command, budget, live, run.Token) : await CommandRunner.RunAsync(plan, run.Token, budget);
             if (active != run) return;
             // Windows' prompt was answered with no.
             if (result is null) { Finish("Canceled", plan, title, ""); return; }
             // A report that is still on its way must not overwrite the complete text.
-            active = null;
+            Follow(null);
             Body.Text = "> " + plan.Display + Environment.NewLine + Environment.NewLine + result.Output;
             Finish(result.ExitCode == 0 ? "Done" : "DoneWithCode", plan, title, result.Output, result.ExitCode);
             CopyButton.Visibility = Visibility.Visible;
-            StopButton.Visibility = Visibility.Collapsed;
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested)
         {
@@ -93,11 +107,7 @@ public partial class OutputPanel : UserControl
         }
         finally
         {
-            if (active == run)
-            {
-                active = null;
-                StopButton.Visibility = Visibility.Collapsed;
-            }
+            if (active == run) Follow(null);
         }
     }
 

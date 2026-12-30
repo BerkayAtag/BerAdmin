@@ -55,6 +55,8 @@ public partial class EventsPanel : UserControl, IToolPanel
         catch (Exception e) when (ConnectedComputerExtensions.IsExpected(e)) { Note.Text = App.Text("EventLogsFailed") + " " + ConnectedComputerExtensions.Explain(e); }
     }
 
+    public bool Busy => List.Busy;
+
     public void Stop()
     {
         App.LanguageChanged -= Fill;

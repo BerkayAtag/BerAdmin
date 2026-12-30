@@ -10,28 +10,29 @@ using BerAdmin.Core;
 
 namespace BerAdmin.Desktop.Views;
 
-/// <summary>Part of a tool's window that works through the connection.</summary>
+/// <summary>Part of a tool that works through the connection.</summary>
 internal interface IToolPanel
 {
-    /// <summary>For good: the window is closing.</summary>
+    /// <summary>Something is being changed or copied, which would be cut short.</summary>
+    bool Busy { get; }
+    /// <summary>For good: the tool is closing.</summary>
     void Stop();
 }
 
-/// <summary>One tool in a window of its own. A tool of several parts lists them on the left, as Computer Management does.</summary>
-public partial class ToolWindow : Window
+/// <summary>One tool. A tool of several parts lists them on the left, as Computer Management does.</summary>
+public partial class ToolPane : Pane
 {
     private readonly IConnectedComputer computer;
     private readonly TargetTool tool;
     private readonly Launch launch;
     private readonly Dictionary<ToolView, UserControl> panels = [];
 
-    internal ToolWindow(IConnectedComputer computer, TargetTool tool)
+    internal ToolPane(IConnectedComputer computer, TargetTool tool)
     {
         (this.computer, this.tool) = (computer, tool);
         InitializeComponent();
-        Bar.Attach(computer);
+        Begin(Bar, computer, "Tool_" + tool.Id);
         launch = new(Bar.Note);
-        AutomationProperties.SetAutomationId(this, "Window_" + tool.Id);
         if (computer.IsHere ? Toolbox.Tools.Any(t => t.Id == tool.Id) : tool.Console is not null)
             Native = Bar.Add("OpenNative", async () => await OpenNativeAsync());
         if (tool.Views.Length > 1)
@@ -47,27 +48,36 @@ public partial class ToolWindow : Window
                 Choices.Children.Add(choice);
             }
         }
-        App.LanguageChanged += Render;
-        Render();
-        SourceInitialized += (_, _) => Ui.TitleBar(this);
         Loaded += (_, _) => { if (Current is null) Ready = tool.Views.Length > 1 ? Choose(tool.Views[0]) : ShowAsync(tool.Views[0]); };
-        Closed += (_, _) =>
-        {
-            App.LanguageChanged -= Render;
-            launch.Stop();
-            Bar.Detach();
-            foreach (var panel in panels.Values) ((IToolPanel)panel).Stop();
-        };
+    }
+
+    private protected override void Stop()
+    {
+        launch.Stop();
+        foreach (var panel in panels.Values) ((IToolPanel)panel).Stop();
+    }
+
+    private protected override string Named => App.Text("Tool_" + tool.Id);
+    public override bool IsLive => panels.Values.Any(p => ((IToolPanel)p).Busy);
+
+    internal override void Stand(PanePlace where)
+    {
+        base.Stand(where);
+        Head();
+    }
+
+    /// <summary>In the main window the bar already says what a tool of one part shows.</summary>
+    private void Head()
+    {
+        if (Current is ListPanel list) list.Heading.Visibility = Where == PanePlace.Page && tool.Views.Length == 1 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     internal TargetTool Tool => tool;
-    /// <summary>What the window shows now.</summary>
+    /// <summary>The part that is shown now.</summary>
     internal UserControl? Current { get; private set; }
     /// <summary>For checks: the first part has been read.</summary>
     internal Task Ready { get; private set; } = Task.CompletedTask;
     internal Button? Native { get; }
-
-    private void Render() => Title = App.Text("Tool_" + tool.Id) + " · " + Titles.Name(computer);
 
     private Task reading = Task.CompletedTask;
 
@@ -91,6 +101,7 @@ public partial class ToolWindow : Window
             Place.Children.Add(panel);
         }
         Current = panel;
+        Head();
         foreach (UIElement one in Place.Children) one.Visibility = one == panel ? Visibility.Visible : Visibility.Collapsed;
         // What was read once stays until somebody asks for it again.
         return reading = !fresh ? Task.CompletedTask : panel switch

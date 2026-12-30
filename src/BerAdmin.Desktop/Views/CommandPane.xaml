@@ -1,0 +1,7 @@
+<v:Pane x:Class="BerAdmin.Desktop.Views.CommandPane" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:BerAdmin.Desktop.Views">
+  <DockPanel>
+    <v:PaneBar x:Name="Bar" DockPanel.Dock="Top"/>
+    <v:OutputPanel x:Name="Output"/>
+  </DockPanel>
+</v:Pane>

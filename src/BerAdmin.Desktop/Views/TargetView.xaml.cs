@@ -17,7 +17,7 @@ public sealed record AccountChoice(string Name, string Detail, AdminAccount? Acc
 public partial class TargetView : UserControl
 {
     private CancellationTokenSource? active;
-    private CommandWindow? test;
+    private Desk? tests;
 
     internal event Action<IConnectedComputer>? Connected;
     public event Action? LocalRequested;
@@ -25,6 +25,9 @@ public partial class TargetView : UserControl
 
     /// <summary>Replaced by the checks, which have no computer to connect to.</summary>
     internal Func<string, AdminAccount?, Action<string>, CancellationToken, Task<IConnectedComputer>> Connector { get; set; }
+
+    /// <summary>Asked before another connection takes the place of the one that is open.</summary>
+    internal Func<bool> MayLeave { get; set; } = () => true;
 
     public TargetView()
     {
@@ -65,7 +68,8 @@ public partial class TargetView : UserControl
     public void Stop()
     {
         active?.Cancel();
-        test?.Close();
+        tests?.Dispose();
+        tests = null;
     }
 
     /// <param name="name">What to select; null for the account of the last connection, empty for the Windows session.</param>
@@ -117,6 +121,7 @@ public partial class TargetView : UserControl
     {
         if (active is not null) return;
         if (LabAccess.Select(Host.Text) is null) { Show(App.Text("Invalid"), bad: true); return; }
+        if (!MayLeave()) return;
         var account = (Account.SelectedItem as AccountChoice)?.Account;
         var typed = Host.Text.Trim();
         using var run = new CancellationTokenSource();
@@ -153,23 +158,36 @@ public partial class TargetView : UserControl
         Connected?.Invoke(computer);
     }
 
-    /// <summary>One window for all of them: what was asked last is what matters.</summary>
+    /// <summary>One place for all of them: what was asked last is what matters.</summary>
     private async Task TestAsync(ReadyCommand command)
     {
         try
         {
             var (plan, state) = await command.PlanAsync(Host.Text, true, CancellationToken.None);
             if (plan is null) { Show(App.Text(state.ToString()), bad: true); return; }
-            test?.Close();
-            var window = test = new CommandWindow(command, new LocalComputer()) { Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            window.Closed += (_, _) => { if (test == window) test = null; };
-            window.Show();
-            window.Run(plan);
+            if (tests is null)
+            {
+                tests = new Desk(null);
+                tests.Shown += pane =>
+                {
+                    foreach (var old in TestPlace.Children.OfType<Pane>().Where(p => p != pane).ToArray()) old.Close();
+                    if (pane.Parent is null) TestPlace.Children.Add(pane);
+                    pane.Stand(PanePlace.Beside);
+                    TestPlace.Visibility = Visibility.Visible;
+                    TestPlace.BringIntoView();
+                };
+                tests.Left += pane =>
+                {
+                    TestPlace.Children.Remove(pane);
+                    if (TestPlace.Children.Count == 0) TestPlace.Visibility = Visibility.Collapsed;
+                };
+            }
+            tests.Run(plan);
         }
         catch (ArgumentException) { Show(App.Text("Invalid"), bad: true); }
     }
     /// <summary>For checks.</summary>
-    internal CommandWindow? Test => test;
+    internal CommandPane? Test => tests?.Commands.LastOrDefault();
 
     private void CancelClick(object sender, RoutedEventArgs e) => active?.Cancel();
     private void LocalClick(object sender, RoutedEventArgs e) => LocalRequested?.Invoke();

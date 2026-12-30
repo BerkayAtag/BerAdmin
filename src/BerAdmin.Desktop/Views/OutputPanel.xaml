@@ -2,8 +2,9 @@
   <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="14">
     <DockPanel>
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-        <Button x:Name="StopButton" DockPanel.Dock="Right" Content="{DynamicResource Stop}" Click="StopClick" Visibility="Collapsed" Padding="10,3"/>
-        <Button x:Name="CopyButton" DockPanel.Dock="Right" Content="{DynamicResource CopyOutput}" Click="CopyClick" Visibility="Collapsed" Padding="10,3"/>
+        <Button x:Name="TakeOut" DockPanel.Dock="Right" Style="{StaticResource Square}" Margin="8,0,0,0" Visibility="Collapsed"/>
+        <Button x:Name="StopButton" DockPanel.Dock="Right" Content="{DynamicResource Stop}" Click="StopClick" Visibility="Collapsed" Padding="10,6"/>
+        <Button x:Name="CopyButton" DockPanel.Dock="Right" Content="{DynamicResource CopyOutput}" Click="CopyClick" Visibility="Collapsed" Padding="10,6"/>
         <TextBlock x:Name="Heading" Style="{StaticResource CardTitle}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
       </DockPanel>
       <TextBlock x:Name="State" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>

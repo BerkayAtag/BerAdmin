@@ -1,4 +1,4 @@
-// The app's own windows on a real target: every part of every tool, what can be done there, command windows and Remote Desktop.
+// What the app opens itself on a real target: every part of every tool, what can be done there, command lines and Remote Desktop.
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -23,7 +23,7 @@ internal static partial class Acceptance
         return task.IsCompletedSuccessfully;
     }
 
-    /// <summary>Every tool in its window with all of its parts, each of which was read on the target.</summary>
+    /// <summary>Every tool with all of its parts, each of which was read on the target.</summary>
     private static void EveryWindow(MainWindow window)
     {
         var known = new HashSet<string>();
@@ -34,7 +34,7 @@ internal static partial class Acceptance
             foreach (var view in tool.Views)
             {
                 var first = view == tool.Views[0];
-                // The same part in another window asks the same question; the long way there once is enough.
+                // The same part of another tool asks the same question; the long way there once is enough.
                 if (!known.Add(view.List ?? view.Panel.ToString()) && !first || view.Panel == ToolPanel.Resources) continue;
                 if (!first) clock.Restart();
                 var going = first ? opened.Ready : opened.Choose(view);
@@ -43,7 +43,7 @@ internal static partial class Acceptance
                 var rows = list.Read?.Rows ?? [];
                 var label = $"{tool.Id}/{view.List ?? view.Panel.ToString()}";
                 Console.WriteLine($"  window {label}: {list.State.Text}, {clock.Elapsed.TotalSeconds:N1} s; {(rows.Length > 0 ? string.Join(" | ", rows[0].Cells.Take(12)) : "no row")}");
-                check("window on the target " + label, going.IsCompleted && opened.Title.EndsWith(Titles.Name(window.Desk!.Computer)) && (rows.Length > 0 && list.State.Text.StartsWith(Environment.MachineName) || list.Read is not null && (view.List is null || Program.MayBeEmpty(TargetLists.Get(view.List)))) &&
+                check("window on the target " + label, going.IsCompleted && opened.IsVisible && window.Front == opened && opened.Title.EndsWith(Titles.Name(window.Desk!.Computer)) && (rows.Length > 0 && list.State.Text.StartsWith(Environment.MachineName) || list.Read is not null && (view.List is null || Program.MayBeEmpty(TargetLists.Get(view.List)))) &&
                     (view.List is null || rows.Length == 0 || Complete(view.List, rows)));
                 if (view.List is "Applications" or "ComputerPolicies" or "PolicyObjects" or "Tasks" or "Services" or "Users") Shot(opened, "gercek-" + view.List);
             }
@@ -53,7 +53,7 @@ internal static partial class Acceptance
         AtOnce(window);
     }
 
-    private static void Logs(ToolWindow opened)
+    private static void Logs(ToolPane opened)
     {
         var events = (EventsPanel)opened.Current!;
         Console.WriteLine($"  {events.Log.Items.Count} event logs {events.Note.Text}");
@@ -78,13 +78,15 @@ internal static partial class Acceptance
     private static void AtOnce(MainWindow window)
     {
         var clock = Stopwatch.StartNew();
-        var usage = Program.Tool(window, "ResourceMonitor");
-        var opened = new[] { "Services", "ProgramsAndFeatures", "TaskManager", "EventViewer", "LocalUsers", "DeviceManager" }.Select(id => Program.Tool(window, id)).ToArray();
-        var command = Program.Command(window, "IpConfig");
+        T Out<T>(T pane) where T : Pane { window.Desk!.TakeOut(pane); return pane; }
+        var usage = Out(Program.Tool(window, "ResourceMonitor"));
+        // Taken out while they are still being read.
+        var opened = new[] { "Services", "ProgramsAndFeatures", "TaskManager", "EventViewer", "LocalUsers", "DeviceManager" }.Select(id => Out(Program.Tool(window, id))).ToArray();
+        var command = Out(Program.Command(window, "IpConfig"));
         Program.Until(() => opened.All(o => o.Ready.IsCompleted) && command.Running.IsCompleted && ((ResourcePanel)usage.Current!).Readings.Count >= 3, 240);
         foreach (var one in opened) Console.WriteLine($"  at once {one.Tool.Id}: {(one.Current is EventsPanel events ? events.List : (ListPanel)one.Current!).State.Text}");
         Console.WriteLine($"  at once: {command.Output.State.Text}, {((ResourcePanel)usage.Current!).Readings.Count} measurements, {clock.Elapsed.TotalSeconds:N1} s");
-        check("eight windows work at the same time", opened.All(o => (o.Current is EventsPanel events ? events.List : (ListPanel)o.Current!).Read is not null) && command.Output.State.Text == App.Text("OutcomeDone") &&
+        check("eight windows work at the same time", window.Desk!.Panes.Count(p => p.Own is { IsVisible: true }) == 8 && opened.All(o => (o.Current is EventsPanel events ? events.List : (ListPanel)o.Current!).Read is not null) && command.Output.State.Text == App.Text("OutcomeDone") &&
             ((ResourcePanel)usage.Current!).Readings.Count >= 3);
         foreach (var one in opened.Append(usage)) one.Close();
         command.Close();
@@ -92,7 +94,7 @@ internal static partial class Acceptance
     }
 
     /// <summary>The registry window changes the registry of the target.</summary>
-    private static void Edited(ToolWindow opened, RegistryPanel registry)
+    private static void Edited(ToolPane opened, RegistryPanel registry)
     {
         const string place = @"HKEY_LOCAL_MACHINE\SOFTWARE\BerAdmin check";
         registry.Confirm = (_, _) => true;
@@ -247,12 +249,12 @@ internal static partial class Acceptance
 
     // ----- Command windows of the app.
 
-    private static bool Shows(TerminalWindow shell, string text) => shell.View.Screen.Text().Contains(text, StringComparison.OrdinalIgnoreCase);
+    private static bool Shows(TerminalPane shell, string text) => shell.View.Screen.Text().Contains(text, StringComparison.OrdinalIgnoreCase);
 
     private static void CommandLines(MainWindow window)
     {
         var session = window.Session;
-        var shells = new List<TerminalWindow>();
+        var shells = new List<TerminalPane>();
         foreach (var (button, line) in new[] { (session.PowerShell, "[Environment]::MachineName + '/' + [Environment]::UserName"), (session.CommandPrompt, "echo %COMPUTERNAME%/%USERNAME%") })
         {
             var clock = Stopwatch.StartNew();
@@ -279,7 +281,11 @@ internal static partial class Acceptance
             check("a list is read beside open command windows: " + id, ((ListPanel)opened.Current!).Read is not null);
             opened.Close();
         }
+        // One of them goes on in a window of its own, the other one here behind what is opened next.
+        Program.Press(shells[0].Bar.Move);
+        Program.Press(shells[1].Bar.Back);
         Program.Pump(3000);
+        check("one is taken out and one is out of sight", shells[0] is { IsVisible: true, Own: not null } && shells[1] is { IsVisible: false, IsLive: true } && window.Front is null && session.CommandPromptLight.IsVisible);
         foreach (var shell in shells)
         {
             // Only the answer has the name in it, not what is typed. PsExec mixes the two when somebody types ahead.
@@ -290,16 +296,17 @@ internal static partial class Acceptance
         }
         var programs = Ids("PsExec64").Count;
         Program.Type(shells[0].View, "exit");
-        Program.Until(() => !shells[0].IsVisible, 30);
-        check("exit closes the window", !shells[0].IsVisible);
+        Program.Until(() => shells[0].IsClosed, 30);
+        check("exit closes the window", shells[0].IsClosed && shells[0].Own is null);
         var there = Ids("cmd");
+        check("its button brings the other one back", Program.Terminal(window, session.CommandPrompt) == shells[1] && shells[1].IsVisible);
         shells[1].Close();
-        check("closing the window ends the session on the target", Until(60, () => { Program.Pump(100); return Ids("cmd").Count < there.Count && Ids("PsExec64").Count == 0; }));
+        check("closing it ends the session on the target", Until(60, () => { Program.Pump(100); return Ids("cmd").Count < there.Count && Ids("PsExec64").Count == 0; }));
         Console.WriteLine($"  {programs} PsExec before, {Ids("PsExec64").Count} after; {Ids("BerAdmin.Desktop").Count} hidden BerAdmin");
         check("no hidden BerAdmin stays behind", Until(20, () => { Program.Pump(100); return Ids("BerAdmin.Desktop").Count == 0; }));
     }
 
-    private static async Task Shown(TerminalWindow shell, string text, int seconds)
+    private static async Task Shown(TerminalPane shell, string text, int seconds)
     {
         for (var clock = Stopwatch.StartNew(); !Shows(shell, text); await Task.Delay(200))
             if (clock.Elapsed.TotalSeconds > seconds) throw new TimeoutException(text);
@@ -374,6 +381,12 @@ internal static partial class Acceptance
         PowerShell("Get-ChildItem 'Cert:\\LocalMachine\\Remote Desktop' | ForEach-Object { $s = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine'); $s.Open('ReadWrite'); $s.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new($_.RawData)); $s.Close() }");
         using var computer = new FakeComputer { Endpoint = new(name, IPAddress.Loopback), SignIn = (name, account.User, App.Accounts.Password(account)) };
         using var desk = new Desk(computer);
+        // Something to be taken out of, as the main window is.
+        var stage = new Grid();
+        var main = new System.Windows.Window { Content = stage, Width = 1280, Height = 860, Left = 20, Top = 20, Title = "Main" };
+        main.Show();
+        desk.Shown += pane => { stage.Children.Add(pane); pane.Stand(PanePlace.Page); };
+        desk.Left += stage.Children.Remove;
         using var asked = new Questions();
         var clock = Stopwatch.StartNew();
         var opened = desk.OpenDesktop()!;
@@ -381,14 +394,31 @@ internal static partial class Acceptance
         Program.Until(() => opened.IsLive == (opened.Said == "") && (opened.IsLive || opened.Control is null), 120);
         Console.WriteLine($"  Remote Desktop in the app: '{opened.Said}', {(opened.IsLive ? "open" : "not open")} after {clock.Elapsed.TotalSeconds:N1} s; asked: {asked.Said}");
         if (opened.IsLive) Program.Pump(8000);
-        ShotOf(new WindowInteropHelper(opened).Handle, "gercek-uzak-masaustu");
+        ShotOf(new WindowInteropHelper(main).Handle, "gercek-uzak-masaustu");
         var sessions = Said("quser.exe 2>&1 | Out-String");
         Console.WriteLine(sessions);
         if (Said("(Get-CimInstance Win32_OperatingSystem).ProductType") == "1")
             check("Windows 11 says why it does not show its desktop to itself", !opened.IsLive && opened.Said.Length > App.Text("RdpClosed").Length || opened.IsLive && opened.Said == "");
         else check("the desktop opens inside the app, signed in with the account", opened is { IsLive: true, Said: "" } && sessions.Contains(account.User, StringComparison.OrdinalIgnoreCase));
+        if (opened.IsLive)
+        {
+            // The session on the target must not notice that its picture moves to another window and back.
+            string Session() => sessions.Split('\n').FirstOrDefault(l => l.Contains(account.User, StringComparison.OrdinalIgnoreCase))?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(w => w.StartsWith("rdp-tcp#")) ?? "none";
+            var (before, control, records) = (Session(), opened.Control, App.Log.Entries.Count);
+            desk.TakeOut(opened);
+            Program.Pump(5000);
+            ShotOf(new WindowInteropHelper(opened.Own!).Handle, "gercek-uzak-masaustu-ayri");
+            sessions = Said("quser.exe 2>&1 | Out-String");
+            Console.WriteLine($"  taken out: {before}, {Session()}; '{opened.Said}'");
+            check("taking the desktop out does not disturb the session", opened is { IsLive: true, Said: "", Own.IsVisible: true } && opened.Control == control && before != "none" && Session() == before && App.Log.Entries.Count == records && stage.Children.Count == 0);
+            desk.PutBack(opened);
+            Program.Pump(3000);
+            sessions = Said("quser.exe 2>&1 | Out-String");
+            check("nor does putting it back", opened is { IsLive: true, Said: "", Own: null } && opened.Control == control && Session() == before && stage.Children.Count == 1);
+        }
         opened.Close();
-        check("closing the window ends the connection", Until(30, () => { Program.Pump(100); return !Said("quser.exe 2>&1 | Out-String").Split('\n').Any(l => l.Contains(account.User, StringComparison.OrdinalIgnoreCase) && l.Contains("rdp-tcp#")); }));
+        main.Close();
+        check("closing it ends the connection", Until(30, () => { Program.Pump(100); return !Said("quser.exe 2>&1 | Out-String").Split('\n').Any(l => l.Contains(account.User, StringComparison.OrdinalIgnoreCase) && l.Contains("rdp-tcp#")); }));
         PowerShell($"(quser.exe 2>$null) | Select-String '^\\s*{account.User}\\s' | ForEach-Object {{ $id = ($_.Line.Trim() -split '\\s+' | Where-Object {{ $_ -match '^\\d+$' }})[0]; logoff.exe $id }}; exit 0");
     }
 }

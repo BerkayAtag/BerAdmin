@@ -6,69 +6,104 @@ using BerAdmin.Core;
 
 namespace BerAdmin.Desktop.Views;
 
-/// <summary>A window that holds something alive, so closing BerAdmin asks first.</summary>
-internal interface ISession { bool IsLive { get; } }
-
-/// <summary>The windows that BerAdmin opens for one computer, side by side and each with a place on the taskbar.</summary>
+/// <summary>
+/// What BerAdmin has open for one computer. A pane opens in the main window, which listens to <see cref="Shown"/>, and stands
+/// in a window of its own once the user takes it out; several of those stay side by side.
+/// </summary>
 /// <param name="target">The connected computer; null for this one.</param>
 internal sealed class Desk(IConnectedComputer? target) : IDisposable
 {
-    private readonly Dictionary<string, ToolWindow> tools = [];
-    private readonly Dictionary<string, CommandWindow> commands = [];
+    private static readonly List<Pane> all = [];
+    private readonly List<Pane> panes = [];
     private bool gone;
 
     public IConnectedComputer? Target => target;
-    /// <summary>What the windows work on, which can be this computer.</summary>
+    /// <summary>What the panes work on, which can be this computer.</summary>
     public IConnectedComputer Computer { get; } = target ?? new LocalComputer();
-    public IReadOnlyCollection<ToolWindow> Tools => tools.Values;
-    public IReadOnlyCollection<CommandWindow> Commands => commands.Values;
+    public IReadOnlyList<Pane> Panes => panes;
+    public IEnumerable<ToolPane> Tools => panes.OfType<ToolPane>();
+    public IEnumerable<CommandPane> Commands => panes.OfType<CommandPane>();
 
-    /// <summary>Opens a tool, or brings its window to the front.</summary>
-    public ToolWindow? Open(TargetTool tool)
-    {
-        if (gone) return null;
-        if (tools.TryGetValue(tool.Id, out var open)) { Front(open); return open; }
-        var window = new ToolWindow(Computer, tool);
-        tools[tool.Id] = window;
-        window.Closed += (_, _) => tools.Remove(tool.Id);
-        Show(window);
-        return window;
-    }
+    /// <summary>A pane belongs in the main window now, in front of what is there.</summary>
+    public event Action<Pane>? Shown;
+    /// <summary>A pane has left the main window: it was closed or taken out.</summary>
+    public event Action<Pane>? Left;
+    /// <summary>What is open has changed, or whether something goes on in it.</summary>
+    public event Action? Changed;
 
-    /// <summary>Runs a ready command in its window. What changes something asks first.</summary>
+    /// <summary>Opens a tool, or brings it back.</summary>
+    public ToolPane? Open(TargetTool tool) => gone ? null : Bring(Tools.FirstOrDefault(t => t.Tool.Id == tool.Id) ?? Add(new ToolPane(Computer, tool)));
+
+    /// <summary>Runs a ready command. What changes something asks first.</summary>
     /// <param name="own">Windows' own tool for the same work on this computer.</param>
-    public CommandWindow? Run(ReadyCommand command, LocalTool? own = null)
+    public CommandPane? Run(ReadyCommand command, LocalTool? own = null) => Run(Target is null ? command.Plan() : command.TargetPlan(), own);
+
+    public CommandPane? Run(CommandPlan plan, LocalTool? own = null)
     {
         if (gone) return null;
-        var plan = Target is null ? command.Plan() : command.TargetPlan();
+        var open = Commands.FirstOrDefault(c => c.Command.Id == plan.Command.Id);
+        // It is still at it: that is what the user wants to see, not a second start.
+        if (open is { IsLive: true }) return Bring(open);
         if (!OutputPanel.Allowed(plan, Target, Application.Current.MainWindow)) return null;
-        if (commands.TryGetValue(command.Id, out var open)) Front(open);
-        else
-        {
-            open = commands[command.Id] = new CommandWindow(command, Computer, own);
-            open.Closed += (_, _) => commands.Remove(command.Id);
-            Show(open);
-        }
+        open = Bring(open ?? Add(new CommandPane(plan.Command, Computer, own)));
         open.Run(plan);
         return open;
     }
 
-    /// <summary>PowerShell or CMD on the target. Each click opens another one, as consoles do.</summary>
-    public TerminalWindow? OpenTerminal(HandoffKind kind)
+    /// <summary>PowerShell or CMD on the target. The one in the main window comes back; those that were taken out are left alone.</summary>
+    public TerminalPane? OpenTerminal(HandoffKind kind) => gone || Target is null ? null
+        : Bring(panes.OfType<TerminalPane>().FirstOrDefault(t => t.Shell == kind && t.Own is null) ?? Add(new TerminalPane(Target, kind)));
+
+    /// <summary>The target's desktop.</summary>
+    public RemoteDesktopPane? OpenDesktop() => gone || Target is null ? null
+        : Bring(panes.OfType<RemoteDesktopPane>().FirstOrDefault() ?? Add(new RemoteDesktopPane(Target)));
+
+    private T Add<T>(T pane) where T : Pane
     {
-        if (gone || Target is null) return null;
-        var window = new TerminalWindow(Target, kind);
+        all.Add(pane);
+        panes.Add(pane);
+        pane.Changed += () => Changed?.Invoke();
+        pane.MoveAsked += () => { if (pane.Own is null) TakeOut(pane); else PutBack(pane); };
+        pane.Closed += () =>
+        {
+            all.Remove(pane);
+            panes.Remove(pane);
+            Left?.Invoke(pane);
+            Changed?.Invoke();
+        };
+        return pane;
+    }
+
+    private T Bring<T>(T pane) where T : Pane
+    {
+        if (pane.Own is { } window) Front(window);
+        // Without a main window around it there is only one place.
+        else if (Shown is null) TakeOut(pane);
+        else Shown(pane);
+        Changed?.Invoke();
+        return pane;
+    }
+
+    /// <summary>Gives a pane a window of its own.</summary>
+    public PaneWindow TakeOut(Pane pane)
+    {
+        if (pane.Own is { } there) return there;
+        Left?.Invoke(pane);
+        var window = new PaneWindow(pane);
         Show(window);
+        Changed?.Invoke();
         return window;
     }
 
-    /// <summary>The target's desktop.</summary>
-    public RemoteDesktopWindow? OpenDesktop()
+    /// <summary>Puts a pane back into the main window.</summary>
+    public void PutBack(Pane pane)
     {
-        if (gone || Target is null) return null;
-        var window = new RemoteDesktopWindow(Target);
-        Show(window);
-        return window;
+        if (gone || Shown is null || pane.Own is not { } window) return;
+        window.Empty();
+        window.Close();
+        Shown(pane);
+        if (Application.Current.MainWindow is { } main) Front(main);
+        Changed?.Invoke();
     }
 
     private static void Front(Window window)
@@ -108,16 +143,19 @@ internal sealed class Desk(IConnectedComputer? target) : IDisposable
     }
 
     /// <summary>
-    /// The connection ends, and what works through it. Command windows and Remote Desktop hold connections of their own, in
-    /// which something may still be going on; they stay until somebody closes them.
+    /// The connection ends, and what works through it. Command lines and Remote Desktop hold connections of their own, in
+    /// which something may still be going on; those in a window of their own stay until somebody closes them.
     /// </summary>
     public void Dispose()
     {
         gone = true;
-        foreach (var window in tools.Values.Cast<Window>().Concat(commands.Values).ToArray()) window.Close();
+        foreach (var pane in panes.ToArray())
+            if (pane.IsSession && pane.Own is not null) pane.Release(); else pane.Close();
         Computer.Dispose();
     }
 
-    /// <summary>Windows in which a session is still open.</summary>
-    public static Window[] Live => Application.Current.Windows.OfType<Window>().Where(w => w is ISession { IsLive: true }).ToArray();
+    /// <summary>Everything that is open, for all computers.</summary>
+    internal static IReadOnlyList<Pane> Everything => all;
+    /// <summary>Sessions that are still open.</summary>
+    public static Pane[] Live => all.Where(p => p.IsSession && p.IsLive).ToArray();
 }
