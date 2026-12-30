@@ -91,6 +91,48 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Temporary, what makes a local PowerShell slow
+        if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          $registry = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+          "registry: $registry"; "here: $env:PSModulePath"; "policy: $env:PSExecutionPolicyPreference"
+          $own = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
+          $cache = "$env:LOCALAPPDATA\Microsoft\Windows\PowerShell\ModuleAnalysisCache"
+          function Cached { "  cache: $(if (Test-Path $cache) { Get-Item $cache | ForEach-Object { "$($_.Length) $($_.LastWriteTime)" } } else { 'none' })" }
+          function Try-It([string]$name, [string]$modules, [string]$script, [hashtable]$more = @{}) {
+            $start = [Diagnostics.ProcessStartInfo]::new("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe")
+            $start.UseShellExecute = $false; $start.RedirectStandardInput = $start.RedirectStandardOutput = $start.RedirectStandardError = $true
+            [void]$start.Environment.Remove('PSModulePath')
+            if ($modules) { $start.Environment['PSModulePath'] = $modules }
+            foreach ($one in $more.GetEnumerator()) { if ($one.Value) { $start.Environment[$one.Key] = $one.Value } else { [void]$start.Environment.Remove($one.Key) } }
+            foreach ($a in '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', ('$w = [Diagnostics.Stopwatch]::StartNew(); ' + $script + '; [Console]::Write(''inside '' + $w.Elapsed.TotalSeconds)')) { $start.ArgumentList.Add($a) }
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $p = [Diagnostics.Process]::Start($start); $p.StandardInput.Close()
+            $e = $p.StandardError.ReadToEndAsync(); $o = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
+            '{0,-44} {1,6:N1} s  {2} {3}' -f $name, $clock.Elapsed.TotalSeconds, ($o.Trim() -replace '\s+', ' '), $e.Result.Trim()
+          }
+          $new = '(New-Object Text.StringBuilder 5).Capacity'
+          $cim = '(Get-CimInstance Win32_OperatingSystem).Caption'
+          Cached
+          Try-It 'nothing' '' '1'
+          Try-It 'New-Object, no path' '' $new
+          Try-It 'New-Object, registry path' $registry $new
+          Try-It 'New-Object, own path' $own $new
+          Try-It 'New-Object, path of pwsh' $env:PSModulePath $new
+          Cached
+          Try-It 'Get-CimInstance, own path' $own $cim
+          Try-It 'import Utility, New-Object' '' ('Import-Module Microsoft.PowerShell.Utility; ' + $new)
+          Try-It 'import by path, New-Object' '' ('Import-Module ($PSHOME + ''\Modules\Microsoft.PowerShell.Utility''); ' + $new)
+          Try-It 'import CimCmdlets, Get-CimInstance' '' ('Import-Module CimCmdlets; ' + $cim)
+          Try-It 'New-Object, without the policy' '' $new @{ PSExecutionPolicyPreference = $null }
+          Try-It 'New-Object, policy Bypass' '' $new @{ PSExecutionPolicyPreference = 'Bypass' }
+          Try-It 'New-Object, then 12 s' '' ($new + '; [Threading.Thread]::Sleep(12000)')
+          Cached
+          Try-It 'New-Object again' '' $new
+          Try-It 'Get-CimInstance again' '' $cim
+          Try-It 'Get-ScheduledTask again' '' '@(Get-ScheduledTask).Count'
+          Cached
       - name: Build
         run: dotnet build tests/BerAdmin.UiChecks -c Release -warnaserror
       - name: Window checks and ready commands

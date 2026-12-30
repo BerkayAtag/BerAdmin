@@ -105,11 +105,13 @@ public partial class RegistryPanel : UserControl, IToolPanel
     private RegistryNode? Node => Tree.SelectedItem as RegistryNode;
     private RegistryValue? Chosen => (Grid.SelectedItem as RegistryRow)?.Value;
 
-    internal Task OpenAsync(IConnectedComputer on)
+    internal async Task OpenAsync(IConnectedComputer on)
     {
         computer = on;
         Tree.ItemsSource = RegistryPath.Roots.Select(r => new RegistryNode(null, r)).ToArray();
-        return GoAsync(RegistryPath.Machine);
+        await GoAsync(RegistryPath.Machine);
+        // Its keys are there already, so the window begins with something to choose from.
+        if (Roots.FirstOrDefault(r => r.Path == RegistryPath.Machine) is { IsRead: true } first) first.IsExpanded = true;
     }
 
     public void Stop()
