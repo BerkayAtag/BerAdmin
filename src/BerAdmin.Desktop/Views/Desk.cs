@@ -78,20 +78,24 @@ internal sealed class Desk(IConnectedComputer? target) : IDisposable
         window.Activate();
     }
 
-    /// <summary>Each new window a little lower and further right, so that none hides another one.</summary>
+    /// <summary>Each new window a little lower and further right, so that none hides another one, also on a small screen.</summary>
     private void Show(Window window)
     {
+        const double step = 32, spare = 3.5 * step;
         var area = SystemParameters.WorkArea;
         var main = Application.Current.MainWindow;
-        var step = 32 * (placed++ % 8);
         var (left, top) = main is { WindowState: WindowState.Normal, IsVisible: true } ? (main.Left, main.Top) : (area.Left + 40, area.Top + 20);
+        var further = step * (placed++ % 8);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
-        window.Width = Math.Min(window.Width, area.Width);
-        window.Height = Math.Min(window.Height, area.Height);
-        window.Left = Math.Max(area.Left, Math.Min(left + 70 + step, area.Right - window.Width));
-        window.Top = Math.Max(area.Top, Math.Min(top + 40 + step, area.Bottom - window.Height));
+        window.Width = Math.Min(window.Width, Math.Max(window.MinWidth, area.Width - spare));
+        window.Height = Math.Min(window.Height, Math.Max(window.MinHeight, area.Height - spare));
+        window.Left = area.Left + Place(left + 70 + further - area.Left, area.Width - window.Width);
+        window.Top = area.Top + Place(top + 40 + further - area.Top, area.Height - window.Height);
         window.Show();
     }
+
+    /// <summary>What does not fit any more starts again at the edge.</summary>
+    internal static double Place(double wanted, double room) => room < 1 ? 0 : (wanted % room + room) % room;
 
     /// <summary>
     /// The connection ends, and what works through it. Command windows and Remote Desktop hold connections of their own, in

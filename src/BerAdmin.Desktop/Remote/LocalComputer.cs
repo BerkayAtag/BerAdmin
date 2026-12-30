@@ -65,7 +65,7 @@ internal sealed class LocalComputer : IConnectedComputer
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
-        start.Environment.Remove("PSModulePath");
+        CommandRunner.OwnModules(start);
         start.Environment["BERADMIN_BODY"] = RemoteScript.ToOutput(body, unicode);
         // What a program prints is read in one encoding and handed on in another, so the pipe is written directly.
         foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",

@@ -25,6 +25,13 @@ public static class CommandRunner
         _ => Path.Combine(Environment.SystemDirectory, program)
     };
 
+    /// <summary>
+    /// Everything that BerAdmin asks is in the modules that come with Windows. Without this Windows PowerShell first goes
+    /// through all others that are installed, each time anew, or finds those of PowerShell 7, which it cannot use.
+    /// </summary>
+    internal static void OwnModules(ProcessStartInfo start) =>
+        start.Environment["PSModulePath"] = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
+
     /// <summary>How the command is started, here or by the second BerAdmin that Windows has made an administrator.</summary>
     internal static ProcessStartInfo Start(CommandPlan plan)
     {
@@ -37,7 +44,10 @@ public static class CommandRunner
         };
         var arguments = plan.Arguments.ToArray();
         if (plan.Command.IsPowerShell)
+        {
+            OwnModules(start);
             arguments[^1] = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ProgressPreference='SilentlyContinue'; " + arguments[^1];
+        }
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         return start;
     }
