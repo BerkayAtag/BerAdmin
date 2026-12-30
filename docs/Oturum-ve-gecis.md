@@ -31,11 +31,11 @@ Bunun bir istisnası vardır: Grup ilkesi bir Windows aracını (örneğin `mmc.
 | Bilgisayara başka bir hesapla zaten bağlı (1219) | Ağ sürücüsünü kesin veya bilgisayarı IP adresiyle yazın. |
 | TCP 445 kapalı, WinRM de yanıt vermiyor | Bilgisayarın açık olduğuna bakın; hedefin güvenlik duvarında ikisinden biri açılmalı. |
 
-Bağlıyken üstteki çubuk bilgisayarı, adresini, hesabı ve kullanılan yolu gösterir. Her işlemden önce adın hâlâ aynı adrese gittiği denetlenir.
+Bağlıyken üstteki çubuk ve açılan her pencere bilgisayarı, adresini, hesabı ve kullanılan yolu gösterir. Her işlemden önce adın hâlâ aynı adrese gittiği denetlenir.
 
 ## Komutlar ve listeler
 
-Hazır komutlar ve listeler PsExec ile hedefte, seçtiğiniz hesabın yetkisiyle çalışır. BerAdmin önce hedefin `Windows\Temp` klasöründe bir dosya açar, komut çıktısını oraya yazar, BerAdmin çalışırken okuyup gösterir ve sonunda siler. **Durdur** düğmesi, hedefteki komutu ve başlattıklarını da sonlandırır.
+Hazır komutlar ve listeler PsExec ile hedefte, seçtiğiniz hesabın yetkisiyle çalışır. Her hazır komut kendi penceresinde açılır; pencereyi kapatmak komutu da durdurur. BerAdmin önce hedefin `Windows\Temp` klasöründe bir dosya açar, komut çıktısını oraya yazar, BerAdmin çalışırken okuyup gösterir ve sonunda siler. **Durdur** düğmesi, hedefteki komutu ve başlattıklarını da sonlandırır.
 
 - Bazı komutlar uzakta bilgisayarın kendisi için çalışır, çünkü orada sizin oturumunuz yoktur: `gpresult` ve `gpupdate` bilgisayar ilkesini, `klist` bilgisayarın kendi biletlerini kullanır. Bu biletler hedefin SYSTEM hesabına aittir; yönetici hesabınız onlara erişemiyorsa komut PsExec ile SYSTEM olarak yinelenir.
 - Aynı bilgisayara birkaç saniye içinde iki farklı adla (örneğin önce adı, sonra IP'siyle) bağlanırsanız PsExec ilk denemede "The data is invalid" der. BerAdmin 15 saniye sonra kendiliğinden bir kez daha dener.
@@ -54,18 +54,33 @@ PsExec bu bilgisayarda yoksa ilk bağlantıda aşağıdaki pencere açılır. Do
 
 ## Windows araçları
 
-Windows'un bazı konsolları başka bilgisayara yönlendirilebilir, bazıları verilen adı dikkate almadan sizin bilgisayarınızı gösterir. BerAdmin yalnız birincileri kendi penceresinde açar; ötekilerin yerine uzak bilgisayardan okunan bir liste gösterir.
+Her araç kendi BerAdmin penceresinde açılır. Birkaçını yan yana kullanabilirsiniz; aynı karta yeniden basınca açık pencere öne gelir. Pencerelerde görünen her şey hedefte, seçtiğiniz hesapla okunur ve değiştirilir. Bağlantıyı kesince araç ve komut pencereleri kapanır; PowerShell, CMD ve Uzak Masaüstü pencereleri siz kapatana kadar açık kalır.
 
-| Araç | Uzakta nasıl açılır |
+| Araç | Pencerede ne var |
 |---|---|
-| Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Yerel Kullanıcılar, Grup İlkesi, Sistem Bilgisi, Uzaktan Yardım | Windows'un kendi penceresi, uzak bilgisayara bağlı |
-| Kayıt Defteri | Windows'un kendi Kayıt Defteri Düzenleyicisi, uzak bilgisayara bağlı. [Ayrıntılar](#kayıt-defteri) |
-| Dosyalar (C$, D$) | Uygulama penceresinde. [Ayrıntılar](#dosyalar) |
-| Kaynak İzleyicisi | Uygulama penceresinde, canlı grafiklerle. [Ayrıntılar](#kaynak-izleyicisi) |
-| Programlar ve Özellikler, Görev Yöneticisi, Aygıt Yöneticisi, Disk Yönetimi, Görev Zamanlayıcı, Ağ Bağlantıları, Sistem, Bilgisayar ilkeleri, Kullanıcı ilkeleri, Grup ilkesi nesneleri, Güvenlik duvarı, Sertifikalar, Hizmet listesi, Sistem ve Uygulama olayları | Aranabilir, sıralanabilir ve Excel'e kopyalanabilir liste |
-| Disk Temizleme | Bileşen deposu temizliği (`dism /StartComponentCleanup`), Hazır komutlar sayfasında |
+| Bilgisayar Yönetimi | Görev Zamanlayıcı, Olay Görüntüleyicisi, paylaşımlar, oturumlar, açık dosyalar, kullanıcılar, gruplar, Kaynak İzleyicisi, aygıtlar, diskler ve hizmetler; bölümler solda |
+| Hizmetler | Bütün hizmetler; başlat, durdur, yeniden başlat, başlangıç türü |
+| Olay Görüntüleyicisi | Kaydı olan bütün günlükler; düzeye ve zamana göre süzülür |
+| Görev Zamanlayıcı | Bütün görevler; çalıştır, bitir, etkinleştir, devre dışı bırak |
+| Kayıt Defteri | Anahtar ağacı ve değerler; ekle, düzenle, sil, bul, `.reg` olarak kaydet. [Ayrıntılar](#kayıt-defteri) |
+| Yerel kullanıcılar ve gruplar | Parola belirle, etkinleştir, devre dışı bırak, kilidini aç; gruba üye ekle ve çıkar |
+| Dosyalar (C$, D$) | Hedefin sürücüleri. [Ayrıntılar](#dosyalar) |
+| Kaynak İzleyicisi | Canlı grafikler. [Ayrıntılar](#kaynak-izleyicisi) |
+| Görev Yöneticisi | İşlemler ve hesapları; işlemi sonlandır |
+| Aygıt Yöneticisi | Aygıtlar ve sürücüleri; etkinleştir, devre dışı bırak, donanımı tara |
+| Gelişmiş güvenlik duvarı | Kurallar; etkinleştir, devre dışı bırak |
+| Grup İlkesi | Bilgisayar ilkeleri, kullanıcı ilkeleri ve GPO'lar; ilkeleri şimdi güncelle |
+| Sistem Bilgisi | Özet, bellek, ekran kartları, diskler, ağ, yazıcılar, aygıtlar, sürücüler, hizmetler, işlemler, başlangıç programları, ortam değişkenleri, güncellemeler |
+| Programlar ve Özellikler, Disk Yönetimi, Ağ Bağlantıları, Sertifikalar, Sistem (Hakkında) | Aranabilir, sıralanabilir ve Excel'e kopyalanabilir liste |
+| Disk Temizleme | Bileşen deposu temizliği (`dism /StartComponentCleanup`) |
+| Uzaktan Yardım | Windows'un kendi penceresi. Windows bunu başka bir programın içinde göstermez. |
 
-Görev Yöneticisi listesinde seçtiğiniz işlemi **İşlemi sonlandır** ile, sağ tıklayarak veya Delete tuşuyla kapatabilirsiniz. Öteki listeler yalnız okur.
+- Bir şeyi durduran, silen veya kapatan düğmeler önce sorar ve soruda bilgisayarın adını yazar. BerAdmin'in kullandığı bağlantıyı da kesecek bir işlemde (örneğin Sunucu hizmetini durdurmak) soru bunu ayrıca söyler.
+- Bir işlem başarısız olursa Windows'un kendi açıklaması pencerede yazar ve oturum kaydına girer.
+- Kullanıcı parolası hedefe Windows'un kendi arabirimiyle gider; komut satırına veya oturum kaydına yazılmaz. Başka biri için parola belirlemek, o kullanıcının şifrelediği dosyalara (EFS) erişimini bozabilir.
+- **Windows'un kendi penceresinde aç** düğmesi, başka bilgisayara yönlendirilebilen Windows konsolu olan araçlarda bulunur. Program kaldırma, kullanıcı oluşturma, disk bölümleme gibi BerAdmin'in yapmadığı işler için kullanın. Bu konsollar hedefin güvenlik duvarında uzaktan yönetim kurallarını ister.
+
+Görev Yöneticisi listesinde seçtiğiniz işlemi **İşlemi sonlandır** ile, sağ tıklayarak veya Delete tuşuyla kapatabilirsiniz.
 
 - Tarayıcı ve Office gibi programlar aynı oturumda birçok işlemle çalışır. O zaman BerAdmin programı bütün işlemleriyle mi, yalnız seçtiğiniz işlemi mi sonlandıracağını sorar.
 - Birçok kurum, yöneticilerden "Programların hatalarını ayıkla" (SeDebugPrivilege) hakkını kaldırır. O zaman yönetici hesabı bile başka bir kullanıcının işlemini sonlandıramaz ("Access is denied") ve işlemin hangi hesaba ait olduğunu göremez. BerAdmin bu durumda aynı işi PsExec ile hedefin SYSTEM hesabı üzerinden yapar ve bunu listenin üstünde yazar. WinRM yolunda bu olanak yoktur.
@@ -85,49 +100,62 @@ BerAdmin hedefin yönetim paylaşımlarını (`C$`, `D$`) seçtiğiniz hesapla k
 
 ### Kayıt Defteri
 
-Regedit açılışta başka bilgisayar adı almaz. BerAdmin bunun yerine sırayla şunları yapar:
+Pencere hedefin `HKEY_LOCAL_MACHINE` ve `HKEY_USERS` anahtarlarını gösterir; Windows ötekileri başka bilgisayara açmaz. Açılırken hedefte **Uzak Kayıt Defteri** (Remote Registry) hizmeti başlatılır. Windows 11'de bu hizmet kapalı gelir; başlatmak için kısa süreliğine "El ile" yapılır ve başlangıç türü hemen eski hâline döner. Windows hizmeti on dakika kullanılmayınca kapatır; pencere gerekirse onu yeniden başlatır.
 
-1. Hedefte **Uzak Kayıt Defteri** (Remote Registry) hizmetini başlatır. Windows 11'de bu hizmet kapalı gelir; başlatmak için kısa süreliğine "El ile" yapılır ve başlangıç türü hemen eski hâline döner. Hizmet, Windows onu durdurana veya hedef yeniden başlatılana kadar çalışır.
-2. Regedit'i seçtiğiniz hesapla açar ve kendi **Ağ Kayıt Defterine Bağlan** komutuyla hedefe bağlar. Bağlanırken birkaç saniye pencereye dokunmayın.
-3. Regedit'in gösterdiği adın seçtiğiniz bilgisayara ait olduğunu DNS'ten denetler. Aynı adı taşıyan başka bir bilgisayar açıldıysa pencereyi kapatır ve IP adresiyle yeniden bağlanır.
+- Adres kutusuna `HKLM\SOFTWARE\Microsoft` gibi bir yol yazıp Enter'a basın. Değere çift tıklayınca düzenleme penceresi açılır.
+- **Bul**, seçili anahtarın altında anahtar adlarını, değer adlarını ve verileri arar. Aramayı durdurabilirsiniz.
+- **.reg dosyasına kaydet** anahtarı içindekilerle bu bilgisayara kaydeder. Silmeden önce kullanın: kayıt defterinde silinenler geri alınamaz.
+- `HKLM\SYSTEM` gibi Windows'un çalışması için gereken anahtarlar buradan silinmez.
 
-Sonunda pencerede uzak bilgisayarın adı açık durur. Listede kendi bilgisayarınız da görünür; üstteki adres çubuğundan hangisinde olduğunuza bakın. Regedit başka bir bilgisayarda yalnız `HKEY_LOCAL_MACHINE` ve `HKEY_USERS` anahtarlarını gösterir.
+**Windows'un kendi penceresinde aç** düğmesi Regedit'i açar, kendi **Ağ Kayıt Defterine Bağlan** komutuyla hedefe bağlar ve gösterdiği adın seçtiğiniz bilgisayara ait olduğunu DNS'ten denetler. Bağlanırken birkaç saniye pencereye dokunmayın.
 
 | İleti | Ne yapmalı |
 |---|---|
 | Uzak Kayıt Defteri hizmeti başlatılamadı | Hizmet hedefte ilkeyle kapatılmış olabilir. **Hizmetler** penceresinden bakın. |
-| Bu bilgisayarda Kayıt Defteri Düzenleyicisi açılamadı | "Kayıt defteri düzenleme araçlarına erişimi engelle" ilkesi hem size hem seçtiğiniz hesaba uygulanıyor olabilir. |
+| Bu bilgisayarda Kayıt Defteri Düzenleyicisi açılamadı | Yalnız Windows'un kendi penceresi için geçerlidir: "Kayıt defteri düzenleme araçlarına erişimi engelle" ilkesi hem size hem seçtiğiniz hesaba uygulanıyor olabilir. |
 | Regedit bilgisayarı kendiliğinden bulamadı | Regedit'in sorduğu pencere hedefin adıyla açık kalır; adı denetleyin veya IP adresini yazıp **Tamam**'a basın. |
 | Regedit bu ad için başka bir bilgisayar açtı | Pencere kapatılmıştır. Bağlantıyı kesip bilgisayarın IP adresiyle yeniden bağlanın. |
 
 ### İlkeler ve GPO'lar
 
+**Grup İlkesi** penceresinin üç bölümü vardır.
+
 - **Bilgisayar ilkeleri** ve **Kullanıcı ilkeleri** uygulanan her ayarı durumu, değeri, kategorisi ve geldiği GPO ile listeler. Kullanıcı ilkeleri hedefte oturumu açık kullanıcılar içindir; kimse yoksa son üç kullanıcının kayıtlı sonuçları okunur. Başka bir GPO'nun geçersiz kıldığı ayarlar ayrı kutuyla açılır.
 - **Grup ilkesi nesneleri (GPO)** hem uygulanan hem uygulanmayan GPO'ları, bağlı oldukları yeri, sırayı, güvenlik filtresini ve uygulanmadıysa nedenini gösterir.
 - Bilgi Windows'un kendi `gpresult` raporundan gelir. Hedef raporu vermezse (Windows 11'de uzaktan "Access Denied" görülebiliyor) BerAdmin aynı sonuçları Windows'un ilke kayıtlarından (RSoP) okur ve ayarların adlarını bu bilgisayardaki ilke şablonlarından bulur. Şablonu olmayan ayarlar kayıt defteri adlarıyla görünür.
-- Listeler uygulananı gösterir, GPO düzenlemez. Yeni ilkeler ancak `gpupdate` sonrasında görünür; **Hazır komutlar** sayfasında hazırdır.
+- Listeler uygulananı gösterir, GPO düzenlemez. Yeni ilkeler ancak `gpupdate` sonrasında görünür; **İlkeleri şimdi güncelle** düğmesi bunu yapar.
 
 ### Kaynak İzleyicisi
 
 İşlemci, bellek, disk ve ağ iki saniyede bir okunur ve son 5 dakikası grafikte kalır. Fareyi grafiğin üzerinde gezdirince o anın değeri yazar. Altta çekirdekler, en çok işlemci ve bellek kullanan işlemler, diskler ve ağ bağdaştırıcıları görünür.
 
-- Ölçüm yalnız sayfa açıkken hedefte küçük bir PowerShell işlemiyle yapılır. Başka sayfaya geçince veya **Duraklat**'a basınca biter.
+- Ölçüm yalnız pencere açıkken hedefte küçük bir PowerShell işlemiyle yapılır. Pencereyi kapatınca veya **Duraklat**'a basınca biter.
 - **Ölçümleri kopyala** grafiklerdeki değerleri Excel'e yapıştırılabilir biçimde alır.
 - İşlemlerin "okuma/yazma" değeri yalnız diski değil, ağ dahil bütün giriş çıkışı kapsar.
 
-Uzak Masaüstü'nde seçtiğiniz hesap, Windows'un Kimlik Bilgisi Yöneticisi'ne yalnız pencere açıkken yazılır ve kapanınca silinir. Kurumunuz kayıtlı kimlik bilgisiyle bağlanmayı yasakladıysa Windows şifreyi yine sorar.
+## Uzak Masaüstü
+
+Hedefin ekranı BerAdmin penceresinde, seçtiğiniz hesapla açılır. Görüntüyü Windows'un kendi Uzak Masaüstü bileşeni sağlar. Pencerenin boyutunu değiştirince hedefin ekranı da uyar; **Tam ekran** düğmesi vardır.
+
+- Hedefin sertifikasını Windows tanımıyorsa bağlanmadan önce sorar. Adın doğru olduğuna bakıp devam edin.
+- Windows 11 ekranını aynı anda tek kişiye verir; oturumu açık bir kullanıcı varsa Windows ona sorar veya oturumunu kilitler. Onunla birlikte bakmak için Uzaktan Yardım'ı kullanın.
+- Bağlantı kapanırsa nedeni pencerede yazar, **Yeniden bağlan** düğmesi görünür.
+- **Windows'un kendi penceresinde aç** aynı bilgisayarı `mstsc` ile açar. Seçtiğiniz hesap o zaman Windows'un Kimlik Bilgisi Yöneticisi'ne yalnız pencere açıkken yazılır ve kapanınca silinir.
 
 ## PowerShell ve CMD
 
-**PowerShell** ve **CMD** düğmeleri, hedefe bağlı ayrı bir pencere açar. Pencere doğrudan PsExec'e aittir; bu bilgisayarda PowerShell veya CMD çalışmaz, bu yüzden size yasaklanmış olmaları önemli değildir. Yazdığınız komutlar hedefte, seçtiğiniz hesabın yetkisiyle çalışır. BerAdmin bunları görmez ve oturum kaydına yazmaz; kayda yalnız pencerenin açıldığı eklenir.
+**PowerShell** ve **CMD** düğmeleri, hedefe bağlı ayrı bir BerAdmin penceresi açar. Bu bilgisayarda PowerShell veya CMD çalışmaz, bu yüzden size yasaklanmış olmaları önemli değildir. Yazdığınız komutlar hedefte, seçtiğiniz hesabın yetkisiyle çalışır ve oturum kaydına yazılmaz; kayda yalnız pencerenin açıldığı ve kapandığı eklenir.
 
 - İstemde hedefin adı görünür: `[PC-0142] PS C:\>` ve `[PC-0142] C:\>`.
-- Oturumu `exit` yazarak bitirin. PsExec hedefteki geçici `PSEXESVC` hizmetini oturum sonunda kaldırır. Pencereyi çarpıyla kapatırsanız hedefteki komut satırı yine kapanır, ama hizmet PsExec o hedefte bir daha kullanılana kadar kalır.
-- Oturum bitince pencere de kapanır. Yerel bir komut satırına dönmez; böylece hedef için yazdığınız komut kendi bilgisayarınızda çalışmaz.
-- Pencere hemen kapanırsa nedenini BerAdmin yazar: "Pencere kapandı (kod …)". Geçici PsExec hatalarında bir kez daha kendiliğinden dener.
+- Fareyle seçip Ctrl+C veya sağ tıklama kopyalar; Ctrl+V veya sağ tıklama yapıştırır. Yukarı ok önceki komutları getirir.
+- Oturumu `exit` yazarak veya pencereyi kapatarak bitirin. İkisinde de hedefteki komut satırı kapanır.
+- Pencere yerel bir komut satırına dönmez; böylece hedef için yazdığınız komut kendi bilgisayarınızda çalışmaz.
+- Oturum kendiliğinden biterse nedeni pencerede yazar ve **Yeniden bağlan** düğmesi görünür. Geçici PsExec hatalarında bir kez daha kendiliğinden dener.
+- BerAdmin'i kapatırken açık bir komut satırı veya Uzak Masaüstü varsa önce sorulur.
 - WinRM yolunda PowerShell penceresi Windows PowerShell'in kendi uzak oturumudur. PowerShell bu bilgisayarda yasaksa yerine Windows'un `winrs` programı kullanılır.
 - Pencereden hedefin eriştiği ağ paylaşımlarına ulaşamazsınız: PsExec kimliğinizi ikinci bir bilgisayara taşımaz.
-- Ctrl+C çalışan komutu değil oturumu bitirir. Ekranı kendisi yöneten programlar için Uzak Masaüstü'nü kullanın.
+- Seçili metin yokken Ctrl+C çalışan komutu değil oturumu bitirir. Ekranı kendisi yöneten programlar için Uzak Masaüstü'nü kullanın.
+- **Windows'un kendi penceresinde aç** aynı oturumu Windows'un konsolunda açar.
 
 ## Kurulu uygulamalar
 
