@@ -798,6 +798,8 @@ internal static partial class Acceptance
             // The other end of the session, which runs on this machine too.
             bool Session() => Ids(host).Except(hosts).Any(id => id != window);
             var connected = Until(40, Session);
+            // A second try has a window of its own.
+            window = Newest(program, windows);
             Thread.Sleep(5000);
             Type(window, string.Format(command, file));
             var written = Until(20, () => File.Exists(file) && new FileInfo(file).Length > 0) ? File.ReadAllText(file).Trim() : "nothing";

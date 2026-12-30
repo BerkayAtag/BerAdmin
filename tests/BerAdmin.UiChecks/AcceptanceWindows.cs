@@ -377,8 +377,8 @@ internal static partial class Acceptance
         using var asked = new Questions();
         var clock = Stopwatch.StartNew();
         var opened = desk.OpenDesktop()!;
-        // Said is empty once the desktop is there.
-        Program.Until(() => opened.Control is not null && (opened.Said == "" || !opened.IsLive), 120);
+        // Said is empty once the desktop is there, and holds the reason when there will be none.
+        Program.Until(() => opened.IsLive == (opened.Said == "") && (opened.IsLive || opened.Control is null), 120);
         Console.WriteLine($"  Remote Desktop in the app: '{opened.Said}', {(opened.IsLive ? "open" : "not open")} after {clock.Elapsed.TotalSeconds:N1} s; asked: {asked.Said}");
         if (opened.IsLive) Program.Pump(8000);
         ShotOf(new WindowInteropHelper(opened).Handle, "gercek-uzak-masaustu");
