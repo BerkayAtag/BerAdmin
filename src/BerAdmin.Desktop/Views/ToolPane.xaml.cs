@@ -15,6 +15,7 @@ internal interface IToolPanel
 {
     /// <summary>Something is being changed or copied, which would be cut short.</summary>
     bool Busy { get; }
+    event Action? BusyChanged;
     /// <summary>For good: the tool is closing.</summary>
     void Stop();
 }
@@ -98,6 +99,7 @@ public partial class ToolPane : Pane
                 ToolPanel.Files => new FilesPanel(), ToolPanel.Resources => new ResourcePanel(), ToolPanel.Events => new EventsPanel(),
                 ToolPanel.Registry => new RegistryPanel(), _ => new ListPanel()
             };
+            ((IToolPanel)panel).BusyChanged += Tell;
             Place.Children.Add(panel);
         }
         Current = panel;

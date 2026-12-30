@@ -442,6 +442,23 @@ internal static partial class Program
         Pump(100);
         Check("a test can be taken out of the page", test.Own is { IsVisible: true } own && own.Title.StartsWith(App.Text("Cmd_Ports")) && test.Bar.Heading is { IsVisible: false } && !target.TestPlace.IsVisible);
         test.Own!.Close();
+        // While the way to one computer is still being followed, the way to another one is a test of its own.
+        var trace = target.Tests.Children.OfType<Button>().ElementAt(1);
+        target.Host.Text = "10.255.255.1";
+        Press(trace);
+        Until(() => target.Test is not null, 10);
+        Pump(300);
+        test = target.Test!;
+        var followed = test.IsLive;
+        Press(trace);
+        Pump(300);
+        Check("a second press leaves a running test alone", target.Test == test && test.Output.Body.Text.Contains("10.255.255.1") && (!followed || test.IsLive));
+        target.Host.Text = address;
+        Press(trace);
+        Until(() => test.Output.Body.Text.Contains(address) && !test.IsLive, 60);
+        Check("the same test of another computer is run", target.Test == test && test.Output.Body.Text.StartsWith("> tracert") && test.Output.Body.Text.Contains(address) && !test.Output.Body.Text.Contains("10.255.255.1") && test.Output.State.Text == App.Text("OutcomeDone"));
+        test.Close();
+        Pump(300);
         target.Host.Text = "dns.google";
         before = App.Log.Entries.Count;
         Press(target.Tests.Children.OfType<Button>().First());
@@ -930,6 +947,19 @@ internal static partial class Program
             _ = Task.Delay(1000).ContinueWith(_ => held.Dispose());
             Check("a file in use for a moment is waited for", Wait(files.SendAsync([small])) && files.State.Text == string.Format(App.Text("FilesSent"), 1, @"C:\Kurulum"));
         }
+        using (var held = new FileStream(watched, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var sending = files.SendAsync([small]);
+            Press(place.Bar.Back);
+            Pump(100);
+            var (lit, hidden) = (window.Session.FilesLight.IsVisible, window.Front is null && window.Overview.IsVisible && !place.IsClosed);
+            held.Dispose();
+            var arrived = Wait(sending);
+            Check("a copy goes on out of sight, and a light says for how long", lit && hidden && arrived && !window.Session.FilesLight.IsVisible);
+            Press(window.Session.Files);
+            Pump(100);
+            Check("the files come back as they were", window.Front == place && files is { IsVisible: true, Place: @"C:\Kurulum" } && files.State.Text == string.Format(App.Text("FilesSent"), 1, @"C:\Kurulum"));
+        }
         Check("nothing half stays behind", Directory.GetFiles(There(@"C:\Kurulum")).Length == 4 && Wait(files.DeleteAsync([Entry("taranan.bin")])));
         asked.Clear();
         Check("a folder is made", Wait(files.CreateAsync("yeni")) && Directory.Exists(There(@"C:\Kurulum\yeni")) && files.Grid.SelectedItem is FileRow { Name: "yeni" });
@@ -965,7 +995,7 @@ internal static partial class Program
         window.Navigate(AppPage.Tools);
         FilesPanel.Forget();
         Check("opened copies are removed", !File.Exists(opened[0]));
-        string[] did = ["FilesSave", "FilesSend", "FilesSend", "FilesSend", "FilesDelete", "FilesCreate", "FilesCreate", "FilesRename", "FilesDelete", "FilesOpen"];
+        string[] did = ["FilesSave", "FilesSend", "FilesSend", "FilesSend", "FilesSend", "FilesDelete", "FilesCreate", "FilesCreate", "FilesRename", "FilesDelete", "FilesOpen"];
         Check("the record names what was done with files", App.Log.Entries.Where(e => e.Title.StartsWith(App.Text("Tool_Files") + ": ")).Select(e => e.Title)
             .SequenceEqual(did.Select(key => Titles.On(App.Text("Tool_Files") + ": " + App.Text(key), computer))));
 

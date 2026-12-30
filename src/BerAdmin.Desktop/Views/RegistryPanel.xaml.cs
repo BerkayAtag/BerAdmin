@@ -114,7 +114,8 @@ public partial class RegistryPanel : UserControl, IToolPanel
         if (Roots.FirstOrDefault(r => r.Path == RegistryPath.Machine) is { IsRead: true } first) first.IsExpanded = true;
     }
 
-    public bool Busy => busy;
+    public bool Busy { get => busy; private set { busy = value; BusyChanged?.Invoke(); } }
+    public event Action? BusyChanged;
 
     public void Stop()
     {
@@ -309,13 +310,13 @@ public partial class RegistryPanel : UserControl, IToolPanel
     private async Task<bool> ChangeAsync(string key, string what, Action<string?> work, string? then = null, string? value = null)
     {
         if (computer is not { } on || busy) return false;
-        busy = true;
+        Busy = true;
         Ready();
         string? problem = null;
         try { await AskAsync(server => { work(server); return true; }, gone.Token); }
         catch (OperationCanceledException) { return false; }
         catch (Exception e) when (ConnectedComputerExtensions.IsExpected(e)) { problem = ConnectedComputerExtensions.Explain(e); }
-        finally { busy = false; }
+        finally { Busy = false; }
         var outcome = problem ?? App.Text("OutcomeDone");
         App.Log.Add(new(DateTimeOffset.Now, Titles.On(App.Text("Tool_Registry") + ": " + App.Text(key), on), what, outcome, ""));
         if (problem is null) await GoAsync(then ?? path, value);
@@ -361,7 +362,7 @@ public partial class RegistryPanel : UserControl, IToolPanel
     internal async Task<bool> ExportAsync(string file)
     {
         if (computer is not { } on || busy) return false;
-        busy = true;
+        Busy = true;
         Ready();
         var at = path;
         string outcome;
@@ -377,7 +378,7 @@ public partial class RegistryPanel : UserControl, IToolPanel
         }
         catch (OperationCanceledException) { return false; }
         catch (Exception e) when (ConnectedComputerExtensions.IsExpected(e) || e is UnauthorizedAccessException) { outcome = ConnectedComputerExtensions.Explain(e); }
-        finally { busy = false; }
+        finally { Busy = false; }
         App.Log.Add(new(DateTimeOffset.Now, Titles.On(App.Text("Tool_Registry") + ": " + App.Text("RegistryExport"), on), at + " → " + file, outcome, ""));
         Ready();
         State.Text = outcome;

@@ -56,6 +56,7 @@ public partial class EventsPanel : UserControl, IToolPanel
     }
 
     public bool Busy => List.Busy;
+    public event Action? BusyChanged { add => List.BusyChanged += value; remove => List.BusyChanged -= value; }
 
     public void Stop()
     {

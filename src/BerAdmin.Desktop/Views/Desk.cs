@@ -41,11 +41,12 @@ internal sealed class Desk(IConnectedComputer? target) : IDisposable
     public CommandPane? Run(CommandPlan plan, LocalTool? own = null)
     {
         if (gone) return null;
-        var open = Commands.FirstOrDefault(c => c.Command.Id == plan.Command.Id);
+        var those = Commands.Where(c => c.Command.Id == plan.Command.Id).ToArray();
         // It is still at it: that is what the user wants to see, not a second start.
-        if (open is { IsLive: true }) return Bring(open);
+        if (those.FirstOrDefault(c => c.IsLive && c.Does(plan)) is { } same) return Bring(same);
         if (!OutputPanel.Allowed(plan, Target, Application.Current.MainWindow)) return null;
-        open = Bring(open ?? Add(new CommandPane(plan.Command, Computer, own)));
+        // One that is at another computer ends here, unless it has been taken out to be watched.
+        var open = Bring(those.FirstOrDefault(c => !c.IsLive || c.Own is null) ?? Add(new CommandPane(plan.Command, Computer, own)));
         open.Run(plan);
         return open;
     }

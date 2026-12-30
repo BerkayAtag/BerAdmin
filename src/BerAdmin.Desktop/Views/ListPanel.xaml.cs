@@ -57,7 +57,8 @@ public partial class ListPanel : UserControl, IToolPanel
     }
 
     /// <summary>Reading a list can be cut short, doing something should not be.</summary>
-    public bool Busy => acting;
+    public bool Busy { get => acting; private set { acting = value; BusyChanged?.Invoke(); } }
+    public event Action? BusyChanged;
 
     public void Stop()
     {
@@ -290,7 +291,7 @@ public partial class ListPanel : UserControl, IToolPanel
         }
         using var run = new CancellationTokenSource();
         active = run;
-        acting = true;
+        Busy = true;
         Reload.IsEnabled = false;
         Choosable();
         State.Text = App.Text("OutcomeRunning");
@@ -312,7 +313,7 @@ public partial class ListPanel : UserControl, IToolPanel
         catch (Exception error) when (ConnectedComputerExtensions.IsExpected(error)) { problem = ConnectedComputerExtensions.Explain(error); }
         finally
         {
-            acting = false;
+            Busy = false;
             if (active == run)
             {
                 active = null;
@@ -338,7 +339,7 @@ public partial class ListPanel : UserControl, IToolPanel
         if (ids.Length == 0) return;
         using var run = new CancellationTokenSource();
         active = run;
-        acting = true;
+        Busy = true;
         Reload.IsEnabled = false;
         Choosable();
         State.Text = App.Text("OutcomeRunning");
@@ -351,7 +352,7 @@ public partial class ListPanel : UserControl, IToolPanel
         }
         finally
         {
-            acting = false;
+            Busy = false;
             if (active == run)
             {
                 active = null;

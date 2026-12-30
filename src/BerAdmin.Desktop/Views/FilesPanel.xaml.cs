@@ -78,9 +78,11 @@ public partial class FilesPanel : UserControl, IToolPanel
         return GoAsync(next.Snapshot.Disks.Any(d => d.Name.StartsWith('C')) || next.Snapshot.Disks.Length == 0 ? @"C:\" : next.Snapshot.Disks[0].Name[..1] + @":\");
     }
 
-    /// <summary>Ends reading and copying: the window is closing.</summary>
     public bool Busy => working is not null;
+    public event Action? BusyChanged;
+    private void Work(CancellationTokenSource? run) { working = run; BusyChanged?.Invoke(); }
 
+    /// <summary>Ends reading and copying: the tool is closing.</summary>
     public void Stop()
     {
         App.LanguageChanged -= Render;
@@ -165,7 +167,7 @@ public partial class FilesPanel : UserControl, IToolPanel
         reading?.Cancel();
         reading = null;
         using var run = new CancellationTokenSource();
-        working = run;
+        Work(run);
         Progress.Value = 0;
         State.Text = App.Text("OutcomeRunning");
         Ready();
@@ -185,7 +187,7 @@ public partial class FilesPanel : UserControl, IToolPanel
         catch (OperationCanceledException) when (run.IsCancellationRequested) { outcome = App.Text("OutcomeCanceled"); }
         catch (Exception e) when (e is RemoteFailure or InventoryNameException or TimeoutException) { outcome = ConnectedComputerExtensions.Explain(e); }
         var here = working == run;
-        if (here) working = null;
+        if (here) Work(null);
         App.Log.Add(new(DateTimeOffset.Now, Titles.On(App.Text("Tool_Files") + ": " + App.Text(key), on), what, outcome, ""));
         // The connection has gone meanwhile, and the page with it.
         if (!here) return done;

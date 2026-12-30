@@ -59,7 +59,9 @@ public partial class ResourcePanel : UserControl, IToolPanel
         return Task.CompletedTask;
     }
 
+    /// <summary>It only looks.</summary>
     public bool Busy => false;
+    public event Action? BusyChanged { add { } remove { } }
 
     /// <summary>Ends the measuring for good.</summary>
     public void Stop()
