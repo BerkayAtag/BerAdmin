@@ -61,13 +61,13 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
     <div class="grid">
       <article class="card"><h3>Bilgisayarı ve hesabı seçin</h3><p>Kısa ad, tam ad ya da özel IP yazın, hesabı verdiğiniz adla seçin, bağlanın. Windows'a yönetici hesabıyla girmeniz gerekmez.</p></article>
       <article class="card"><h3>Yetkili hesaplar</h3><p>Birden fazla yönetici hesabı tanımlayın. Şifreler Windows'un veri koruma özelliğiyle şifreli saklanır.</p></article>
-      <article class="card"><h3>20 Windows aracı, kendi pencerelerinde</h3><p>Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Kayıt Defteri ve ötekiler ayrı BerAdmin pencerelerinde, uzak bilgisayara bağlı açılır. İstediğiniz kadarını yan yana kullanın.</p></article>
-      <article class="card"><h3>Pencereden yönetin</h3><p>Hizmet başlatın ve durdurun, görev çalıştırın, güvenlik duvarı kuralını açıp kapatın, kullanıcıya parola verin, gruba üye ekleyin, kayıt defterini düzenleyin.</p></article>
-      <article class="card"><h3>Dosyalar (C$, D$)</h3><p>Uzak bilgisayarın sürücüleri uygulama penceresinde açılır, şifre sorulmaz. Dosya ve klasör alın, gönderin, yeniden adlandırın, silin.</p></article>
+      <article class="card"><h3>20 Windows aracı, tek pencerede</h3><p>Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Kayıt Defteri ve ötekiler uygulamanın içinde, uzak bilgisayara bağlı açılır. Bir simgeyle ayrı pencereye alıp yan yana kullanabilirsiniz.</p></article>
+      <article class="card"><h3>Buradan yönetin</h3><p>Hizmet başlatın ve durdurun, görev çalıştırın, güvenlik duvarı kuralını açıp kapatın, kullanıcıya parola verin, gruba üye ekleyin, kayıt defterini düzenleyin.</p></article>
+      <article class="card"><h3>Dosyalar (C$, D$)</h3><p>Uzak bilgisayarın sürücüleri uygulamanın içinde açılır, şifre sorulmaz. Dosya ve klasör alın, gönderin, yeniden adlandırın, silin.</p></article>
       <article class="card"><h3>İlkeler ve GPO'lar</h3><p>Bilgisayara ve oturumu açık kullanıcılara uygulanan ilkeler, değerleri ve hangi GPO'dan geldikleri.</p></article>
       <article class="card"><h3>Kaynak İzleyicisi</h3><p>İşlemci, bellek, disk ve ağ son 5 dakikanın grafikleriyle; çekirdekler ve en yoğun işlemler canlı.</p></article>
-      <article class="card"><h3>33 hazır komut</h3><p>Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Uzak bilgisayarda çalışır, çıktısı uygulamada canlı görünür.</p></article>
-      <article class="card"><h3>PowerShell, CMD ve Uzak Masaüstü</h3><p>Hedefe bağlı ayrı BerAdmin pencereleri.</p></article>
+      <article class="card"><h3>62 hazır komut</h3><p>Ağ, sistem, disk, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Chkdsk ile disk onarımından güncelleme sıfırlamaya kadar; çıktısı listenin yanında canlı görünür.</p></article>
+      <article class="card"><h3>PowerShell, CMD ve Uzak Masaüstü</h3><p>Uygulamanın içinde, hedefe bağlı. Başka sayfaya geçince açık kalır; istenince ayrı pencereye alınır.</p></article>
       <article class="card"><h3>Genel bakış ve rapor</h3><p>Disk, bellek ve bekleyen yeniden başlatma uyarıları. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür.</p></article>
     </div>
   </section>
@@ -75,7 +75,7 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
   <section>
     <h2>Sık karşılaşılan sorunlar</h2>
     <p class="sub">Bir sorun seçin, adımlar sırayla gelsin.</p>
-    <ul class="chips"><li>Ağa erişemiyor</li><li>Bilgisayar yavaş</li><li>Yazıcı kuyruğu takıldı</li><li>Grup ilkesi uygulanmıyor</li><li>Windows dosyaları bozuk</li><li>SCCM / Intune istemcisi</li></ul>
+    <ul class="chips"><li>Ağa erişemiyor</li><li>Bilgisayar yavaş</li><li>Yazıcı kuyruğu takıldı</li><li>Grup ilkesi uygulanmıyor</li><li>Windows dosyaları bozuk</li><li>Disk sorunu</li><li>Kendiliğinden kapanıyor</li><li>Güncellemeler kurulmuyor</li><li>SCCM / Intune istemcisi</li></ul>
   </section>
 
   <section id="ekranlar">
@@ -84,11 +84,11 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
     <div class="pair">
       <figure><img class="shot" src="images/genel-bakis.png" alt="Uzak bilgisayarın durumu, uyarılar, diskler ve sık sorun kısayolları"><figcaption>Genel bakış</figcaption></figure>
       <figure><img class="shot" src="images/windows-araclari.png" alt="Uzak bilgisayar için Windows araçları"><figcaption>Windows araçları</figcaption></figure>
-      <figure><img class="shot" src="images/bilgisayar-yonetimi.png" alt="Uzak bilgisayarın Bilgisayar Yönetimi penceresi"><figcaption>Bilgisayar Yönetimi</figcaption></figure>
+      <figure><img class="shot" src="images/bilgisayar-yonetimi.png" alt="Uzak bilgisayarın Bilgisayar Yönetimi ekranı"><figcaption>Bilgisayar Yönetimi</figcaption></figure>
       <figure><img class="shot" src="images/kayit-defteri.png" alt="Uzak bilgisayarın kayıt defteri"><figcaption>Kayıt Defteri</figcaption></figure>
       <figure><img class="shot" src="images/hizmetler.png" alt="Uzak bilgisayarın hizmetleri ve düğmeleri"><figcaption>Hizmetler</figcaption></figure>
       <figure><img class="shot" src="images/olaylar.png" alt="Uzak bilgisayarın olay günlükleri"><figcaption>Olay Görüntüleyicisi</figcaption></figure>
-      <figure><img class="shot" src="images/powershell.png" alt="Uzak bilgisayara bağlı PowerShell penceresi"><figcaption>PowerShell</figcaption></figure>
+      <figure><img class="shot" src="images/powershell.png" alt="Uzak bilgisayara bağlı PowerShell"><figcaption>PowerShell</figcaption></figure>
       <figure><img class="shot" src="images/hazir-komut.png" alt="Uzak bilgisayarda çalışan komut ve çıktısı"><figcaption>Hazır komut</figcaption></figure>
       <figure><img class="shot" src="images/hazir-komutlar.png" alt="Uzak bilgisayar için hazır komutlar"><figcaption>Hazır komutlar</figcaption></figure>
       <figure><img class="shot" src="images/yetkili-hesaplar.png" alt="Yetkili hesap tanımlama ekranı"><figcaption>Yetkili hesaplar</figcaption></figure>
@@ -104,7 +104,7 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
   <section id="guvenlik">
     <h2>Yönetim ilkeleriniz değişmez</h2>
     <div class="grid">
-      <article class="card"><h3>Hangi bilgisayarda olduğunuz hep görünür</h3><p>Her pencerede bilgisayar, adresi ve hesap yazar. Ayar değiştiren her komut önce sorar.</p></article>
+      <article class="card"><h3>Hangi bilgisayarda olduğunuz hep görünür</h3><p>Sayfaların ve ayrı pencerelerin üstünde bilgisayar, adresi ve hesap yazar. Ayar değiştiren her komut önce sorar.</p></article>
       <article class="card"><h3>Şifre açıkta durmaz</h3><p>Şifreli dosyayı yalnız sizin Windows hesabınız, yalnız o bilgisayarda açabilir. Şifre hiçbir komut satırına yazılmaz.</p></article>
       <article class="card"><h3>Yalnız Microsoft imzalı PsExec</h3><p>Uzak işler Microsoft'un PsExec aracıyla yapılır. Dosyayı kendiniz ekler veya BerAdmin'e indirtirsiniz; yalnız Microsoft imzalı olan çalışır.</p></article>
       <article class="card"><h3>Kurumun kuralları aşılmaz</h3><p>Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.</p></article>
@@ -120,6 +120,6 @@ footer{border-top:1px solid var(--line);margin-top:80px;padding:24px 0;color:var
     </div>
   </section>
 </main>
-<footer><div class="wrap">BerAdmin 1.5.0 · Berkay Atağ · <a href="https://github.com/BerkayAtag/BerAdmin/blob/main/LICENSE">MIT lisansı</a></div></footer>
+<footer><div class="wrap">BerAdmin 1.6.0 · Berkay Atağ · <a href="https://github.com/BerkayAtag/BerAdmin/blob/main/LICENSE">MIT lisansı</a></div></footer>
 </body>
 </html>

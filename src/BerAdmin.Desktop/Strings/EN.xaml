@@ -173,7 +173,7 @@
   <s:String x:Key="Cmd_DismCheck_Desc">Quick DISM health check.</s:String>
   <s:String x:Key="Cmd_DismRestore">Repair component store</s:String>
   <s:String x:Key="Cmd_DismRestore_Desc">DISM RestoreHealth; can take a while.</s:String>
-  <s:String x:Key="Cmd_ChkdskScan">Scan drive C:</s:String>
+  <s:String x:Key="Cmd_ChkdskScan">Scan drive C: (CHKDSK /scan)</s:String>
   <s:String x:Key="Cmd_ChkdskScan_Desc">Online file system scan.</s:String>
   <s:String x:Key="Cmd_RestartSpooler">Restart print spooler</s:String>
   <s:String x:Key="Cmd_RestartSpooler_Desc">For a stuck print queue.</s:String>

@@ -173,7 +173,7 @@
   <s:String x:Key="Cmd_DismCheck_Desc">DISM hızlı sağlık denetimi.</s:String>
   <s:String x:Key="Cmd_DismRestore">Bileşen deposunu onar</s:String>
   <s:String x:Key="Cmd_DismRestore_Desc">DISM RestoreHealth; uzun sürebilir.</s:String>
-  <s:String x:Key="Cmd_ChkdskScan">C: diskini tara</s:String>
+  <s:String x:Key="Cmd_ChkdskScan">C: diskini tara (CHKDSK /scan)</s:String>
   <s:String x:Key="Cmd_ChkdskScan_Desc">Çevrimiçi dosya sistemi taraması.</s:String>
   <s:String x:Key="Cmd_RestartSpooler">Yazdırma servisini yeniden başlat</s:String>
   <s:String x:Key="Cmd_RestartSpooler_Desc">Takılan yazıcı kuyruğu için.</s:String>

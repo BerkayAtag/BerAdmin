@@ -23,20 +23,20 @@ Komutları aramanız ya da ezberlemeniz gerekmez.
 |---|---|
 | **Bilgisayarı ve hesabı seçin** | Kısa ad, tam ad ya da özel IP yazın, hesabı verdiğiniz adla seçin, **Bağlan**'a basın. Windows'a yönetici hesabıyla girmeniz gerekmez. |
 | **Yetkili hesaplar** | Birden fazla yönetici hesabı tanımlayın. Şifreler Windows'un veri koruma özelliğiyle şifreli saklanır. |
-| **20 Windows aracı, kendi pencerelerinde** | Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Kayıt Defteri, Yerel Kullanıcılar ve ötekiler ayrı BerAdmin pencerelerinde, uzak bilgisayara bağlı açılır. İstediğiniz kadarını yan yana kullanın; satıra çift tıklayınca bütün değerler kopyalanabilir bir tabloda açılır. |
-| **Pencereden yönetin** | Hizmet başlatın ve durdurun, görev çalıştırın, güvenlik duvarı kuralını açıp kapatın, kullanıcıya parola verin, gruba üye ekleyin, kayıt defterini düzenleyin. |
-| **Dosyalar (C$, D$)** | Uzak bilgisayarın sürücüleri uygulama penceresinde açılır, şifre sorulmaz. Dosya ve klasör alın, gönderin, yeniden adlandırın, silin. |
+| **20 Windows aracı, tek pencerede** | Bilgisayar Yönetimi, Hizmetler, Olay Görüntüleyicisi, Kayıt Defteri, Yerel Kullanıcılar ve ötekiler uygulamanın içinde, uzak bilgisayara bağlı açılır; **Geri** ile dönersiniz. Bir simgeyle ayrı pencereye alıp birkaçını yan yana kullanabilirsiniz. Satıra çift tıklayınca bütün değerler kopyalanabilir bir tabloda açılır. |
+| **Buradan yönetin** | Hizmet başlatın ve durdurun, görev çalıştırın, güvenlik duvarı kuralını açıp kapatın, kullanıcıya parola verin, gruba üye ekleyin, kayıt defterini düzenleyin. |
+| **Dosyalar (C$, D$)** | Uzak bilgisayarın sürücüleri uygulamanın içinde açılır, şifre sorulmaz. Dosya ve klasör alın, gönderin, yeniden adlandırın, silin. |
 | **İlkeler ve GPO'lar** | Bilgisayara ve oturumu açık kullanıcılara uygulanan ilkeler, değerleri ve hangi GPO'dan geldikleri; uygulanmayan GPO'ların nedeni. |
 | **Kaynak İzleyicisi** | İşlemci, bellek, disk ve ağ son 5 dakikanın grafikleriyle; çekirdekler ve en yoğun işlemler canlı. |
-| **33 hazır komut** | Ağ, sistem, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Uzak bilgisayarda çalışır, çıktısı uygulamada canlı görünür. |
-| **PowerShell, CMD ve Uzak Masaüstü** | Hedefe bağlı ayrı BerAdmin pencereleri. |
-| **Genel bakış ve rapor** | Disk, bellek ve bekleyen yeniden başlatma uyarıları, 6 sık sorun akışı. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür. |
+| **62 hazır komut** | Ağ, sistem, disk, kimlik ve GPO, onarım, güvenlik, SCCM / Intune. Chkdsk ile disk onarımından güncelleme sıfırlamaya kadar; uzak bilgisayarda çalışır, çıktısı listenin yanında canlı görünür. |
+| **PowerShell, CMD ve Uzak Masaüstü** | Uygulamanın içinde, hedefe bağlı. Başka sayfaya geçince açık kalır; istenince ayrı pencereye alınır. |
+| **Genel bakış ve rapor** | Disk, bellek ve bekleyen yeniden başlatma uyarıları, 9 sık sorun akışı. Oturumda yaptıklarınız destek kaydına eklenecek rapora dönüşür. |
 
 ## Sık karşılaşılan sorunlar
 
 Bir sorun seçin, adımlar sırayla gelsin.
 
-`Ağa erişemiyor` `Bilgisayar yavaş` `Yazıcı kuyruğu takıldı` `Grup ilkesi uygulanmıyor` `Windows dosyaları bozuk` `SCCM / Intune istemcisi`
+`Ağa erişemiyor` `Bilgisayar yavaş` `Yazıcı kuyruğu takıldı` `Grup ilkesi uygulanmıyor` `Windows dosyaları bozuk` `Disk sorunu` `Kendiliğinden kapanıyor` `Güncellemeler kurulmuyor` `SCCM / Intune istemcisi`
 
 ## Ekranlar
 
@@ -46,11 +46,11 @@ Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alı
 |:---:|:---:|
 | ![Uzak bilgisayarın durumu, uyarılar, diskler ve sık sorun kısayolları](images/genel-bakis.png) | ![Uzak bilgisayar için Windows araçları](images/windows-araclari.png) |
 | **Bilgisayar Yönetimi** | **Kayıt Defteri** |
-| ![Uzak bilgisayarın Bilgisayar Yönetimi penceresi](images/bilgisayar-yonetimi.png) | ![Uzak bilgisayarın kayıt defteri](images/kayit-defteri.png) |
+| ![Uzak bilgisayarın Bilgisayar Yönetimi ekranı](images/bilgisayar-yonetimi.png) | ![Uzak bilgisayarın kayıt defteri](images/kayit-defteri.png) |
 | **Hizmetler** | **Olay Görüntüleyicisi** |
 | ![Uzak bilgisayarın hizmetleri ve düğmeleri](images/hizmetler.png) | ![Uzak bilgisayarın olay günlükleri](images/olaylar.png) |
 | **PowerShell** | **Hazır komut** |
-| ![Uzak bilgisayara bağlı PowerShell penceresi](images/powershell.png) | ![Uzak bilgisayarda çalışan komut ve çıktısı](images/hazir-komut.png) |
+| ![Uzak bilgisayara bağlı PowerShell](images/powershell.png) | ![Uzak bilgisayarda çalışan komut ve çıktısı](images/hazir-komut.png) |
 | **Hazır komutlar** | **Yetkili hesaplar** |
 | ![Uzak bilgisayar için hazır komutlar](images/hazir-komutlar.png) | ![Yetkili hesap tanımlama ekranı](images/yetkili-hesaplar.png) |
 | **Dosyalar** | **Kaynak İzleyicisi** |
@@ -62,7 +62,7 @@ Görüntüler uygulamanın kendisinden, GitHub'ın Windows test makinesinde alı
 
 ## Yönetim ilkeleriniz değişmez
 
-- **Hangi bilgisayarda olduğunuz hep görünür:** Her pencerede bilgisayar, adresi ve hesap yazar. Ayar değiştiren her komut önce sorar.
+- **Hangi bilgisayarda olduğunuz hep görünür:** Sayfaların ve ayrı pencerelerin üstünde bilgisayar, adresi ve hesap yazar. Ayar değiştiren her komut önce sorar.
 - **Şifre açıkta durmaz:** Şifreli dosyayı yalnız sizin Windows hesabınız, yalnız o bilgisayarda açabilir. Şifre hiçbir komut satırına yazılmaz.
 - **Yalnız Microsoft imzalı PsExec:** Uzak işler Microsoft'un PsExec aracıyla yapılır. Dosyayı kendiniz ekler veya BerAdmin'e indirtirsiniz; yalnız Microsoft imzalı olan çalışır.
 - **Kurumun kuralları aşılmaz:** Güvenlik duvarı kuralı açılmaz; uzak işlemler özel ağ adresleriyle sınırlıdır.
@@ -82,6 +82,6 @@ Kurulum istemiyorsanız [taşınabilir paketi](https://github.com/BerkayAtag/Ber
 
 <div align="center">
 
-BerAdmin 1.5.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
+BerAdmin 1.6.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
 
 </div>
