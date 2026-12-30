@@ -37,7 +37,13 @@ public sealed record ListRow(object?[] Cells, bool Hidden = false)
 /// <param name="Said">What Windows said about it.</param>
 public sealed record Listing(string Machine, ListRow[] Rows, string? Empty = null, string Said = "");
 
-/// <summary>A read-only list from the target. Only Windows PowerShell and what Windows itself keeps is asked.</summary>
+/// <summary>Which entries of an event log are wanted.</summary>
+public enum EventKind { Problems, Errors, All, AuditFailures }
+
+/// <summary>
+/// A list from the target. Reading it changes nothing there; what can be done with a row is in
+/// <see cref="RowActions"/>. Only Windows PowerShell and what Windows itself keeps is asked.
+/// </summary>
 /// <param name="Read">Reads an answer that is not simply rows.</param>
 public sealed record TargetList(string Id, ListColumn[] Columns, string Body, Func<string, Listing>? Read = null)
 {
@@ -237,25 +243,144 @@ public static partial class TargetLists
             ReadTasks ($service.GetFolder('\'));
             """));
 
-    private static TargetList Events(string id, string log) => new(id,
-        [new("TimeLocal", 130), new("EventLevel", 90), new("EventId", 80, true, true), new("EventSource", 230), new("EventMessage", 640),
-         More("EventText"), More("EventTask"), More("Account"), More("RecordId"), More("ProcessNumber")],
+    /// <summary>The logs that hold something. Analytic and debug logs are left out: Windows reads them only once they are switched off.</summary>
+    public static TargetList EventLogs { get; } = new("EventLogs",
+        [new("EventLog", 420), new("EventCount", 120, true), new("LastWrite", 140), new("LogSizeMb", 110, true), new("LogLimitMb", 110, true), new("LogMode", 110), new("Enabled", 80), new("FilePath", 420)],
+        Body("""
+            Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | Where-Object { $_.RecordCount -and ('Analytical', 'Debug') -notcontains [string]$_.LogType } | Sort-Object LogName | ForEach-Object {
+                Row $_.LogName $_.RecordCount (Day $_.LastWriteTime) ([Math]::Round($_.FileSize / 1MB, 1)) ([Math]::Round($_.MaximumSizeInBytes / 1MB, 1)) $_.LogMode $_.IsEnabled $_.LogFilePath
+            };
+            """));
+
+    /// <summary>The newest entries of one log.</summary>
+    /// <param name="log">A name that <see cref="EventLogs"/> has given, or one of Windows' own.</param>
+    /// <param name="hours">How far back; 0 for everything that is kept.</param>
+    public static TargetList Events(string log, EventKind kind, int hours) => new("Events",
+        [new("TimeLocal", 130), new("EventLevel", 110), new("EventId", 80, true, true), new("EventSource", 230), new("EventMessage", 640),
+         More("EventText"), More("EventTask"), More("Account"), More("RecordId"), More("ProcessNumber"), More("EventLog")],
         Body($$"""
-            $names = @{ 1 = 'Critical'; 2 = 'Error'; 3 = 'Warning' };
-            $events = try { Get-WinEvent -FilterHashtable @{ LogName = '{{log}}'; Level = 1, 2, 3; StartTime = (Get-Date).AddDays(-7) } -MaxEvents 300 }
+            $names = @{ 1 = 'Critical'; 2 = 'Error'; 3 = 'Warning'; 5 = 'Verbose' };
+            $wanted = @{ LogName = {{RemoteScript.Literal(log)}}{{(kind switch { EventKind.Problems => "; Level = 1, 2, 3", EventKind.Errors => "; Level = 1, 2", EventKind.AuditFailures => "; Keywords = 4503599627370496", _ => "" })}} };
+            {{(hours > 0 ? $"$wanted.StartTime = (Get-Date).AddHours(-{hours.ToString(CultureInfo.InvariantCulture)});" : "")}}
+            $events = try { Get-WinEvent -FilterHashtable $wanted -MaxEvents {{MostEvents}} }
                 catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw } };
             foreach ($entry in $events) {
                 $full = [string]$entry.Message;
                 if ($full.Length -gt 6000) { $full = $full.Substring(0, 6000) };
                 $text = $full -replace '\s+', ' ';
-                if ($text.Length -gt 600) { $text = $text.Substring(0, 600) };
+                if ($text.Length -gt 400) { $text = $text.Substring(0, 400) };
                 $user = if ($entry.UserId) { try { $entry.UserId.Translate([Security.Principal.NTAccount]).Value } catch { $entry.UserId.Value } } else { '' };
-                Row (Day $entry.TimeCreated) $names[[int]$entry.Level] $entry.Id $entry.ProviderName $text $full $entry.TaskDisplayName $user $entry.RecordId $entry.ProcessId
+                $level = $names[[int]$entry.Level];
+                if (!$level) { $level = if ([long]$entry.Keywords -band 0x10000000000000) { 'Audit failure' } elseif ([long]$entry.Keywords -band 0x20000000000000) { 'Audit success' } else { 'Information' } };
+                Row (Day $entry.TimeCreated) $level $entry.Id $entry.ProviderName $text $full $entry.TaskDisplayName $user $entry.RecordId $entry.ProcessId $entry.LogName
             };
             """));
 
-    public static TargetList SystemEvents { get; } = Events("SystemEvents", "System");
-    public static TargetList ApplicationEvents { get; } = Events("ApplicationEvents", "Application");
+    /// <summary>More than this many are neither read nor sent.</summary>
+    public const int MostEvents = 500;
+
+    public static TargetList Users { get; } = new("Users",
+        [new("ItemName", 190), new("FullName", 190), new("Enabled", 80), new("LockedOut", 80), new("LastLogon", 130), new("PasswordSet", 130), new("PasswordExpires", 130), new("Description", 320),
+         More("AccountExpires"), More("PasswordRequired"), More("MayChangePassword"), More("AccountSource"), More("SecurityId")],
+        Body("""
+            $locked = @{};
+            try { Get-CimInstance Win32_UserAccount -Filter 'LocalAccount=True' | ForEach-Object { $locked[$_.SID] = $_.Lockout } } catch { };
+            Get-LocalUser | Sort-Object Name | ForEach-Object {
+                Row $_.Name $_.FullName $_.Enabled $locked[$_.SID.Value] (Day $_.LastLogon) (Day $_.PasswordLastSet) (Day $_.PasswordExpires) $_.Description (Day $_.AccountExpires) $_.PasswordRequired $_.UserMayChangePassword $_.PrincipalSource $_.SID.Value
+            };
+            """));
+
+    /// <summary>Read through ADSI: Windows' own command for the members stops at the first one whose account was deleted.</summary>
+    public static TargetList Groups { get; } = new("Groups",
+        [new("ItemName", 240), new("MemberCount", 80, true), new("GroupMembers", 420), new("Description", 380), More("SecurityId")],
+        Body("""
+            Get-LocalGroup | Sort-Object Name | ForEach-Object {
+                $group = $_;
+                $members = @(try { ([ADSI]('WinNT://./' + $group.Name + ',group')).psbase.Invoke('Members') | ForEach-Object {
+                    $path = [string]$_.GetType().InvokeMember('ADsPath', 'GetProperty', $null, $_, $null);
+                    (($path -replace '^WinNT://', '') -split '/' | Select-Object -Last 2) -join '\'
+                } } catch { });
+                Row $group.Name $members.Count ($members -join ', ') $group.Description $group.SID.Value
+            };
+            """));
+
+    public static TargetList Shares { get; } = new("Shares",
+        [new("ItemName", 170), new("FolderPath", 320), new("Description", 260), new("ShareUsers", 90, true), new("ShareAccess", 420), More("ShareType"), More("ShareCaching"), More("ShareEnumeration"), More("ShareEncrypted")],
+        Body("""
+            Get-SmbShare | Sort-Object Name | ForEach-Object {
+                $access = @(Get-SmbShareAccess -Name $_.Name -ErrorAction SilentlyContinue | ForEach-Object { $_.AccountName + ': ' + $_.AccessRight }) -join ', ';
+                Row $_.Name $_.Path $_.Description $_.CurrentUsers $access $_.ShareType $_.CachingMode $_.FolderEnumerationMode $_.EncryptData
+            };
+            """));
+
+    public static TargetList ShareSessions { get; } = new("ShareSessions",
+        [new("Account", 260), new("ClientComputer", 220), new("OpenFileCount", 110, true), new("ConnectedSeconds", 130, true), new("IdleSeconds", 110, true), More("SmbDialect"), More("SessionNumber")],
+        Body("""
+            Get-SmbSession | Sort-Object ClientUserName | ForEach-Object { Row $_.ClientUserName $_.ClientComputerName $_.NumOpens $_.SecondsExists $_.SecondsIdle $_.Dialect $_.SessionId };
+            """));
+
+    public static TargetList OpenFiles { get; } = new("OpenFiles",
+        [new("FilePath", 480), new("Account", 240), new("ClientComputer", 200), new("FileLocks", 80, true), More("ShareRelativePath"), More("FileNumber"), More("SessionNumber")],
+        Body("""
+            Get-SmbOpenFile | Sort-Object Path | ForEach-Object { Row $_.Path $_.ClientUserName $_.ClientComputerName $_.Locks $_.ShareRelativePath $_.FileId $_.SessionId };
+            """));
+
+    public static TargetList Memory { get; } = new("Memory",
+        [new("MemorySlot", 170), new("SizeGb", 100, true), new("MemoryType", 90), new("MemorySpeed", 120, true), new("Manufacturer", 180), new("PartNumber", 200), new("SerialNumber", 150), More("MemoryBank"), More("FormFactor"), More("MemoryConfigured")],
+        Body("""
+            $types = @{ 20 = 'DDR'; 21 = 'DDR2'; 24 = 'DDR3'; 26 = 'DDR4'; 34 = 'DDR5'; 30 = 'LPDDR4'; 35 = 'LPDDR5' };
+            $forms = @{ 8 = 'DIMM'; 12 = 'SODIMM' };
+            Get-CimInstance Win32_PhysicalMemory | ForEach-Object {
+                $type = if ($types[[int]$_.SMBIOSMemoryType]) { $types[[int]$_.SMBIOSMemoryType] } else { $_.SMBIOSMemoryType };
+                $form = if ($forms[[int]$_.FormFactor]) { $forms[[int]$_.FormFactor] } else { $_.FormFactor };
+                Row $_.DeviceLocator ([Math]::Round($_.Capacity / 1GB, 1)) $type $_.Speed ([string]$_.Manufacturer).Trim() ([string]$_.PartNumber).Trim() ([string]$_.SerialNumber).Trim() $_.BankLabel $form $_.ConfiguredClockSpeed
+            };
+            """));
+
+    public static TargetList Displays { get; } = new("Displays",
+        [new("ItemName", 320), new("DisplayMode", 180), new("DriverVersion", 150), new("DriverDate", 100), new("DeviceStatus", 90), new("DeviceId", 420), More("Manufacturer"), More("DriverInf")],
+        Body("""
+            Get-CimInstance Win32_VideoController | ForEach-Object {
+                $mode = if ($_.CurrentHorizontalResolution) { [string]$_.CurrentHorizontalResolution + ' x ' + $_.CurrentVerticalResolution + ', ' + $_.CurrentRefreshRate + ' Hz' } else { '' };
+                $date = if ($_.DriverDate) { $_.DriverDate.ToString('yyyy-MM-dd') } else { '' };
+                Row $_.Name $mode $_.DriverVersion $date $_.Status $_.PNPDeviceID $_.AdapterCompatibility $_.InfFilename
+            };
+            """));
+
+    public static TargetList Printers { get; } = new("Printers",
+        [new("ItemName", 300), new("PrinterDriver", 280), new("PrinterPort", 200), new("PrinterJobs", 90, true), new("PrinterDefault", 90), new("PrinterShared", 90), new("PrinterOffline", 100), More("ShareName"), More("PrinterPlace"), More("Description")],
+        Body("""
+            $jobs = @{};
+            Get-CimInstance Win32_PrintJob | ForEach-Object { $jobs[($_.Name -split ', ')[0]] += 1 };
+            Get-CimInstance Win32_Printer | Sort-Object Name | ForEach-Object { Row $_.Name $_.DriverName $_.PortName ([int]$jobs[$_.Name]) $_.Default $_.Shared $_.WorkOffline $_.ShareName $_.Location $_.Comment };
+            """));
+
+    public static TargetList Drivers { get; } = new("Drivers",
+        [new("DisplayName", 320), new("ItemName", 170), new("ServiceState", 100), new("StartMode", 100), new("ServiceType", 150), new("FilePath", 480), More("Description"), More("ErrorControl")],
+        Body("""
+            Get-CimInstance Win32_SystemDriver | Sort-Object DisplayName | ForEach-Object { Row $_.DisplayName $_.Name $_.State $_.StartMode $_.ServiceType $_.PathName $_.Description $_.ErrorControl };
+            """));
+
+    public static TargetList Startup { get; } = new("Startup",
+        [new("ItemName", 240), new("CommandLine", 520), new("Account", 200), new("StartupPlace", 420)],
+        Body("""
+            Get-CimInstance Win32_StartupCommand | Sort-Object Name | ForEach-Object { Row $_.Name $_.Command $_.User $_.Location };
+            """));
+
+    public static TargetList Variables { get; } = new("Variables",
+        [new("ItemName", 240), new("VariableValue", 620), new("Account", 220)],
+        Body("""
+            Get-CimInstance Win32_Environment | Sort-Object UserName, Name | ForEach-Object { Row $_.Name $_.VariableValue $_.UserName };
+            """));
+
+    public static TargetList Updates { get; } = new("Updates",
+        [new("UpdateId", 130), new("UpdateKind", 200), new("InstallDate", 120), new("Account", 260), More("SupportLink")],
+        Body("""
+            Get-HotFix | ForEach-Object {
+                $on = try { ([datetime]$_.InstalledOn).ToString('yyyy-MM-dd') } catch { '' };
+                [pscustomobject]@{ On = $on; Fix = $_ }
+            } | Sort-Object On -Descending | ForEach-Object { Row $_.Fix.HotFixID $_.Fix.Description $_.On $_.Fix.InstalledBy $_.Fix.Caption };
+            """));
 
     public static TargetList ComputerPolicies { get; } = new("ComputerPolicies",
         [new("PolicyName", 340), new("PolicyState", 100), new("PolicyValue", 260), new("PolicyObject", 200), new("PolicyCategory", 280), new("PolicyArea", 130), new("Precedence", 80, true, true),
@@ -273,7 +398,8 @@ public static partial class TargetLists
         PolicyReport.Body(computer: true, users: true), json => PolicyReport.Parse(json).ToObjects());
 
     public static IReadOnlyList<TargetList> All { get; } =
-        [Applications, Processes, Services, Devices, Disks, Adapters, System, Firewall, Certificates, Tasks, SystemEvents, ApplicationEvents, ComputerPolicies, UserPolicies, PolicyObjects];
+        [Applications, Processes, Services, Devices, Disks, Adapters, System, Firewall, Certificates, Tasks, EventLogs, ComputerPolicies, UserPolicies, PolicyObjects,
+         Users, Groups, Shares, ShareSessions, OpenFiles, Memory, Displays, Printers, Drivers, Startup, Variables, Updates];
 
     public static TargetList Get(string id) => All.First(l => l.Id == id);
 
@@ -309,7 +435,7 @@ public static partial class TargetLists
 
     /// <summary>Ends processes, each only while its number still belongs to the name that was on the list, and sees that they are gone.</summary>
     public static string EndProcess(IReadOnlyList<int> ids, string name) => Lines().Replace(string.Create(CultureInfo.InvariantCulture, $$"""
-        $ErrorActionPreference = 'Stop'; $ids = @({{string.Join(", ", ids)}}); $name = {{RemoteScript.Quote(name)}};
+        $ErrorActionPreference = 'Stop'; $ids = @({{string.Join(", ", ids)}}); $name = {{RemoteScript.Literal(name)}};
         function Left { @(Get-Process -Id $ids -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq $name }) };
         $all = @(Get-Process -Id $ids -ErrorAction SilentlyContinue);
         if ($all.Count -and !(Left).Count) { throw 'Another process has this number now.' };

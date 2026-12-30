@@ -56,6 +56,25 @@ public static partial class RemoteScript
 
     public static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
 
+    /// <summary>
+    /// A text that did not come from BerAdmin, such as the name of a rule. PowerShell ends a text at a typographic apostrophe
+    /// too, and a double quote would end the line, so everything but plain letters is written as its number.
+    /// </summary>
+    public static string Literal(string value)
+    {
+        static bool IsPlain(char c) => c is >= ' ' and <= '~' and not '"';
+        if (value.All(IsPlain)) return Quote(value);
+        var parts = new List<string> { "''" };
+        for (var i = 0; i < value.Length;)
+        {
+            var from = i;
+            while (i < value.Length && IsPlain(value[i])) i++;
+            if (i > from) parts.Add(Quote(value[from..i]));
+            else parts.Add("[char]" + ((int)value[i++]).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        return "(" + string.Join(" + ", parts) + ")";
+    }
+
     /// <summary>The line that carries the exit code, not something the command has printed.</summary>
     public static bool IsEnd(string line) => line.StartsWith(End, StringComparison.Ordinal);
 

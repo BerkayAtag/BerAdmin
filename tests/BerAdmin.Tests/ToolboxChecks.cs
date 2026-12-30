@@ -92,10 +92,13 @@ internal static class ToolboxChecks
         check("tool ids unique", Toolbox.Tools.Select(t => t.Id).Distinct().Count() == Toolbox.Tools.Count &&
             Toolbox.TargetTools.Select(t => t.Id).Distinct().Count() == Toolbox.TargetTools.Count);
         check("every Windows tool works on a connected target", Toolbox.Tools.All(t => Toolbox.TargetTools.Any(r => r.Id == t.Id)));
-        check("each of them has one way to do it", Toolbox.TargetTools.All(t => new object?[] { t.Console, t.List, t.Command, t.Page }.Count(w => w is not null) == 1 &&
-            (t.List is null || TargetLists.All.Any(l => l.Id == t.List)) && (t.Command is null || ids.Contains(t.Command))));
-        check("every page and console is offered", Enum.GetValues<TargetPage>().All(p => Toolbox.TargetTools.Any(t => t.Page == p)));
-        check("every list is offered", TargetLists.All.All(l => Toolbox.TargetTools.Any(t => t.List == l.Id)));
+        check("every tool but one opens inside the app", Toolbox.TargetTools.Where(t => t.Views.Length == 0).Select(t => t.Id).SequenceEqual(["RemoteAssistance"]));
+        check("every window knows what it shows", Toolbox.TargetTools.All(t => t.Views.All(v => (v.Panel == ToolPanel.List) == (v.List is not null) && (v.List is null || TargetLists.All.Any(l => l.Id == v.List))) &&
+            t.Views.Any(v => v.Panel == ToolPanel.Command) == (t.Command is not null) && (t.Command is null || ids.Contains(t.Command)) && t.Views.Select(v => v.Name).Distinct().Count() == t.Views.Length));
+        check("every panel is offered", Enum.GetValues<ToolPanel>().All(p => Toolbox.TargetTools.Any(t => t.Views.Any(v => v.Panel == p))));
+        // The window with the events asks for these itself.
+        check("every list is offered", TargetLists.All.All(l => l == TargetLists.EventLogs || Toolbox.TargetTools.Any(t => t.Views.Any(v => v.List == l.Id))));
+        check("Windows' own window stays within reach", Enum.GetValues<HandoffKind>().All(k => k == HandoffKind.Rdp || Handoff.IsShell(k) || Toolbox.TargetTools.Any(t => t.Console == k)));
 
         var disk = new DiskVolume("C:", 1000, 500);
         var healthy = new HealthSnapshot("pc", "Windows", TimeSpan.FromDays(1), 100, 50, [disk], false);
