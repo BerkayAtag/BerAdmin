@@ -15,7 +15,7 @@ namespace BerAdmin.Desktop.Views;
 internal sealed record ResourceRow(string Name, double Percent, string Value);
 
 /// <summary>Processor, memory, disks and network of the connected computer, as they are now and over the last minutes.</summary>
-public partial class ResourcePanel : UserControl
+public partial class ResourcePanel : UserControl, IToolPanel
 {
     private const int Kept = 150, Listed = 8;
     private readonly List<ResourceReading> readings = [];
@@ -24,7 +24,6 @@ public partial class ResourcePanel : UserControl
     private CancellationTokenSource? active;
     private bool paused;
     private string? problem;
-    public event Action? Closed;
 
     public ResourcePanel()
     {
@@ -51,18 +50,19 @@ public partial class ResourcePanel : UserControl
 
     internal IReadOnlyList<ResourceReading> Readings => readings;
 
-    internal void Open(IConnectedComputer next)
+    /// <returns>At once: measuring goes on for as long as the window shows it.</returns>
+    internal Task Open(IConnectedComputer next)
     {
-        Stop();
-        (computer, paused, problem) = (next, false, null);
-        readings.Clear();
+        computer = next;
         Render();
         Watch();
+        return Task.CompletedTask;
     }
 
-    /// <summary>Ends the measuring: the connection is going.</summary>
+    /// <summary>Ends the measuring: the window is closing.</summary>
     public void Stop()
     {
+        App.LanguageChanged -= Render;
         active?.Cancel();
         active = null;
         computer = null;
@@ -164,8 +164,6 @@ public partial class ResourcePanel : UserControl
         // What a connection can carry is given in bits.
         Networks.ItemsSource = now.Networks.Select(n => new ResourceRow(n.Name, n.Speed > 0 ? Math.Min(100, 100 * 8 * Math.Max(n.Received, n.Sent) / n.Speed) : 0, string.Format(App.Text("ResourcesNetworkNote"), Speed(n.Received), Speed(n.Sent)))).ToArray();
     }
-
-    private void BackClick(object sender, RoutedEventArgs e) => Closed?.Invoke();
 
     private void PauseClick(object sender, RoutedEventArgs e)
     {

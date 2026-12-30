@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using BerAdmin.Core;
@@ -10,11 +11,12 @@ public enum AppPage { Target, Overview, Tools, Commands, Accounts, History }
 
 public partial class MainWindow : Window
 {
-    private IConnectedComputer? computer;
+    private Desk? desk;
 
     public MainWindow()
     {
         InitializeComponent();
+        Confirm = message => Ui.Confirm(this, "BerAdmin", message);
         App.Accounts.Load();
         TargetPage.Connected += Open;
         TargetPage.LocalRequested += () => Open(null);
@@ -34,59 +36,56 @@ public partial class MainWindow : Window
             Navigate(AppPage.Commands);
             Commands.ShowScenario(id);
         };
-        Tools.CommandRequested += id =>
-        {
-            Navigate(AppPage.Commands);
-            Commands.Run(id);
-        };
-        Session.FilesRequested += () =>
-        {
-            Navigate(AppPage.Tools);
-            Tools.OpenFiles();
-        };
         SourceInitialized += (_, _) => Ui.TitleBar(this);
+        Closing += (_, e) =>
+        {
+            var live = Desk.Live;
+            if (live.Length > 0 && !Confirm(string.Format(App.Text("CloseWithSessions"), string.Join(Environment.NewLine, live.Select(w => "• " + w.Title))))) e.Cancel = true;
+        };
         Closed += (_, _) =>
         {
             TargetPage.Stop();
-            StopPages();
-            computer?.Dispose();
+            Disconnect();
+            foreach (var window in Application.Current.Windows.OfType<Window>().Where(w => w != this).ToArray()) window.Close();
             FilesPanel.Forget();
         };
     }
 
+    /// <summary>Replaced in checks, where nobody answers a question.</summary>
+    internal Func<string, bool> Confirm { get; set; }
+    /// <summary>The windows of the computer that the pages work on.</summary>
+    internal Desk? Desk => desk;
+
     /// <summary>Points the pages at a connected computer, or at this one when there is none.</summary>
     internal void Open(IConnectedComputer? next)
     {
-        StopPages();
-        computer?.Dispose();
-        computer = next;
+        Disconnect();
+        desk = new Desk(next);
         WorkspaceName.Text = next?.Snapshot.ComputerName ?? Environment.MachineName;
-        Session.Attach(next);
+        Session.Attach(desk);
         Overview.Attach(next);
-        Tools.Attach(next);
-        Commands.Attach(next);
+        Tools.Attach(desk);
+        Commands.Attach(desk);
         Workspace.Visibility = Visibility.Visible;
         Navigate(AppPage.Overview);
         ShowSession();
     }
 
-    /// <summary>Ends the connection: nothing on the pages works towards the computer any more.</summary>
+    /// <summary>Ends the connection: nothing works towards the computer any more.</summary>
     internal void Leave()
     {
-        StopPages();
-        computer?.Dispose();
-        computer = null;
+        Disconnect();
         Workspace.Visibility = Visibility.Collapsed;
         Navigate(AppPage.Target);
         TargetPage.Left();
     }
 
-    private void StopPages()
+    private void Disconnect()
     {
-        Session.Stop();
         Overview.Stop();
         Tools.Stop();
-        Commands.Stop();
+        desk?.Dispose();
+        desk = null;
     }
 
     public void Navigate(AppPage page) => (page switch
@@ -106,7 +105,6 @@ public partial class MainWindow : Window
         Commands.Visibility = When(sender == NavCommands);
         AccountsPage.Visibility = When(sender == NavAccounts);
         History.Visibility = When(sender == NavHistory);
-        Session.ClearNote();
         ShowSession();
     }
 

@@ -22,8 +22,10 @@ internal interface IConnectedComputer : IDisposable
     InventoryEndpoint Endpoint { get; }
     /// <summary>The name of the chosen account, or the Windows user when none was chosen.</summary>
     string AccountName { get; }
-    /// <summary>PsExec or WinRM.</summary>
+    /// <summary>PsExec or WinRM; empty for this computer.</summary>
     string Route { get; }
+    /// <summary>This very computer, where everything is done as the user who sits here.</summary>
+    bool IsHere => false;
     HealthSnapshot Snapshot { get; }
 
     Task<HealthSnapshot> RefreshAsync(CancellationToken cancellation);
@@ -50,6 +52,16 @@ internal interface IConnectedComputer : IDisposable
     /// <summary>Works with files on another thread, as the Windows user of this computer.</summary>
     /// <param name="work">What it does through the delegate it is given is done as the chosen account.</param>
     Task<T> FilesAsync<T>(Func<Action<Action>, T> work, CancellationToken cancellation);
+
+    /// <summary>Works through one of Windows' own interfaces that reach another computer, on another thread and as the chosen account.</summary>
+    /// <param name="work">Gets the name under which Windows finds the computer; null for this one.</param>
+    Task<T> NativeAsync<T>(Func<string?, T> work, CancellationToken cancellation);
+
+    /// <summary>Opens a command line on the computer, for a window of BerAdmin.</summary>
+    Task<ITerminal> TerminalAsync(HandoffKind kind, int columns, int rows, CancellationToken cancellation);
+
+    /// <summary>Hands domain, user and password to a control that signs in by itself. Without a chosen account nothing is handed over.</summary>
+    void HandSignIn(Action<string, string, string> to);
 
     /// <summary>Opens a Windows client or command window for the computer.</summary>
     /// <param name="later">Hears why a command window closed again, or that it is tried once more.</param>
@@ -114,6 +126,9 @@ internal static class ConnectedComputerExtensions
         there(() => result = work());
         return result;
     }, cancellation);
+
+    /// <summary>Whether a connection, a setting or Windows itself failed, and not BerAdmin.</summary>
+    public static bool IsExpected(Exception error) => error is RemoteFailure or InventoryNameException or TimeoutException or FormatException or System.IO.IOException;
 
     /// <summary>What to tell the user about a failure, whatever went wrong.</summary>
     public static string Explain(Exception error) => error switch

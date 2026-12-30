@@ -9,7 +9,7 @@ using BerAdmin.Core;
 
 namespace BerAdmin.Desktop.Views;
 
-/// <summary>Runs one catalog command at a time, here or on the connected computer, and shows what it printed.</summary>
+/// <summary>Runs one catalog command at a time, here or on the connected computer, and shows what it prints.</summary>
 public partial class OutputPanel : UserControl
 {
     private CancellationTokenSource? active;
@@ -25,48 +25,35 @@ public partial class OutputPanel : UserControl
         StopButton.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>For another computer: nothing of the last one stays on the screen.</summary>
-    public void Clear()
-    {
-        Stop();
-        shown++;
-        Heading.SetResourceReference(TextBlock.TextProperty, "Output");
-        State.SetResourceReference(TextBlock.TextProperty, "OutputIdle");
-        Body.Text = "";
-        CopyButton.Visibility = Visibility.Collapsed;
-    }
-
     /// <summary>Checking takes seconds, repairing Windows can take the better part of an hour.</summary>
-    internal static TimeSpan Budget(ReadyCommand command, bool remote) => !remote ? CommandRunner.Timeout
-        : TimeSpan.FromMinutes(command.Category == CommandCategory.Repair ? 90 : 5);
+    internal static TimeSpan Budget(ReadyCommand command, bool remote) => command.Category == CommandCategory.Repair ? TimeSpan.FromMinutes(90)
+        : remote ? TimeSpan.FromMinutes(5) : CommandRunner.Timeout;
 
+    /// <summary>Asks before a command that changes something or needs an administrator.</summary>
+    /// <param name="computer">Where the command runs; null for this computer.</param>
+    internal static bool Allowed(CommandPlan plan, IConnectedComputer? computer, Window? owner)
+    {
+        // On a connected computer the account decides; Windows here has nothing to ask.
+        if (!plan.Command.ChangesSystem && (!plan.Command.NeedsElevation || computer is not null)) return true;
+        var name = App.Text("Cmd_" + plan.Command.Id);
+        return Ask(owner, name, string.Format(App.Text(computer is not null ? "ConfirmRemote" : plan.Command.ChangesSystem ? "ConfirmChange" : "ConfirmElevated"),
+            name, plan.Display, computer?.Snapshot.ComputerName, computer?.AccountName));
+    }
+    /// <summary>Replaced in checks, where nobody answers a question.</summary>
+    internal static Func<Window?, string, string, bool> Ask { get; set; } = Ui.Confirm;
+
+    /// <summary>Whether it may run was asked before. See <see cref="Allowed"/>.</summary>
     /// <param name="computer">Where the command runs; null for this computer.</param>
     internal async Task RunAsync(CommandPlan plan, IConnectedComputer? computer = null)
     {
         var command = plan.Command;
         var name = App.Text("Cmd_" + command.Id);
-        // On a connected computer the account decides; Windows here has nothing to ask.
-        var elevated = command.NeedsElevation && computer is null;
-        if ((command.ChangesSystem || elevated) && !Ui.Confirm(Window.GetWindow(this), name, string.Format(App.Text(
-                computer is not null ? "ConfirmRemote" : command.ChangesSystem ? "ConfirmChange" : "ConfirmElevated"),
-                name, plan.Display, computer?.Snapshot.ComputerName, computer?.AccountName)))
-            return;
-
         Stop();
         var current = ++shown;
         var title = Titles.On(name, computer);
-        Heading.Text = computer is null ? name : name + " · " + computer.Snapshot.ComputerName;
+        Heading.Text = name;
         Body.Text = "> " + plan.Display;
         CopyButton.Visibility = Visibility.Collapsed;
-
-        if (elevated)
-        {
-            bool started;
-            try { started = CommandRunner.RunElevated(plan); }
-            catch (Exception e) when (e is Win32Exception or RemoteFailure) { Finish("Failed", plan, title, e is RemoteFailure blocked ? blocked.Text : e.Message); return; }
-            Finish(started ? "Elevated" : "Canceled", plan, title, "");
-            return;
-        }
 
         using var run = new CancellationTokenSource();
         active = run;
@@ -75,14 +62,17 @@ public partial class OutputPanel : UserControl
         var budget = Budget(command, computer is not null);
         try
         {
-            var result = computer is null ? await CommandRunner.RunAsync(plan, run.Token)
-                : await RemoteAsync(command, computer, budget, new Progress<string>(text =>
-                {
-                    if (active != run) return;
-                    Body.Text = "> " + plan.Display + Environment.NewLine + Environment.NewLine + text;
-                    Body.ScrollToEnd();
-                }), run.Token);
+            var live = new Progress<string>(text =>
+            {
+                if (active != run) return;
+                Body.Text = "> " + plan.Display + Environment.NewLine + Environment.NewLine + text;
+                Body.ScrollToEnd();
+            });
+            var result = computer is not null ? await RemoteAsync(command, computer, budget, live, run.Token)
+                : command.NeedsElevation ? await ElevatedHost.RunAsync(command, budget, live, run.Token) : await CommandRunner.RunAsync(plan, run.Token);
             if (active != run) return;
+            // Windows' prompt was answered with no.
+            if (result is null) { Finish("Canceled", plan, title, ""); return; }
             // A report that is still on its way must not overwrite the complete text.
             active = null;
             Body.Text = "> " + plan.Display + Environment.NewLine + Environment.NewLine + result.Output;

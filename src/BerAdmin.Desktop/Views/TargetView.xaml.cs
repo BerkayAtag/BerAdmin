@@ -17,6 +17,7 @@ public sealed record AccountChoice(string Name, string Detail, AdminAccount? Acc
 public partial class TargetView : UserControl
 {
     private CancellationTokenSource? active;
+    private CommandWindow? test;
 
     internal event Action<IConnectedComputer>? Connected;
     public event Action? LocalRequested;
@@ -64,7 +65,7 @@ public partial class TargetView : UserControl
     public void Stop()
     {
         active?.Cancel();
-        TestOutput.Stop();
+        test?.Close();
     }
 
     /// <param name="name">What to select; null for the account of the last connection, empty for the Windows session.</param>
@@ -152,17 +153,23 @@ public partial class TargetView : UserControl
         Connected?.Invoke(computer);
     }
 
+    /// <summary>One window for all of them: what was asked last is what matters.</summary>
     private async Task TestAsync(ReadyCommand command)
     {
-        TestOutput.Visibility = Visibility.Visible;
         try
         {
             var (plan, state) = await command.PlanAsync(Host.Text, true, CancellationToken.None);
-            if (plan is null) Show(App.Text(state.ToString()), bad: true);
-            else await TestOutput.RunAsync(plan);
+            if (plan is null) { Show(App.Text(state.ToString()), bad: true); return; }
+            test?.Close();
+            var window = test = new CommandWindow(command, new LocalComputer()) { Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            window.Closed += (_, _) => { if (test == window) test = null; };
+            window.Show();
+            window.Run(plan);
         }
         catch (ArgumentException) { Show(App.Text("Invalid"), bad: true); }
     }
+    /// <summary>For checks.</summary>
+    internal CommandWindow? Test => test;
 
     private void CancelClick(object sender, RoutedEventArgs e) => active?.Cancel();
     private void LocalClick(object sender, RoutedEventArgs e) => LocalRequested?.Invoke();

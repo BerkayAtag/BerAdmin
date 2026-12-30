@@ -1,0 +1,24 @@
+<Window x:Class="BerAdmin.Desktop.Views.ActionWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="480" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+  <StackPanel Margin="20,18" Background="{DynamicResource Bg}" TextElement.Foreground="{DynamicResource Text}">
+    <TextBlock x:Name="Question" TextWrapping="Wrap"/>
+    <TextBlock x:Name="Warning" Text="{DynamicResource ActionCutsOff}" TextWrapping="Wrap" Foreground="{DynamicResource Bad}" FontWeight="SemiBold" Margin="0,10,0,0" Visibility="Collapsed"/>
+    <StackPanel x:Name="AccountInput" Visibility="Collapsed" Margin="0,12,0,0">
+      <TextBox x:Name="Account" TextChanged="AccountChanged" AutomationProperties.Name="{DynamicResource Account}"/>
+      <TextBlock Text="{DynamicResource ActionAccountHelp}" Style="{StaticResource Caption}" Margin="0,6,0,0"/>
+    </StackPanel>
+    <ComboBox x:Name="Choice" Visibility="Collapsed" Margin="0,12,0,0" SelectionChanged="ChoiceChanged" AutomationProperties.LabeledBy="{Binding ElementName=Question}"/>
+    <StackPanel x:Name="PasswordInput" Visibility="Collapsed" Margin="0,12,0,0">
+      <TextBlock Text="{DynamicResource PasswordNew}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+      <PasswordBox x:Name="First" PasswordChanged="PasswordChanged" AutomationProperties.Name="{DynamicResource PasswordNew}"/>
+      <TextBlock Text="{DynamicResource PasswordAgain}" Style="{StaticResource Caption}" Margin="0,10,0,4"/>
+      <PasswordBox x:Name="Second" PasswordChanged="PasswordChanged" AutomationProperties.Name="{DynamicResource PasswordAgain}"/>
+      <TextBlock x:Name="Problem" Style="{StaticResource Caption}" Foreground="{DynamicResource Bad}" Margin="0,6,0,0" MinHeight="16"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+      <Button x:Name="Accept" Style="{StaticResource Primary}" Click="AcceptClick" Margin="0,0,8,0"/>
+      <Button x:Name="Cancel" Content="{DynamicResource ConnectCancel}" IsCancel="True" MinWidth="90"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

@@ -12,9 +12,6 @@ public sealed record ReadyCommand(string Id, CommandCategory Category, string Pr
     /// <summary>BerAdmin's own. See <see cref="PortTest"/>.</summary>
     public bool IsPortTest => Program == PortTest.Name;
 
-    /// <summary>Output is captured in the app; elevated commands open their own window instead.</summary>
-    public bool CapturesOutput => !NeedsElevation;
-
     /// <summary>Kerberos and DNS tools need the name; network probes get the checked address.</summary>
     public bool KeepsTargetName { get; init; }
 
@@ -102,14 +99,19 @@ public sealed record Scenario(string Id, string[] CommandIds);
 /// <summary>A built-in Windows console opened on this computer.</summary>
 public sealed record LocalTool(string Id, string Program, string? Argument = null);
 
-/// <summary>
-/// The same tool for a connected target: Windows' own console where it can be pointed at another computer, otherwise a
-/// list or a command that does the work there and shows the result in the app.
-/// </summary>
-public sealed record TargetTool(string Id, HandoffKind? Console = null, string? List = null, string? Command = null, TargetPage? Page = null);
+/// <summary>One thing that a window of BerAdmin can show.</summary>
+/// <param name="Name">The key of its name.</param>
+/// <param name="List">A list of <see cref="TargetLists"/>. Without one the app has a panel for it.</param>
+public sealed record ToolView(string Name, ToolPanel Panel = ToolPanel.List, string? List = null);
 
-/// <summary>What has a page of its own in the app.</summary>
-public enum TargetPage { Files, Resources }
+/// <summary>What the app shows it with.</summary>
+public enum ToolPanel { List, Files, Resources, Events, Registry, Command }
+
+/// <summary>A tool that opens in a window of BerAdmin. Everything in it is read and done through the connection, as the chosen account.</summary>
+/// <param name="Views">With more than one, the window lists them on its left side. With none, only Windows' own window can do it.</param>
+/// <param name="Command">The ready command that does the work of a <see cref="ToolPanel.Command"/>.</param>
+/// <param name="Console">Windows' own tool for the same, where it can be pointed at another computer. The window offers it as well.</param>
+public sealed record TargetTool(string Id, ToolView[] Views, string? Command = null, HandoffKind? Console = null);
 
 public static class Toolbox
 {
@@ -213,36 +215,49 @@ public static class Toolbox
         new("DiskCleanup", "cleanmgr.exe")
     ];
 
-    /// <summary>Every tool above on a connected target, and what makes sense only there.</summary>
+    private static ToolView List(string name, string list) => new(name, List: list);
+    private static TargetTool Tool(string id, string list, HandoffKind? console = null) => new(id, [List("Tool_" + id, list)], Console: console);
+    private static TargetTool Tool(string id, ToolPanel panel, HandoffKind? console = null, string? command = null) => new(id, [new("Tool_" + id, panel)], command, console);
+
+    private static readonly ToolView[] UserViews = [List("View_Users", "Users"), List("View_Groups", "Groups")];
+
+    /// <summary>Every tool above, in a window of BerAdmin, and what makes sense only on a connected target.</summary>
     public static IReadOnlyList<TargetTool> TargetTools { get; } =
     [
-        new("ComputerManagement", Console: HandoffKind.ComputerManagement),
-        new("Services", Console: HandoffKind.ServiceConsole),
-        new("EventViewer", Console: HandoffKind.EventViewer),
-        new("LocalUsers", Console: HandoffKind.LocalUsers),
-        new("SystemInformation", Console: HandoffKind.SystemInformation),
-        new("Registry", Console: HandoffKind.Registry),
-        new("GroupPolicy", Console: HandoffKind.GroupPolicy),
-        new("RemoteAssistance", Console: HandoffKind.RemoteAssistance),
-        new("Files", Page: TargetPage.Files),
-        new("ResourceMonitor", Page: TargetPage.Resources),
-        new("ProgramsAndFeatures", List: "Applications"),
-        new("TaskManager", List: "Processes"),
-        new("DeviceManager", List: "Devices"),
-        new("DiskManagement", List: "Disks"),
-        new("TaskScheduler", List: "Tasks"),
-        new("NetworkConnections", List: "Adapters"),
-        new("SystemProperties", List: "System"),
-        new("ComputerPolicies", List: "ComputerPolicies"),
-        new("UserPolicies", List: "UserPolicies"),
-        new("PolicyObjects", List: "PolicyObjects"),
-        new("Firewall", List: "Firewall"),
-        new("Certificates", List: "Certificates"),
-        new("ServiceList", List: "Services"),
-        new("SystemEvents", List: "SystemEvents"),
-        new("ApplicationEvents", List: "ApplicationEvents"),
-        new("DiskCleanup", Command: "DismCleanup")
+        new("ComputerManagement",
+        [
+            List("Tool_TaskScheduler", "Tasks"), new("Tool_EventViewer", ToolPanel.Events),
+            List("View_Shares", "Shares"), List("View_ShareSessions", "ShareSessions"), List("View_OpenFiles", "OpenFiles"), .. UserViews,
+            new("Tool_ResourceMonitor", ToolPanel.Resources), List("Tool_DeviceManager", "Devices"), List("Tool_DiskManagement", "Disks"), List("Tool_Services", "Services")
+        ], Console: HandoffKind.ComputerManagement),
+        Tool("Services", "Services", HandoffKind.ServiceConsole),
+        Tool("EventViewer", ToolPanel.Events, HandoffKind.EventViewer),
+        Tool("TaskScheduler", "Tasks"),
+        Tool("Registry", ToolPanel.Registry, HandoffKind.Registry),
+        new("LocalUsers", UserViews, Console: HandoffKind.LocalUsers),
+        Tool("ProgramsAndFeatures", "Applications"),
+        Tool("TaskManager", "Processes"),
+        Tool("ResourceMonitor", ToolPanel.Resources),
+        Tool("Files", ToolPanel.Files),
+        Tool("DeviceManager", "Devices"),
+        Tool("DiskManagement", "Disks"),
+        Tool("NetworkConnections", "Adapters"),
+        Tool("Firewall", "Firewall"),
+        Tool("Certificates", "Certificates"),
+        new("GroupPolicy", [List("Tool_ComputerPolicies", "ComputerPolicies"), List("Tool_UserPolicies", "UserPolicies"), List("Tool_PolicyObjects", "PolicyObjects")], Console: HandoffKind.GroupPolicy),
+        new("SystemInformation",
+        [
+            List("View_Summary", "System"), List("View_Memory", "Memory"), List("View_Displays", "Displays"), List("Tool_DiskManagement", "Disks"), List("Tool_NetworkConnections", "Adapters"),
+            List("View_Printers", "Printers"), List("Tool_DeviceManager", "Devices"), List("View_Drivers", "Drivers"), List("Tool_Services", "Services"), List("Tool_TaskManager", "Processes"),
+            List("View_Startup", "Startup"), List("View_Variables", "Variables"), List("View_Updates", "Updates")
+        ], Console: HandoffKind.SystemInformation),
+        Tool("SystemProperties", "System"),
+        Tool("DiskCleanup", ToolPanel.Command, command: "DismCleanup"),
+        // Windows offers no way to show this one inside another program.
+        new("RemoteAssistance", [], Console: HandoffKind.RemoteAssistance)
     ];
+
+    public static TargetTool TargetTool(string id) => TargetTools.First(t => t.Id == id);
 
     public static ReadyCommand Command(string id) => Commands.First(c => c.Id == id);
 }

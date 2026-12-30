@@ -11,6 +11,7 @@ public partial class CommandsView : UserControl
 {
     private CommandCategory? category;
     private Scenario? scenario;
+    private Desk? desk;
     private IConnectedComputer? computer;
 
     public CommandsView()
@@ -23,22 +24,15 @@ public partial class CommandsView : UserControl
         Render();
     }
 
-    /// <summary>The computer the commands run on; null for this one.</summary>
-    internal void Attach(IConnectedComputer? next)
+    internal void Attach(Desk next)
     {
-        computer = next;
-        Output.Clear();
+        (desk, computer) = (next, next.Target);
         ((RadioButton)Categories.Children[0]).IsChecked = true;
         Search.Text = "";
         Render();
     }
 
-    public void Stop() => Output.Stop();
-
     private CommandPlan Plan(ReadyCommand command) => computer is null ? command.Plan() : command.TargetPlan();
-
-    /// <summary>Starts one command that was chosen on another page. It asks first, as always, when it changes something.</summary>
-    public async void Run(string id) => await Output.RunAsync(Plan(Toolbox.Command(id)), computer);
 
     /// <summary>Shows only the steps of one common support case, in order.</summary>
     public void ShowScenario(string id)
@@ -118,7 +112,7 @@ public partial class CommandsView : UserControl
         panel.Children.Add(line);
 
         var actions = new WrapPanel();
-        var run = Ui.Button("Run", async (_, _) => await Output.RunAsync(plan, computer), primary: true);
+        var run = Ui.Button("Run", (_, _) => desk?.Run(command), primary: true);
         System.Windows.Automation.AutomationProperties.SetAutomationId(run, "Run_" + command.Id);
         actions.Children.Add(run);
         var copy = Ui.Button("Copy", (sender, _) =>

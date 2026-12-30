@@ -61,6 +61,12 @@ internal static class Separate
         check("the account ends programs of others", Try(target, Account("remoteadmin", password), computer => Ending(check, computer)) == "connected");
         Consoles(check, target, password);
         Windows(check, target, address, password, tool);
+        check("the command windows of the app work", Try(target, Account("remoteadmin", password), computer =>
+        {
+            Acceptance.Line(check, computer, HandoffKind.PowerShell, "[Environment]::MachineName + '/' + [Environment]::UserName", target + "/remoteadmin", "PowerShell as the chosen account");
+            Acceptance.Line(check, computer, HandoffKind.CommandPrompt, "echo %COMPUTERNAME%/%USERNAME%", target + "/remoteadmin", "CMD as the chosen account");
+        }) == "connected");
+        check("the new password of the other user counts", Try(target, Account("remoteuser", password)) == "SignInWrong" && Try(target, Account("remoteuser", NewPassword)) == "SignInDenied");
         check("the account changes settings", Try(target, Account("remoteadmin", password), computer => Changing(check, computer)) == "connected");
         check("the current user is still not let in", Try(target, null).StartsWith("SignIn"));
     }
@@ -100,18 +106,17 @@ internal static class Separate
             try { read = Task.Run(() => computer.ReadAsync(list, CancellationToken.None)).GetAwaiter().GetResult(); }
             catch (Exception e) when (e is RemoteFailure or FormatException) { Console.WriteLine("  " + ConnectedComputerExtensions.Explain(e)); }
             Console.WriteLine($"  list {list.Id}: {read?.Rows.Length} rows, {clock.Elapsed.TotalSeconds:N1} s");
-            check("list " + list.Id, read is not null && read.Machine.Equals(target, StringComparison.OrdinalIgnoreCase) && (read.Rows.Length > 0 || list.Id.EndsWith("Events")));
+            check("list " + list.Id, read is not null && read.Machine.Equals(target, StringComparison.OrdinalIgnoreCase) && (read.Rows.Length > 0 || Program.MayBeEmpty(list)));
         }
         foreach (var command in Toolbox.Commands.Where(c => !c.NeedsTarget && !c.ChangesSystem && c.Id is not ("BitLockerStatus" or "ChkdskScan")))
             Command(check, computer, command);
 
-        Files(check, computer);
-        check("the resource monitor follows the target", Acceptance.Follows(computer));
-        // For the registry in Consoles().
-        var service = Ask(computer, RemoteRegistry.Start);
-        Console.WriteLine($"  Remote Registry: {service.Exit}: {service.Text}");
-        check("the Remote Registry service is started", service is { Exit: 0, Text: "Running" });
+        var problems = Task.Run(() => computer.ReadAsync(TargetLists.Events("System", EventKind.All, 0), CancellationToken.None)).GetAwaiter().GetResult();
+        check("the event log is the target's", problems.Rows.Length > 20 && problems.Machine.Equals(target, StringComparison.OrdinalIgnoreCase));
 
+        Files(check, computer);
+        Native(check, computer, target);
+        check("the resource monitor follows the target", Acceptance.Follows(computer));
         using var stop = new CancellationTokenSource();
         var seen = "";
         var run = Task.Run(() => computer.RunAsync("Write-Output 'started'; & ([Environment]::SystemDirectory + '\\ping.exe') -n 600 127.0.0.9", TimeSpan.FromMinutes(4), stop.Token,
@@ -207,6 +212,36 @@ internal static class Separate
             check($"{kind} window closes with the session", Acceptance.Until(30, () => !Acceptance.Ids("PsExec64").Contains(window)) && heard == "");
             try { using var process = Process.GetProcessById(window); process.Kill(entireProcessTree: true); } catch (ArgumentException) { }
         }
+    }
+
+    private static readonly string NewPassword = "Yeni-Şifre 1!" + Guid.NewGuid().ToString("N");
+
+    /// <summary>The registry window and the passwords go to Windows' own interfaces, which take the account from the connection.</summary>
+    private static void Native(Action<string, bool> check, RemoteComputer computer, string target)
+    {
+        var service = Ask(computer, RemoteRegistry.Start);
+        Console.WriteLine($"  Remote Registry: {service.Exit}: {service.Text}");
+        check("the Remote Registry service is started", service is { Exit: 0, Text: "Running" });
+        T There<T>(Func<string?, T> work) => Task.Run(() => computer.NativeAsync(work, CancellationToken.None)).GetAwaiter().GetResult();
+        const string names = @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName", place = @"HKEY_LOCAL_MACHINE\SOFTWARE\BerAdmin check";
+        var level = There(server => RegistryWork.Level(server, names, CancellationToken.None));
+        check("the registry is the target's", level.Values.Any(v => v.Name == "ComputerName" && v.Display.Equals(target, StringComparison.OrdinalIgnoreCase)));
+        var refused = 0;
+        try { RegistryWork.Level(target, names, CancellationToken.None); } catch (System.ComponentModel.Win32Exception e) { refused = e.NativeErrorCode; Console.WriteLine($"  as the current user: {e.NativeErrorCode} {e.Message}"); }
+        check("it is closed to the current user", refused != 0);
+        There(server =>
+        {
+            RegistryWork.CreateKey(server, place);
+            RegistryWork.Set(server, place, new("Ad", RegistryType.Text, RegistryValue.Parse(RegistryType.Text, "ğüşıöç İ")));
+            return true;
+        });
+        check("the account writes there", Ask(computer, "(Get-Item 'HKLM:\\SOFTWARE\\BerAdmin check').GetValue('Ad')").Text == "ğüşıöç İ");
+        There(server => { RegistryWork.RemoveKey(server, place); return true; });
+        check("and takes it away again", !There(server => RegistryWork.Exists(server, place)));
+        There(server => { BerAdmin.Desktop.Native.SetPassword(server, "remoteuser", NewPassword); return true; });
+        var failure = "";
+        try { There(server => { BerAdmin.Desktop.Native.SetPassword(server, "nobody-here", NewPassword); return true; }); } catch (RemoteFailure e) { failure = e.Key; Console.WriteLine("  " + e.Text); }
+        check("a user that is not there is named", failure == "NativeMissing");
     }
 
     /// <summary>The Files page works through the share of the drive, which is open to the account alone.</summary>

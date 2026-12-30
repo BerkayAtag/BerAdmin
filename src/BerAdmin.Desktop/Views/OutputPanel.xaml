@@ -4,10 +4,10 @@
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
         <Button x:Name="StopButton" DockPanel.Dock="Right" Content="{DynamicResource Stop}" Click="StopClick" Visibility="Collapsed" Padding="10,3"/>
         <Button x:Name="CopyButton" DockPanel.Dock="Right" Content="{DynamicResource CopyOutput}" Click="CopyClick" Visibility="Collapsed" Padding="10,3"/>
-        <TextBlock x:Name="Heading" Text="{DynamicResource Output}" Style="{StaticResource CardTitle}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        <TextBlock x:Name="Heading" Style="{StaticResource CardTitle}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
       </DockPanel>
-      <TextBlock x:Name="State" DockPanel.Dock="Top" Text="{DynamicResource OutputIdle}" Style="{StaticResource Caption}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
-      <TextBox x:Name="Body" IsReadOnly="True" FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="NoWrap" AcceptsReturn="True"
+      <TextBlock x:Name="State" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
+      <TextBox x:Name="Body" IsReadOnly="True" AutomationProperties.Name="{DynamicResource Output}" FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="NoWrap" AcceptsReturn="True"
                Background="{DynamicResource Console}" Foreground="{DynamicResource ConsoleText}" CaretBrush="{DynamicResource ConsoleText}"
                VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
     </DockPanel>

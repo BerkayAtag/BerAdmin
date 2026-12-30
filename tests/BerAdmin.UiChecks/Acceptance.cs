@@ -15,7 +15,7 @@ using BerAdmin.Desktop;
 using BerAdmin.Desktop.Views;
 using Microsoft.Win32;
 
-internal static class Acceptance
+internal static partial class Acceptance
 {
     private const string AccountName = "Test yönetici";
     private static Action<string, bool> check = null!;
@@ -120,35 +120,24 @@ internal static class Acceptance
 
         window.Navigate(AppPage.Tools);
         Program.Pump(300);
-        foreach (var wanted in Toolbox.TargetTools.Where(t => t.List is not null))
-        {
-            var list = window.Tools.List;
-            clock.Restart();
-            Program.Press(Named(window.Tools.Groups, "Open_" + wanted.Id));
-            Program.Until(() => list.Reload.IsEnabled, 200);
-            var rows = list.Grid.Items.OfType<ListRow>().ToArray();
-            Console.WriteLine($"  list {wanted.Id}: {list.State.Text}, {clock.Elapsed.TotalSeconds:N1} s; {(rows.Length > 0 ? string.Join(" | ", rows[0].Cells) : "no row")}");
-            // Only the event logs may be quiet.
-            check("list on the target " + wanted.Id, list.State.Text.StartsWith(Environment.MachineName) && (rows.Length > 0 || wanted.Id.EndsWith("Events")) && Complete(wanted.List!, rows));
-            if (wanted.List is "Applications" or "ComputerPolicies" or "PolicyObjects") Shot(window, "gercek-" + wanted.List);
-            Program.Press(list.Back);
-        }
+        EveryWindow(window);
         Files(window, target);
         Resources(window);
         RegistryOf(window);
+        Changes(window, target);
+        CommandLines(window);
+        DesktopOf();
 
         window.Navigate(AppPage.Commands);
         Program.Pump(300);
-        var commands = window.Commands;
         foreach (var command in Toolbox.Commands.Where(c => !c.NeedsTarget && !c.ChangesSystem))
         {
-            var before = App.Log.Entries.Count;
             clock.Restart();
-            Program.Press(Named(commands.List, "Run_" + command.Id));
-            Program.Until(() => App.Log.Entries.Count > before, 600);
-            var printed = commands.Output.Body.Text;
-            Console.WriteLine($"  on the target {command.Id}: {commands.Output.State.Text}, {clock.Elapsed.TotalSeconds:N1} s: {Head(printed)}");
-            var works = commands.Output.State.Text == App.Text("OutcomeDone") || command.Id switch
+            var opened = Program.Command(window, command.Id);
+            Program.Until(() => opened.Running.IsCompleted, 600);
+            var (printed, outcome) = (opened.Output.Body.Text, opened.Output.State.Text);
+            Console.WriteLine($"  on the target {command.Id}: {outcome}, {clock.Elapsed.TotalSeconds:N1} s: {Head(printed)}");
+            var works = outcome == App.Text("OutcomeDone") || command.Id switch
             {
                 // An option of Windows Server that is not installed there.
                 "BitLockerStatus" => !File.Exists(Path.Combine(Environment.SystemDirectory, "manage-bde.exe")),
@@ -160,6 +149,7 @@ internal static class Acceptance
             check("ready command on the target " + command.Id, works && printed.Length > 40 + command.Id.Length &&
                 !new[] { "ParserError", "is not recognized as", "ParameterBindingException" }.Any(printed.Contains));
             if (command.Id == "DismCheck") Console.WriteLine(printed);
+            opened.Close();
         }
         Program.Press(window.Session.Close);
         Program.Pump(500);
@@ -186,12 +176,13 @@ internal static class Acceptance
     /// <summary>The target's drives in the app, over its administrative share and with the chosen account.</summary>
     private static void Files(MainWindow window, string target)
     {
-        var files = window.Tools.Files;
         Program.Press(window.Session.Files);
+        var opened = Program.Tool(window, "Files");
+        var files = (FilesPanel)opened.Current!;
         Program.Until(() => files.Grid.Items.Count > 0, 30);
         Console.WriteLine("  files: " + files.State.Text);
         check("the drive of the target opens in the app", files.IsVisible && files.Place == @"C:\" && files.Grid.Items.Cast<FileRow>().Any(r => r.Name == "Windows"));
-        Shot(window, "gercek-dosyalar");
+        Shot(opened, "gercek-dosyalar");
 
         var here = Directory.CreateTempSubdirectory("beradmin-here").FullName;
         var name = "BerAdmin denemesi ğış";
@@ -208,18 +199,18 @@ internal static class Acceptance
         Program.Press(files.Up);
         Program.Until(() => files.Place == @"C:\", 20);
         check("a folder is deleted there", Done(files.DeleteAsync([files.Grid.Items.Cast<FileRow>().First(r => r.Name == name).Entry])) && !Directory.Exists(there));
-        Program.Press(files.Back);
+        opened.Close();
         Directory.Delete(here, true);
         check("nobody had to sign in to a share for it", !Output("net.exe", "use").Contains(target, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static async Task<bool> Went(Task task) { await task; return true; }
+    private static Task<bool> Went(Task task) => Program.Went(task);
 
     private static void Resources(MainWindow window)
     {
-        var usage = window.Tools.Usage;
         var clock = Stopwatch.StartNew();
-        Program.Press(Named(window.Tools.Groups, "Open_ResourceMonitor"));
+        var opened = Program.Tool(window, "ResourceMonitor");
+        var usage = (ResourcePanel)opened.Current!;
         Program.Until(() => usage.Readings.Count > 0, 60);
         Console.WriteLine($"  first measurement after {clock.Elapsed.TotalSeconds:N1} s");
         Program.Until(() => usage.Readings.Count >= 15, 60);
@@ -227,8 +218,8 @@ internal static class Acceptance
         var last = usage.Readings.LastOrDefault();
         check("the resource monitor follows the target", usage.Readings.Count >= 15 && last is { Processes.Length: > 20, Disks.Length: > 0, Networks.Length: > 0 } && last.Cores.Length == Environment.ProcessorCount && last.MemoryPercent is > 5 and < 100 &&
             usage.Readings.Any(r => r.Cpu > 0) && Math.Abs(last.Uptime.TotalMinutes - TimeSpan.FromMilliseconds(Environment.TickCount64).TotalMinutes) < 2);
-        Shot(window, "gercek-kaynak-izleyicisi");
-        Program.Press(usage.Back);
+        Shot(opened, "gercek-kaynak-izleyicisi");
+        opened.Close();
         var ended = Stopwatch.StartNew();
         check("it leaves nothing running on the target", Until(60, () => { Program.Pump(100); return AnswerFiles().Length == 0; }));
         Console.WriteLine($"  ended there after {ended.Elapsed.TotalSeconds:N1} s");
@@ -241,19 +232,26 @@ internal static class Acceptance
     {
         PowerShell("Stop-Service RemoteRegistry -Force; Set-Service RemoteRegistry -StartupType Disabled");
         check("the service is off before", RegistryService() == "Stopped Disabled");
-        var before = Ids("regedit");
         var clock = Stopwatch.StartNew();
-        Program.Press(Named(window.Tools.Groups, "Open_Registry"));
-        var note = window.Tools.Note;
-        Program.Until(() => note.Text != App.Text("RegistryOpening"), 120);
-        var service = RegistryService();
+        var opened = Program.Tool(window, "Registry");
+        var registry = (RegistryPanel)opened.Current!;
+        Program.Until(() => opened.Ready.IsCompleted, 120);
+        Console.WriteLine($"  registry in the app: {registry.State.Text}; {clock.Elapsed.TotalSeconds:N1} s; service {RegistryService()}");
+        check("the registry window starts the service and shows the target's registry", registry.Path == RegistryPath.Machine && registry.Tree.SelectedItem is RegistryNode { Children.Count: > 3 });
+        check("the service runs, and is as switched off as before for the next start", RegistryService() == "Running Disabled");
+        Edited(opened, registry);
+
+        var before = Ids("regedit");
+        clock.Restart();
+        var note = opened.Bar.Note;
+        var opening = opened.OpenNativeAsync();
+        Program.Until(() => opening.IsCompleted, 120);
         using var editor = Process.GetProcessesByName("regedit").FirstOrDefault(p => !before.Contains(p.Id));
         var address = editor is null ? "" : RegistryEditor.Address(editor);
-        Console.WriteLine($"  registry: {note.Text}; {clock.Elapsed.TotalSeconds:N1} s; service {service}; address '{address}'");
-        check("the registry tile starts the service and shows the target's registry", note.Text.EndsWith(App.Text("RegistryReady")) && address.Contains("beradmin-target", StringComparison.OrdinalIgnoreCase));
-        check("the service runs, and is as switched off as before for the next start", service == "Running Disabled");
-        if (editor is not null) ShotOf(editor.MainWindowHandle, "gercek-kayit-defteri");
+        Console.WriteLine($"  Registry Editor: {note.Text}; {clock.Elapsed.TotalSeconds:N1} s; address '{address}'");
+        check("Registry Editor opens from there with the target's registry", note.Text.EndsWith(App.Text("RegistryReady")) && address.Contains("beradmin-target", StringComparison.OrdinalIgnoreCase));
         editor?.Kill();
+        opened.Close();
     }
 
     /// <summary>First use again, three times, with a file that the user brings instead of the download.</summary>
@@ -316,9 +314,6 @@ internal static class Acceptance
         // PsExec may still be running for a moment.
         check("the copies can be removed", Until(30, () => { try { Directory.Delete(work, true); return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }));
     }
-
-    private static Button Named(System.Windows.DependencyObject root, string id) =>
-        Program.Find<Button>(root).First(b => AutomationProperties.GetAutomationId(b) == id);
 
     private static void Shot(System.Windows.Window window, string name)
     {
@@ -723,7 +718,7 @@ internal static class Acceptance
                         try { rows = Wait(Task.Run(() => computer.ReadAsync(list, CancellationToken.None))).Rows.Length; }
                         catch (Exception e) when (e is RemoteFailure or FormatException) { Console.WriteLine("  " + ConnectedComputerExtensions.Explain(e)); rows = -1; }
                         Console.WriteLine($"  list {list.Id} over {port}: {rows} rows, {clock.Elapsed.TotalSeconds:N1} s");
-                        check($"list {list.Id} over {port}", rows > 0 || rows == 0 && list.Id.EndsWith("Events"));
+                        check($"list {list.Id} over {port}", rows > 0 || rows == 0 && Program.MayBeEmpty(list));
                     }
                     check($"the resource monitor over {port}", Follows(computer));
                     foreach (var id in new[] { "IpConfig", "WhoAmI", "Users", "GpResult", "Klist" })
@@ -733,6 +728,7 @@ internal static class Acceptance
                         check($"ready command {id} over {port}", answer.Exit == 0 || signedIn && id == "WhoAmI" && OwnGroupsUnread(answer.Text));
                     }
                 }
+                if (signedIn) Lines(target, port);
                 using var launcher = Launcher(signedIn, winRm: true, port == 5986);
                 Shells(target, $"over {port}{(signedIn ? " with the account" : "")}", launcher, true,
                     // Each window has a process of its own on the target side, which exists only while a remote session is open.
@@ -802,6 +798,8 @@ internal static class Acceptance
             // The other end of the session, which runs on this machine too.
             bool Session() => Ids(host).Except(hosts).Any(id => id != window);
             var connected = Until(40, Session);
+            // A second try has a window of its own.
+            window = Newest(program, windows);
             Thread.Sleep(5000);
             Type(window, string.Format(command, file));
             var written = Until(20, () => File.Exists(file) && new FileInfo(file).Length > 0) ? File.ReadAllText(file).Trim() : "nothing";
@@ -813,8 +811,7 @@ internal static class Acceptance
 
             Type(window, "exit");
             check("exit ends the session: " + label, Until(20, () => !Session()));
-            if (program == "powershell") StaysRemote(window, label);
-            else check("the window goes with the session: " + label, Until(20, () => !Ids(program).Contains(window)));
+            check("the window goes with the session: " + label, Until(20, () => !Ids(program).Contains(window)));
         }
     }
 
@@ -939,25 +936,19 @@ internal static class Acceptance
 
     private static void ChangingCommands(string target)
     {
-        foreach (var command in Toolbox.Commands.Where(c => c.ChangesSystem && c.CapturesOutput))
+        foreach (var command in Toolbox.Commands.Where(c => c.ChangesSystem && !c.NeedsElevation))
         {
             var result = Wait(Task.Run(() => CommandRunner.RunAsync(command.Plan(), CancellationToken.None)));
             Console.WriteLine($"  {command.Id}: exit {result.ExitCode}: {Head(result.Output)}");
             check("changing command " + command.Id, result.ExitCode == 0);
         }
 
-        // The real path: a separate administrator window that stays open with the result.
-        var plan = Toolbox.Command("DismCheck").Plan();
-        check("administrator window opens", Opened(() => { if (!CommandRunner.RunElevated(plan)) throw new InvalidOperationException("Declined"); },
-            _ => true, out var window));
-        Console.WriteLine("  administrator window: " + window);
-
-        // The long repairs run once, on the target; here only the way into the administrator window differs.
+        // The long repairs run once, on the target; here only the way to an administrator differs.
         foreach (var command in Toolbox.Commands.Where(c => c.NeedsElevation && c.Id is not ("SfcScan" or "DismRestore" or "DismCleanup" or "WinsockReset")))
         {
             var clock = Stopwatch.StartNew();
-            var (code, output) = Execute("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-                CommandRunner.ElevatedScript(command.Plan()) + "; if ($LASTEXITCODE) { exit $LASTEXITCODE }; if (!$?) { exit 1 }"]);
+            // These machines have no prompt for an administrator; everything else is the way that people take.
+            var (code, output) = Wait(Task.Run(() => ElevatedHost.RunAsync(command, OutputPanel.Budget(command, false), new Now(_ => { }), CancellationToken.None))) ?? new(-1, "declined");
             Console.WriteLine($"  {command.Id}: exit {code}, {clock.Elapsed.TotalSeconds:N0} s: {Head(output)}");
             // No ConfigMgr or Intune client here: those two can only show that the failure is reported.
             if (command.Id is "SccmMachinePolicy" or "RestartIntune") check($"{command.Id} reports a missing client", code != 0);

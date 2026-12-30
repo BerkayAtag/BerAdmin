@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -6,61 +7,118 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using BerAdmin.Core;
 
 namespace BerAdmin.Desktop.Views;
 
-/// <summary>One list from the connected computer, to search, sort and copy.</summary>
-public partial class ListPanel : UserControl
+/// <summary>One list from the connected computer, to search, sort and copy, with what can be done with its rows.</summary>
+public partial class ListPanel : UserControl, IToolPanel
 {
     private IConnectedComputer? computer;
     private TargetList? list;
-    private string tool = "";
+    private string name = "";
     private Listing? listing;
     private CancellationTokenSource? active;
-    public event Action? Closed;
+    /// <summary>The buttons and menu entries that depend on the chosen row.</summary>
+    private readonly List<(FrameworkElement Control, RowAction[] Actions)> choices = [];
 
     /// <summary>Which processes to end, asked with the chosen one and all of the same program. Replaced in checks, where nobody answers.</summary>
     internal Func<string, int, int[], string, int[]> AskEnd { get; set; }
+    /// <summary>Asks whether an action may go on and for what it needs. Null when the user has changed their mind.</summary>
+    internal Func<RowAction, ListRow, string, string, string?> AskAction { get; set; }
 
     public ListPanel()
     {
         InitializeComponent();
         AskEnd = (name, id, same, on) => EndWindow.Ask(Window.GetWindow(this), name, id, same, on);
+        AskAction = (action, row, name, on) => ActionWindow.Ask(Window.GetWindow(this), action, row, name, on);
         App.LanguageChanged += Render;
     }
 
     private static CultureInfo Culture => CultureInfo.GetCultureInfo(App.English ? "en-US" : "tr-TR");
-    private string Title => App.Text("Tool_" + tool);
+    private string Title => App.Text(name);
+    internal Listing? Read => listing;
 
-    /// <param name="tool">The tool whose place the list takes, which is what the user clicked.</param>
-    internal Task OpenAsync(IConnectedComputer computer, string tool, TargetList list)
+    /// <param name="name">The key of the heading, which is what the user clicked.</param>
+    internal Task OpenAsync(IConnectedComputer computer, string name, TargetList list)
     {
-        (this.computer, this.tool, this.list, listing) = (computer, tool, list, null);
-        Search.Text = "";
-        Hidden.IsChecked = false;
-        // Each list comes in an order of its own; the one chosen for the last list means nothing here.
-        Grid.Items.SortDescriptions.Clear();
+        (this.computer, this.name, this.list, listing) = (computer, name, list, null);
         var hidden = list == TargetLists.Applications ? "ShowHiddenApps" : list == TargetLists.ComputerPolicies || list == TargetLists.UserPolicies ? "ShowOverruled" : null;
         Hidden.Visibility = hidden is null ? Visibility.Collapsed : Visibility.Visible;
         if (hidden is not null) Hidden.SetResourceReference(ContentControl.ContentProperty, hidden);
         End.Visibility = EndItem.Visibility = list == TargetLists.Processes ? Visibility.Visible : Visibility.Collapsed;
+        if (Actions.Children.Count == 0) Offer(RowActions.For(list));
         Render();
         return ReadAsync();
     }
 
     public void Stop()
     {
+        App.LanguageChanged -= Render;
+        Halt();
+    }
+
+    private void Halt()
+    {
         active?.Cancel();
         active = null;
     }
 
+    /// <summary>A button and a menu entry for each action; those of one group share a button that opens a menu.</summary>
+    private void Offer(IReadOnlyList<RowAction> actions)
+    {
+        if (actions.Count == 0) return;
+        Actions.Visibility = Visibility.Visible;
+        if (actions.Any(a => !a.ForAll)) Menu.Items.Add(new Separator());
+        foreach (var group in actions.GroupBy(a => a.Group ?? a.Key))
+        {
+            var all = group.ToArray();
+            var button = Ui.Button("Act_" + group.Key, (sender, _) => Press((Button)sender, all));
+            button.Margin = new Thickness(0, 0, 8, 6);
+            button.Padding = new Thickness(12, 6, 12, 6);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(button, "Act_" + group.Key);
+            Actions.Children.Add(button);
+            choices.Add((button, all));
+            if (all[0].ForAll) continue;
+            var entry = Entry(group.Key, all);
+            if (all[0].Group is not null) foreach (var one in all) entry.Items.Add(Entry(one.Key, [one]));
+            Menu.Items.Add(entry);
+        }
+    }
+
+    private MenuItem Entry(string key, RowAction[] actions)
+    {
+        var entry = new MenuItem();
+        entry.SetResourceReference(HeaderedItemsControl.HeaderProperty, "Act_" + key);
+        if (key == actions[0].Key) entry.Click += async (_, _) => await ActAsync(actions[0]);
+        choices.Add((entry, actions));
+        return entry;
+    }
+
+    private async void Press(Button button, RowAction[] actions)
+    {
+        if (actions[0].Group is null) { await ActAsync(actions[0]); return; }
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
+        foreach (var action in actions)
+        {
+            var entry = new MenuItem { IsEnabled = Fits(action) };
+            entry.SetResourceReference(HeaderedItemsControl.HeaderProperty, "Act_" + action.Key);
+            entry.Click += async (_, _) => await ActAsync(action);
+            menu.Items.Add(entry);
+        }
+        menu.IsOpen = true;
+    }
+
+    private bool Fits(RowAction action) => active is null && listing is not null && (action.ForAll || Grid.SelectedItem is ListRow row && action.Fits(row));
+
     private async Task ReadAsync()
     {
         if (computer is not { } from || list is not { } wanted) return;
-        Stop();
+        var chosen = Grid.SelectedItem as ListRow;
+        Halt();
         using var run = new CancellationTokenSource();
         active = run;
         Reload.IsEnabled = Copy.IsEnabled = false;
@@ -74,6 +132,12 @@ public partial class ListPanel : UserControl
             if (active != run) return;
             listing = read;
             Render();
+            // The same entry stays chosen, whatever has become of it.
+            if (chosen is not null && Grid.Items.OfType<ListRow>().FirstOrDefault(r => Identity(wanted, r) == Identity(wanted, chosen)) is { } again)
+            {
+                Grid.SelectedItem = again;
+                Grid.ScrollIntoView(again);
+            }
             outcome = State.Text;
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested) { return; }
@@ -94,6 +158,10 @@ public partial class ListPanel : UserControl
         }
         App.Log.Add(new(DateTimeOffset.Now, Titles.On(Title, from), "", outcome, ""));
     }
+
+    private static string Identity(TargetList list, ListRow row) => string.Join('\n', list.Columns.Zip(row.Cells)
+        .Where(c => c.First.Key is "ItemName" or "ProcessId" or "DeviceId" or "TaskPath" or "SecurityId" or "SessionNumber" or "FileNumber" or "Thumbprint" or "RecordId" or "PolicyObjectId" or "RegistryKey" or "PolicyKey")
+        .Select(c => c.Second));
 
     private void Render()
     {
@@ -144,6 +212,7 @@ public partial class ListPanel : UserControl
     {
         Open.IsEnabled = Grid.SelectedItem is ListRow;
         End.IsEnabled = EndItem.IsEnabled = active is null && Open.IsEnabled;
+        foreach (var (control, actions) in choices) control.IsEnabled = actions.Any(Fits);
     }
 
     private void OpenClick(object sender, RoutedEventArgs e) => ShowDetails();
@@ -193,12 +262,6 @@ public partial class ListPanel : UserControl
     private void SayCopied(bool copied) => Copy.SetResourceReference(ContentControl.ContentProperty, copied ? "Copied" : "CopyFailed");
     private async void ReloadClick(object sender, RoutedEventArgs e) => await ReadAsync();
 
-    private void BackClick(object sender, RoutedEventArgs e)
-    {
-        Stop();
-        Closed?.Invoke();
-    }
-
     private void CopyClick(object sender, RoutedEventArgs e)
     {
         // Tabs between the columns, so the list lands in Excel as a table. In the order on the screen.
@@ -207,6 +270,55 @@ public partial class ListPanel : UserControl
         var rows = Grid.Items.OfType<ListRow>().Select(row => columns.Select(c => Convert.ToString(row[c.i], Culture) ?? "").ToArray());
         SayCopied(Ui.TryCopy(string.Join(Environment.NewLine, rows.Prepend(columns.Select(c => App.Text(c.column.Key)).ToArray())
             .Select(row => string.Join('\t', row.Select(cell => cell.ReplaceLineEndings(" ").Replace('\t', ' ')))))));
+    }
+
+    /// <summary>Does something with the chosen row, or with the computer as a whole, and reads the list again.</summary>
+    internal async Task ActAsync(RowAction action)
+    {
+        if (computer is not { } from || list is not { } of || !Fits(action)) return;
+        var row = action.ForAll ? new([]) : (ListRow)Grid.SelectedItem;
+        var what = action.ForAll ? from.Snapshot.ComputerName : Text(of.Columns[0], row[0]) is { Length: > 0 } first ? first : Text(of.Columns[1], row[1]);
+        var entered = "";
+        if (action.Asks || action.Input != ActionInput.None)
+        {
+            if (AskAction(action, row, what, from.Snapshot.ComputerName) is not { } answer) return;
+            entered = answer;
+        }
+        using var run = new CancellationTokenSource();
+        active = run;
+        Reload.IsEnabled = false;
+        Choosable();
+        State.Text = App.Text("OutcomeRunning");
+        string? problem = null;
+        try
+        {
+            if (action.Input == ActionInput.Password)
+            {
+                var user = Text(of.Columns.First(c => c.Key == "ItemName"), row[Array.FindIndex(of.Columns, c => c.Key == "ItemName")]);
+                await from.NativeAsync(server => { Native.SetPassword(server, user, entered); return true; }, run.Token);
+            }
+            else
+            {
+                var answer = await from.RunAsync(action.Script(row, entered), TimeSpan.FromMinutes(5), run.Token);
+                if (answer.Exit != 0) problem = action.Refusal != 0 && answer.Exit == action.Refusal ? App.Text("Act_" + action.Key + "_Refused") : string.Format(App.Text("ActionFailed"), answer.Exit, answer.Text);
+            }
+        }
+        catch (OperationCanceledException) when (run.IsCancellationRequested) { return; }
+        catch (Exception error) when (ConnectedComputerExtensions.IsExpected(error)) { problem = ConnectedComputerExtensions.Explain(error); }
+        finally
+        {
+            if (active == run)
+            {
+                active = null;
+                Reload.IsEnabled = true;
+                Choosable();
+            }
+        }
+        var outcome = problem ?? App.Text("Act_" + action.Key) + ": " + App.Text("OutcomeDone");
+        App.Log.Add(new(DateTimeOffset.Now, Titles.On(App.Text("Act_" + action.Key), from),
+            what + (action.Input is ActionInput.Account or ActionInput.Choice ? ": " + entered : ""), outcome, ""));
+        if (problem is null) await ReadAsync();
+        if (active is null) State.Text = problem ?? outcome + " " + State.Text;
     }
 
     private async void EndClick(object sender, RoutedEventArgs e) => await EndAsync();

@@ -163,6 +163,24 @@ internal sealed class RemoteComputer : IConnectedComputer
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException(); }
     }
 
+    public async Task<T> NativeAsync<T>(Func<string?, T> work, CancellationToken cancellation)
+    {
+        await TargetResolver.VerifyAsync(Endpoint, cancellation);
+        return await Native.RunAsync(token, () => work(Endpoint.Fqdn), cancellation);
+    }
+
+    public async Task<ITerminal> TerminalAsync(HandoffKind kind, int columns, int rows, CancellationToken cancellation)
+    {
+        await TargetResolver.VerifyAsync(Endpoint, cancellation);
+        return await launcher.TerminalAsync(kind, Endpoint.Fqdn, columns, rows, cancellation);
+    }
+
+    public void HandSignIn(Action<string, string, string> to)
+    {
+        try { signIn?.Hand(to); }
+        catch (CryptographicException e) { throw new RemoteFailure("AccountsUnreadable", e.HResult & 0xffff, e.Message); }
+    }
+
     public async Task OpenAsync(HandoffKind kind, Action<string> later, CancellationToken cancellation)
     {
         if (kind == HandoffKind.Registry)
@@ -175,14 +193,16 @@ internal sealed class RemoteComputer : IConnectedComputer
 
     private async Task<RemoteAnswer> OverPsExecAsync(string body, bool unicode, bool progress, bool system, Action<string>? feed, CancellationToken cancellation)
     {
-        var (answer, failure, begun) = await OnceOverPsExecAsync(body, unicode, progress, system, feed, cancellation);
-        if (failure is null) return answer;
-        // A command that has begun is never run twice.
-        var pause = RemoteShell.Pause(failure.Code);
-        if (begun || pause == 0) throw failure;
-        await Task.Delay(TimeSpan.FromSeconds(pause), cancellation);
-        (answer, failure, _) = await OnceOverPsExecAsync(body, unicode, progress, system, feed, cancellation);
-        return failure is null ? answer : throw failure;
+        // Several windows can ask at the same time, and each of them can meet the end of another one's work.
+        for (var tries = 1; ; tries++)
+        {
+            var (answer, failure, begun) = await OnceOverPsExecAsync(body, unicode, progress, system, feed, cancellation);
+            if (failure is null) return answer;
+            // A command that has begun is never run twice.
+            var pause = RemoteShell.Pause(failure.Code);
+            if (begun || pause == 0 || tries == (pause > 5 ? 2 : 5)) throw failure;
+            await Task.Delay(TimeSpan.FromSeconds(pause) + TimeSpan.FromMilliseconds(Random.Shared.Next(700)), cancellation);
+        }
     }
 
     /// <returns>With a failure, whether the command may have begun on the target.</returns>

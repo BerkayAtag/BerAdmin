@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using BerAdmin.Core;
+
+namespace BerAdmin.Desktop.Views;
+
+/// <summary>Part of a tool's window that works through the connection.</summary>
+internal interface IToolPanel
+{
+    /// <summary>For good: the window is closing.</summary>
+    void Stop();
+}
+
+/// <summary>One tool in a window of its own. A tool of several parts lists them on the left, as Computer Management does.</summary>
+public partial class ToolWindow : Window
+{
+    private readonly IConnectedComputer computer;
+    private readonly TargetTool tool;
+    private readonly Launch launch;
+    private readonly Dictionary<ToolView, UserControl> panels = [];
+
+    internal ToolWindow(IConnectedComputer computer, TargetTool tool)
+    {
+        (this.computer, this.tool) = (computer, tool);
+        InitializeComponent();
+        Bar.Attach(computer);
+        launch = new(Bar.Note);
+        AutomationProperties.SetAutomationId(this, "Window_" + tool.Id);
+        if (computer.IsHere ? Toolbox.Tools.Any(t => t.Id == tool.Id) : tool.Console is not null)
+            Native = Bar.Add("OpenNative", async () => await OpenNativeAsync());
+        if (tool.Views.Length > 1)
+        {
+            Side.Visibility = Visibility.Visible;
+            foreach (var view in tool.Views)
+            {
+                var choice = new RadioButton { GroupName = "Views", Tag = Sign(view) };
+                choice.SetResourceReference(StyleProperty, "Nav");
+                choice.SetResourceReference(ContentControl.ContentProperty, view.Name);
+                AutomationProperties.SetAutomationId(choice, "View_" + (view.List ?? view.Panel.ToString()));
+                choice.Checked += (_, _) => _ = ShowAsync(view);
+                Choices.Children.Add(choice);
+            }
+        }
+        App.LanguageChanged += Render;
+        Render();
+        SourceInitialized += (_, _) => Ui.TitleBar(this);
+        Loaded += (_, _) => { if (Current is null) Ready = tool.Views.Length > 1 ? Choose(tool.Views[0]) : ShowAsync(tool.Views[0]); };
+        Closed += (_, _) =>
+        {
+            App.LanguageChanged -= Render;
+            launch.Stop();
+            Bar.Detach();
+            foreach (var panel in panels.Values) ((IToolPanel)panel).Stop();
+        };
+    }
+
+    internal TargetTool Tool => tool;
+    /// <summary>What the window shows now.</summary>
+    internal UserControl? Current { get; private set; }
+    /// <summary>For checks: the first part has been read.</summary>
+    internal Task Ready { get; private set; } = Task.CompletedTask;
+    internal Button? Native { get; }
+
+    private void Render() => Title = App.Text("Tool_" + tool.Id) + " · " + Titles.Name(computer);
+
+    private Task reading = Task.CompletedTask;
+
+    /// <summary>Shows a part, as a click on its name does.</summary>
+    internal Task Choose(ToolView view)
+    {
+        ((RadioButton)Choices.Children[Array.IndexOf(tool.Views, view)]).IsChecked = true;
+        return reading;
+    }
+
+    private Task ShowAsync(ToolView view)
+    {
+        var fresh = !panels.TryGetValue(view, out var panel);
+        if (fresh)
+        {
+            panel = panels[view] = view.Panel switch
+            {
+                ToolPanel.Files => new FilesPanel(), ToolPanel.Resources => new ResourcePanel(), ToolPanel.Events => new EventsPanel(),
+                ToolPanel.Registry => new RegistryPanel(), _ => new ListPanel()
+            };
+            Place.Children.Add(panel);
+        }
+        Current = panel;
+        foreach (UIElement one in Place.Children) one.Visibility = one == panel ? Visibility.Visible : Visibility.Collapsed;
+        // What was read once stays until somebody asks for it again.
+        return reading = !fresh ? Task.CompletedTask : panel switch
+        {
+            ListPanel list => list.OpenAsync(computer, view.Name, TargetLists.Get(view.List!)),
+            FilesPanel files => files.OpenAsync(computer),
+            ResourcePanel usage => usage.Open(computer),
+            EventsPanel events => events.OpenAsync(computer),
+            RegistryPanel registry => registry.OpenAsync(computer),
+            _ => Task.CompletedTask
+        };
+    }
+
+    private static string Sign(ToolView view) => view.Panel switch
+    {
+        ToolPanel.Events => "\uE7BA", ToolPanel.Resources => "\uE9D9",
+        _ => view.List switch
+        {
+            "Tasks" => "\uE823", "Shares" => "\uE8F0", "ShareSessions" => "\uE77B", "OpenFiles" => "\uE8E5", "Users" => "\uE77B", "Groups" => "\uE716", "Devices" => "\uE772",
+            "Disks" => "\uEDA2", "Services" => "\uE713", "System" => "\uE946", "Memory" => "\uE950", "Displays" => "\uE7F4", "Adapters" => "\uE968", "Printers" => "\uE749",
+            "Drivers" => "\uE964", "Processes" => "\uE9D9", "Startup" => "\uE768", "Variables" => "\uE943", "Updates" => "\uE895", "UserPolicies" => "\uE77B", "PolicyObjects" => "\uE8F1",
+            _ => "\uE8A5"
+        }
+    };
+
+    /// <summary>Windows' own window for the same work, for what this one does not do.</summary>
+    internal async Task OpenNativeAsync()
+    {
+        var name = App.Text("Tool_" + tool.Id);
+        if (!computer.IsHere) { await launch.RunAsync(computer, tool.Console!.Value, name); return; }
+        LaunchHere(Toolbox.Tools.First(t => t.Id == tool.Id), name, text => Bar.Say(text));
+    }
+
+    internal static void LaunchHere(LocalTool own, string name, Action<string> say)
+    {
+        string outcome;
+        try
+        {
+            CommandRunner.Open(own);
+            outcome = App.Text("ClientStarted");
+        }
+        catch (Win32Exception e)
+        {
+            // Some editions do not include every console (for example Group Policy on Home).
+            outcome = e.NativeErrorCode == 1223 ? App.Text("OutcomeCanceled") : LocalPolicy.Refuses(e) ? LocalPolicy.Failure(e, own.Program).Text : App.Text("ClientFailed");
+        }
+        say(name + ": " + outcome);
+        App.Log.Add(new(DateTimeOffset.Now, name, own.Argument ?? own.Program, outcome, ""));
+    }
+}

@@ -50,8 +50,84 @@ internal static class FakeAnswers
             ["Computer", Name], ["Domain / workgroup", "atolye.example"], ["Domain member", "True"], ["Signed-in user", @"ATOLYE\ayse.yilmaz"], ["Windows", "Microsoft Windows 11 Pro 24H2"], ["Build", "26100.7462"],
             ["Manufacturer", "Dell Inc."], ["Model", "Latitude 5450"], ["Serial number", "7QK2M14"], ["Processor", "Intel(R) Core(TM) Ultra 7 155U"], ["Memory (GB)", "16"]
         ],
+        "Services" =>
+        [
+            ["DHCP Client", "Dhcp", "Running", "Auto", @"NT Authority\LocalService", "1588", "Registers and updates IP addresses and DNS records for this computer.", @"C:\Windows\system32\svchost.exe -k LocalServiceNetworkRestricted -p", "Share Process", "False", "0"],
+            ["Print Spooler", "Spooler", "Running", "Auto", "LocalSystem", "3140", "This service spools print jobs and handles interaction with the printer.", @"C:\Windows\System32\spoolsv.exe", "Own Process", "False", "0"],
+            ["Remote Registry", "RemoteRegistry", "Stopped", "Disabled", @"NT AUTHORITY\LocalService", "0", "Enables remote users to modify registry settings on this computer.", @"C:\Windows\system32\svchost.exe -k localService -p", "Share Process", "False", "1077"],
+            ["Server", "LanmanServer", "Running", "Auto", "LocalSystem", "2904", "Supports file, print, and named-pipe sharing over the network for this computer.", @"C:\Windows\System32\svchost.exe -k smbsvcs -p", "Share Process", "False", "0"],
+            ["Windows Time", "W32Time", "Stopped", "Manual", @"NT AUTHORITY\LocalService", "0", "Maintains date and time synchronization.", @"C:\Windows\system32\svchost.exe -k LocalService", "Share Process", "False", "0"],
+            ["Windows Update", "wuauserv", "Stopped", "Manual", "LocalSystem", "0", "Enables the detection, download, and installation of updates for Windows and other programs.", @"C:\Windows\system32\svchost.exe -k netsvcs -p", "Share Process", "False", "0"]
+        ],
+        "Tasks" =>
+        [
+            ["Yedek al", @"\Atölye", "Ready", "2026-12-28 18:00", "2026-12-29 18:00", "0x0", "SYSTEM", @"C:\Kurulum\yedek.cmd", "Daily 2026-01-05T18:00:00", "Belgeleri D sürücüsüne yedekler.", @"ATOLYE\destek.admin", "Highest", "0"],
+            ["ScheduledDefrag", @"\Microsoft\Windows\Defrag", "Ready", "2026-12-24 03:12", "", "0x0", "SYSTEM", @"%windir%\system32\defrag.exe -c -h -o", "", "This task optimizes local storage drives.", "Microsoft Corporation", "Highest", "0"],
+            ["Backup Scan", @"\Microsoft\Windows\UpdateOrchestrator", "Running", "2026-12-28 09:00", "2026-12-29 09:00", "0x41301", "SYSTEM", @"%systemroot%\system32\usoclient.exe StartScan", "Daily 2026-12-01T09:00:00", "", "Microsoft Corporation", "Limited", "0"],
+            ["ProgramDataUpdater", @"\Microsoft\Windows\Application Experience", "Disabled", "", "", "0x41303", "SYSTEM", @"%windir%\system32\compattelrunner.exe", "", "", "Microsoft Corporation", "Limited", "0"]
+        ],
+        "Firewall" =>
+        [
+            ["File and Printer Sharing (SMB-In)", "In", "Allow", "True", "TCP", "445", "*", "Domain, Private", "System", "Inbound rule for File and Printer Sharing.", "*", "*", "", "All", "File and Printer Sharing"],
+            ["Atölye Kamera", "In", "Allow", "True", "TCP", "8554", "10.20.0.0/255.255.0.0", "Domain", @"C:\Program Files\Kamera\kamera.exe", "", "*", "*", "", "All", ""],
+            ["Core Networking - DNS (UDP-Out)", "Out", "Allow", "True", "UDP", "*", "*", "Domain, Private, Public", @"C:\Windows\system32\svchost.exe", "", "53", "*", "dnscache", "All", "Core Networking"],
+            ["Remote Desktop - User Mode (TCP-In)", "In", "Allow", "False", "TCP", "3389", "*", "Domain, Private, Public", @"C:\Windows\system32\svchost.exe", "", "*", "*", "termservice", "All", "Remote Desktop"]
+        ],
+        "EventLogs" =>
+        [
+            ["Application", "18422", "2026-12-28 15:41", "20.1", "20", "Circular", "True", @"%SystemRoot%\System32\Winevt\Logs\Application.evtx"],
+            ["Microsoft-Windows-PrintService/Admin", "14", "2026-12-22 14:12", "1", "1", "Circular", "True", @"%SystemRoot%\System32\Winevt\Logs\Microsoft-Windows-PrintService%4Admin.evtx"],
+            ["Microsoft-Windows-TaskScheduler/Maintenance", "61", "2026-12-28 03:10", "1", "10", "Circular", "True", @"%SystemRoot%\System32\Winevt\Logs\Microsoft-Windows-TaskScheduler%4Maintenance.evtx"],
+            ["Security", "31204", "2026-12-28 15:43", "20.1", "20", "Circular", "True", @"%SystemRoot%\System32\Winevt\Logs\Security.evtx"],
+            ["System", "24031", "2026-12-28 15:43", "20.1", "20", "Circular", "True", @"%SystemRoot%\System32\Winevt\Logs\System.evtx"]
+        ],
+        "Users" =>
+        [
+            ["Administrator", "", "False", "False", "", "2026-04-02 10:20", "", "Built-in account for administering the computer/domain", "", "True", "True", "Local", "S-1-5-21-1004336348-1177238915-682003330-500"],
+            ["atolye.yerel", "Atölye yerel yönetici", "True", "False", "2026-12-21 09:04", "2026-10-01 08:00", "", "Etki alanına ulaşılamadığında", "", "True", "True", "Local", "S-1-5-21-1004336348-1177238915-682003330-1001"],
+            ["kiosk", "Danışma ekranı", "True", "True", "2026-12-28 08:11", "2026-06-15 13:30", "2027-03-15 13:30", "", "", "True", "False", "Local", "S-1-5-21-1004336348-1177238915-682003330-1002"],
+            ["Guest", "", "False", "False", "", "", "", "Built-in account for guest access to the computer/domain", "", "False", "False", "Local", "S-1-5-21-1004336348-1177238915-682003330-501"]
+        ],
+        "Groups" =>
+        [
+            ["Administrators", "3", @"PC-0427\Administrator, PC-0427\atolye.yerel, ATOLYE\Destek", "Administrators have complete and unrestricted access to the computer/domain", "S-1-5-32-544"],
+            ["Guests", "1", @"PC-0427\Guest", "Guests have the same access as members of the Users group by default", "S-1-5-32-546"],
+            ["Remote Desktop Users", "0", "", "Members in this group are granted the right to logon remotely", "S-1-5-32-555"],
+            ["Users", "2", @"NT AUTHORITY\Authenticated Users, ATOLYE\Domain Users", "Users are prevented from making accidental or intentional system-wide changes", "S-1-5-32-545"]
+        ],
+        "Shares" =>
+        [
+            ["ADMIN$", @"C:\Windows", "Remote Admin", "1", "", "Special", "Manual", "Unrestricted", "False"],
+            ["C$", @"C:\", "Default share", "0", "", "Special", "Manual", "Unrestricted", "False"],
+            ["Tarama", @"D:\Tarama", "Tarayıcının klasörü", "2", @"ATOLYE\Domain Users: Change", "FileSystemDirectory", "Manual", "AccessBased", "False"]
+        ],
+        "ShareSessions" => [[@"ATOLYE\mehmet.kaya", @"\\10.20.4.31", "2", "5400", "35", "3.1.1", "1443109013"], [@"ATOLYE\destek.admin", @"\\10.20.1.8", "1", "60", "0", "3.1.1", "1443109045"]],
+        "OpenFiles" => [[@"D:\Tarama\2026-12\fatura-1187.pdf", @"ATOLYE\mehmet.kaya", @"\\10.20.4.31", "0", @"2026-12\fatura-1187.pdf", "1744830465", "1443109013"]],
+        "Memory" => [["DIMM A", "16", "DDR5", "5600", "SK Hynix", "HMCG78AGBSA092N", "2B7C10D9", "BANK 0", "SODIMM", "5600"]],
+        "Displays" => [["Intel(R) Graphics", "1920 x 1200, 60 Hz", "32.0.101.8250", "2025-10-30", "OK", @"PCI\VEN_8086&DEV_7D45&SUBSYS_0C7E1028&REV_08\3&11583659&0&10", "Intel Corporation", "oem8.inf"]],
+        "Printers" =>
+        [
+            [@"\\srv-yazici\Kat2-Renkli", "HP Color LaserJet MFP M480 PCL-6", @"\\srv-yazici\Kat2-Renkli", "1", "True", "False", "False", "", "2. kat", ""],
+            ["Microsoft Print to PDF", "Microsoft Print To PDF", "PORTPROMPT:", "0", "False", "False", "False", "", "", ""]
+        ],
         _ => Enumerable.Range(1, 3).Select(row => list.Columns.Select(c => c.Number ? (row * 7).ToString() : c.Key + " " + row).ToArray()).ToArray()
     };
+
+    /// <summary>The entries that a filter for errors, for everything or for refused sign-ins finds.</summary>
+    internal static string Events(string body)
+    {
+        var log = body.Split("LogName = '")[1].Split('\'')[0];
+        string[][] rows = body.Contains("Keywords = 4503") ? [["2026-12-28 08:35", "Audit failure", "4625", "Microsoft-Windows-Security-Auditing", "An account failed to log on. Account Name: kiosk", "An account failed to log on.\r\n\r\nAccount Name: kiosk\r\nFailure Reason: Unknown user name or bad password.", "Logon", "", "31011", "868", log]]
+            : log == "System" ?
+            [
+                ["2026-12-28 14:02", "Error", "7031", "Service Control Manager", "The Print Spooler service terminated unexpectedly. It has done this 1 time(s).", "The Print Spooler service terminated unexpectedly.  It has done this 1 time(s).\r\nThe following corrective action will be taken in 5000 milliseconds: Restart the service.", "", "", "24011", "844", log],
+                ["2026-12-28 08:36", "Warning", "1014", "Microsoft-Windows-DNS-Client", "Name resolution for the name wpad.atolye.example timed out after none of the configured DNS servers responded.", "Name resolution for the name wpad.atolye.example timed out after none of the configured DNS servers responded. Client PID 1588.", "", @"NT AUTHORITY\NETWORK SERVICE", "23980", "1588", log],
+                ["2026-12-27 17:50", "Error", "10016", "Microsoft-Windows-DistributedCOM", "The application-specific permission settings do not grant Local Activation permission for the COM Server application.", "The application-specific permission settings do not grant Local Activation permission for the COM Server application.", "", @"NT AUTHORITY\LOCAL SERVICE", "23902", "1100", log],
+                ["2026-12-26 09:14", "Critical", "41", "Microsoft-Windows-Kernel-Power", "The system has rebooted without cleanly shutting down first.", "The system has rebooted without cleanly shutting down first. This error could be caused if the system stopped responding, crashed, or lost power unexpectedly.", "(63)", @"NT AUTHORITY\SYSTEM", "23611", "4", log]
+            ]
+            : [["2026-12-28 10:21", "Error", "1000", "Application Error", "Faulting application name: OUTLOOK.EXE", "Faulting application name: OUTLOOK.EXE, version: 16.0.19426.20170", "Application Crashing Events", "", "18390", "7044", log]];
+        return JsonSerializer.Serialize(new { Machine = Name, Rows = rows });
+    }
 
     private static string Applications()
     {
