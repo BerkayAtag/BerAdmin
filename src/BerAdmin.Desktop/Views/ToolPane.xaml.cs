@@ -70,7 +70,11 @@ public partial class ToolPane : Pane
     /// <summary>In the main window the bar already says what a tool of one part shows.</summary>
     private void Head()
     {
-        if (Current is ListPanel list) list.Heading.Visibility = Where == PanePlace.Page && tool.Views.Length == 1 ? Visibility.Collapsed : Visibility.Visible;
+        var said = Where == PanePlace.Page && tool.Views.Length == 1;
+        var heading = Current switch { ListPanel list => list.Heading, EventsPanel events => events.List.Heading, FilesPanel files => files.Heading, ResourcePanel usage => usage.Heading, _ => null };
+        if (heading is not null) heading.Visibility = said ? Visibility.Collapsed : Visibility.Visible;
+        // The drives take the place of the name.
+        if (Current is FilesPanel { Drives: var drives }) { DockPanel.SetDock(drives, said ? Dock.Left : Dock.Right); drives.Margin = new Thickness(said ? -8 : 0, 0, 0, 0); }
     }
 
     internal TargetTool Tool => tool;

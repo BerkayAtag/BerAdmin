@@ -53,6 +53,7 @@ internal static partial class Program
                 !window.Tools.IsVisible && window.Session.IsVisible && window.NavTools.IsChecked == true);
             Check("says what it is, with a way back and a way out: " + tool.Id, opened.Bar.Heading is { IsVisible: true } heading && heading.Text == App.Text("Tool_" + tool.Id) && opened.Bar.Back.IsVisible &&
                 opened.Bar.Move is { IsVisible: true } move && move.ActualWidth == move.ActualHeight && (string)move.ToolTip == App.Text("TakeOut") && !opened.Bar.Computer.IsVisible);
+            Check("says its name once: " + tool.Id, tool.Views.Length > 1 || Find<TextBlock>(opened).Count(t => t.IsVisible && t.Text == App.Text("Tool_" + tool.Id)) == 1);
             Press(opened.Bar.Back);
             Pump(50);
             Check("going back leads to the tools: " + tool.Id, opened.IsClosed && window.Front is null && window.Tools.IsVisible && desk.Panes.Count == others);
