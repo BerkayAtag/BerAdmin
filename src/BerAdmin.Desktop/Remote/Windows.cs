@@ -51,6 +51,9 @@ internal sealed class NetworkSignIn(string? domain, string user, Func<string> pa
     public SafeAccessTokenHandle Token() =>
         LogonUser(user, domain, password(), NewCredentials, WinNt50, out var token) ? token : throw new Win32Exception();
 
+    /// <summary>For the Remote Desktop control, which signs in by itself. It keeps the password encrypted in its own memory.</summary>
+    public void Hand(Action<string, string, string> to) => to(domain ?? "", user, password());
+
     /// <summary>Remote Desktop takes a saved credential. This one lasts until it is taken back or the Windows session ends.</summary>
     /// <returns>Takes it back: what was saved for the same computer before is there again.</returns>
     public Action Save(string target)

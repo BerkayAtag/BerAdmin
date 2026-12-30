@@ -102,8 +102,11 @@ internal sealed class WindowsClientLauncher(NetworkSignIn? signIn, string? psExe
         return start;
     }
 
-    /// <summary>Opens the window by starting the program that holds the connection; no shell of this computer takes part.</summary>
-    private Process Shell(HandoffKind kind, string name)
+    /// <summary>
+    /// The programs that hold a connection to the target, the better one first; no shell of this computer takes part. The
+    /// second is for a computer whose policy forbids the first.
+    /// </summary>
+    private ProcessStartInfo[] Shells(HandoffKind kind, string name)
     {
         // A console program that an app without a console starts gets a window of its own.
         ProcessStartInfo Program(string path) => new(path) { UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory };
@@ -111,21 +114,43 @@ internal sealed class WindowsClientLauncher(NetworkSignIn? signIn, string? psExe
         {
             var through = Program(psExec);
             through.Arguments = RemoteShell.ThroughPsExec(kind, name);
-            return LocalPolicy.Start(through, signIn);
-        }
-        if (kind == HandoffKind.PowerShell && !WithoutPowerShell)
-        {
-            var session = Program(CommandRunner.ProgramPath("powershell.exe"));
-            session.Environment.Remove("PSModulePath");
-            // The script is longer than the command line that Windows accepts together with an account.
-            session.Environment["BERADMIN_RUN"] = RemoteShell.Session(name, https, App.Text("ShellClosed"));
-            foreach (var option in new[] { "-NoLogo", "-NoProfile", "-NoExit", "-Command", ". ([scriptblock]::Create($env:BERADMIN_RUN))" }) session.ArgumentList.Add(option);
-            try { return LocalPolicy.Start(session, signIn); }
-            catch (RemoteFailure e) when (e.Key == "LocalBlocked") { /* The target's PowerShell opens without this computer's. */ }
+            return [through];
         }
         var remote = Program(CommandRunner.ProgramPath("winrs.exe"));
         remote.Arguments = RemoteShell.ThroughWinRm(kind, name, https);
-        return LocalPolicy.Start(remote, signIn);
+        if (kind != HandoffKind.PowerShell || WithoutPowerShell) return [remote];
+        var session = Program(CommandRunner.ProgramPath("powershell.exe"));
+        session.Environment.Remove("PSModulePath");
+        // The script is longer than the command line that Windows accepts together with an account.
+        session.Environment["BERADMIN_RUN"] = RemoteShell.Session(name, https, App.Text("ShellClosed"));
+        session.Arguments = "-NoLogo -NoProfile -NoExit -Command \". ([scriptblock]::Create($env:BERADMIN_RUN))\"";
+        return [session, remote];
+    }
+
+    private Process Shell(HandoffKind kind, string name)
+    {
+        var programs = Shells(kind, name);
+        try { return LocalPolicy.Start(programs[0], signIn); }
+        catch (RemoteFailure e) when (e.Key == "LocalBlocked" && programs.Length > 1) { return LocalPolicy.Start(programs[1], signIn); }
+    }
+
+    /// <summary>The same connection for a window of BerAdmin. See <see cref="TerminalHost"/>.</summary>
+    public async Task<ITerminal> TerminalAsync(HandoffKind kind, string name, int columns, int rows, CancellationToken cancellation)
+    {
+        RemoteFailure? blocked = null;
+        try
+        {
+            foreach (var program in Shells(kind, name))
+                // Where a policy forbids the program to the user who sits here, the account may still use it.
+                foreach (var here in signIn is null ? new[] { false } : [false, true])
+                    try { return await Terminal.OpenAsync(() => LocalPolicy.Start(TerminalHost.Start(program, columns, rows), signIn, here), cancellation); }
+                    catch (Win32Exception e) when (LocalPolicy.Refuses(e)) { blocked ??= LocalPolicy.Failure(e, program.FileName); }
+                    // The account cannot sign in here or cannot read the program. What the policy said is the reason then.
+                    catch (Exception e) when (here && blocked is not null && (e is Win32Exception or RemoteFailure or TimeoutException)) { }
+        }
+        catch (CryptographicException e) { throw new RemoteFailure("AccountsUnreadable", e.HResult & 0xffff, e.Message); }
+        catch (Win32Exception e) { throw new RemoteFailure("RemoteFailed", e.NativeErrorCode, e.Message); }
+        throw blocked!;
     }
 
     /// <summary>

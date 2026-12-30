@@ -1,13 +1,12 @@
 <UserControl x:Class="BerAdmin.Desktop.Views.SessionBar" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Border Style="{StaticResource Panel}" Padding="16,10" Margin="0,0,10,16">
-    <StackPanel>
       <DockPanel>
         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
           <StackPanel x:Name="Remote" Orientation="Horizontal">
-            <Button x:Name="PowerShell" Content="PowerShell" ToolTip="{DynamicResource ShellHelp}" Click="OpenClick" Margin="0,0,8,0" Padding="12,5"/>
-            <Button x:Name="CommandPrompt" Content="CMD" ToolTip="{DynamicResource ShellHelp}" Click="OpenClick" Margin="0,0,8,0" Padding="12,5"/>
+            <Button x:Name="PowerShell" Content="PowerShell" ToolTip="{DynamicResource ShellHelp}" Click="ShellClick" Margin="0,0,8,0" Padding="12,5"/>
+            <Button x:Name="CommandPrompt" Content="CMD" ToolTip="{DynamicResource ShellHelp}" Click="ShellClick" Margin="0,0,8,0" Padding="12,5"/>
             <Button x:Name="Files" Content="{DynamicResource Tool_Files}" ToolTip="{DynamicResource Tool_Files_Desc}" Click="FilesClick" Margin="0,0,8,0" Padding="12,5"/>
-            <Button x:Name="Rdp" Content="{DynamicResource RdpClient}" Click="OpenClick" Margin="0,0,8,0" Padding="12,5"/>
+            <Button x:Name="Rdp" Content="{DynamicResource RdpClient}" ToolTip="{DynamicResource RdpHelp}" Click="DesktopClick" Margin="0,0,8,0" Padding="12,5"/>
           </StackPanel>
           <Button x:Name="Close" Click="CloseClick" Padding="12,5"/>
         </WrapPanel>
@@ -17,7 +16,5 @@
           <TextBlock x:Name="Details" Style="{StaticResource Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
       </DockPanel>
-      <TextBlock x:Name="Note" Style="{StaticResource Caption}" Margin="22,6,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
-    </StackPanel>
   </Border>
 </UserControl>

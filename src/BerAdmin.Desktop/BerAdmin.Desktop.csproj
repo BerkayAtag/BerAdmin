@@ -3,6 +3,11 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- Only for the Remote Desktop control, which Windows offers in this form. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WPF reads its display settings from the manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <StartupObject>BerAdmin.Desktop.Program</StartupObject>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationIcon>BerAdmin.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

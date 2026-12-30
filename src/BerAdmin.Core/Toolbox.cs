@@ -12,9 +12,6 @@ public sealed record ReadyCommand(string Id, CommandCategory Category, string Pr
     /// <summary>BerAdmin's own. See <see cref="PortTest"/>.</summary>
     public bool IsPortTest => Program == PortTest.Name;
 
-    /// <summary>Output is captured in the app; elevated commands open their own window instead.</summary>
-    public bool CapturesOutput => !NeedsElevation;
-
     /// <summary>Kerberos and DNS tools need the name; network probes get the checked address.</summary>
     public bool KeepsTargetName { get; init; }
 

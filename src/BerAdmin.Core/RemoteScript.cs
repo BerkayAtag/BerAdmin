@@ -76,6 +76,7 @@ public static partial class RemoteScript
     }
 
     /// <summary>The line that carries the exit code, not something the command has printed.</summary>
+    public static string EndLine(int exit) => End + exit.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public static bool IsEnd(string line) => line.StartsWith(End, StringComparison.Ordinal);
 
     /// <summary>Reads an answer, finished or not.</summary>

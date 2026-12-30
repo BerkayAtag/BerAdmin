@@ -9,31 +9,23 @@ namespace BerAdmin.Desktop.Views;
 /// <summary>Says which computer the pages below work on, and as whom. The windows an administrator needs most open here.</summary>
 public partial class SessionBar : UserControl
 {
-    private readonly Launch launch;
+    private Desk? desk;
     private IConnectedComputer? computer;
     public event Action? CloseRequested;
-    public event Action? FilesRequested;
 
     public SessionBar()
     {
         InitializeComponent();
-        launch = new(Note);
         App.LanguageChanged += Render;
     }
 
-    internal void Attach(IConnectedComputer? next)
+    internal void Attach(Desk next)
     {
-        computer = next;
-        Note.Visibility = Visibility.Collapsed;
-        Remote.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
-        Close.SetResourceReference(ContentControl.ContentProperty, next is null ? "SessionLeave" : "SessionDisconnect");
+        (desk, computer) = (next, next.Target);
+        Remote.Visibility = computer is null ? Visibility.Collapsed : Visibility.Visible;
+        Close.SetResourceReference(ContentControl.ContentProperty, computer is null ? "SessionLeave" : "SessionDisconnect");
         Render();
     }
-
-    public void Stop() => launch.Stop();
-
-    /// <summary>The last message belongs to the page on which it appeared.</summary>
-    public void ClearNote() => Note.Visibility = Visibility.Collapsed;
 
     private void Render()
     {
@@ -43,26 +35,17 @@ public partial class SessionBar : UserControl
             Details.Text = App.Text("SessionLocal");
             return;
         }
-        var reported = computer.Snapshot.ComputerName;
-        var typed = computer.Endpoint.Fqdn;
-        // An address book that is out of date leads to another computer; both names are shown then.
-        Computer.Text = typed.Split('.')[0].Equals(reported, StringComparison.OrdinalIgnoreCase) || typed == computer.Endpoint.Address.ToString()
-            ? reported : reported + "  (" + typed + ")";
+        Computer.Text = Titles.Name(computer);
         Details.Text = string.Format(App.Text("SessionDetails"), computer.Endpoint.Address, computer.AccountName, computer.Route);
     }
 
-    private async void OpenClick(object sender, RoutedEventArgs e)
-    {
-        if (computer is null) return;
-        var kind = Enum.Parse<HandoffKind>(((Button)sender).Name);
-        await launch.RunAsync(computer, kind, (string)((Button)sender).Content);
-    }
-
-    private void FilesClick(object sender, RoutedEventArgs e) => FilesRequested?.Invoke();
+    private void ShellClick(object sender, RoutedEventArgs e) => desk?.OpenTerminal(Enum.Parse<HandoffKind>(((Button)sender).Name));
+    private void DesktopClick(object sender, RoutedEventArgs e) => desk?.OpenDesktop();
+    private void FilesClick(object sender, RoutedEventArgs e) => desk?.Open(Toolbox.TargetTool("Files"));
     private void CloseClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
 }
 
-/// <summary>Opens a window for the connected computer, says how that went and keeps the record.</summary>
+/// <summary>Opens one of Windows' own windows for the connected computer, says how that went and keeps the record.</summary>
 internal sealed class Launch(TextBlock note)
 {
     private CancellationTokenSource? active;
@@ -120,6 +103,16 @@ internal sealed class Launch(TextBlock note)
 
 internal static class Titles
 {
+    /// <summary>The name of a computer the way it reports it, and the one it was reached under when that is another one.</summary>
+    public static string Name(IConnectedComputer computer)
+    {
+        var reported = computer.Snapshot.ComputerName;
+        var typed = computer.Endpoint.Fqdn;
+        // An address book that is out of date leads to another computer; both names are shown then.
+        return typed.Split('.')[0].Equals(reported, StringComparison.OrdinalIgnoreCase) || typed == computer.Endpoint.Address.ToString()
+            ? reported : reported + "  (" + typed + ")";
+    }
+
     /// <summary>For the session log, which can cover several computers.</summary>
     public static string On(string title, IConnectedComputer? computer) => computer is null ? title
         : title + " · " + computer.Snapshot.ComputerName + " (" + computer.AccountName + ")";

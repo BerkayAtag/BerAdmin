@@ -25,14 +25,13 @@ public static class CommandRunner
         _ => Path.Combine(Environment.SystemDirectory, program)
     };
 
-    public static async Task<CommandResult> RunAsync(CommandPlan plan, CancellationToken cancellation)
+    /// <summary>How the command is started, here or by the second BerAdmin that Windows has made an administrator.</summary>
+    internal static ProcessStartInfo Start(CommandPlan plan)
     {
-        if (!plan.Command.CapturesOutput) throw new InvalidOperationException("Elevated commands open their own window.");
-        if (plan.Command.IsPortTest) return new(0, await PortTest.RunAsync(plan.Arguments, cancellation));
-        var encoding = plan.Command.IsPowerShell ? new UTF8Encoding(false) : Encoding.GetEncoding((int)GetOEMCP());
+        var encoding = plan.Command.IsPowerShell ? new UTF8Encoding(false) : plan.Command.PrintsUnicode ? Encoding.Unicode : Encoding.GetEncoding((int)GetOEMCP());
         var start = new ProcessStartInfo(ProgramPath(plan.Command.Program))
         {
-            UseShellExecute = false, CreateNoWindow = true,
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = encoding, StandardErrorEncoding = encoding
         };
@@ -40,7 +39,14 @@ public static class CommandRunner
         if (plan.Command.IsPowerShell)
             arguments[^1] = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ProgressPreference='SilentlyContinue'; " + arguments[^1];
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        return start;
+    }
 
+    public static async Task<CommandResult> RunAsync(CommandPlan plan, CancellationToken cancellation)
+    {
+        if (plan.Command.NeedsElevation) throw new InvalidOperationException("See ElevatedHost.");
+        if (plan.Command.IsPortTest) return new(0, await PortTest.RunAsync(plan.Arguments, cancellation));
+        var start = Start(plan);
         cancellation.ThrowIfCancellationRequested();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         budget.CancelAfter(Timeout);
@@ -69,30 +75,6 @@ public static class CommandRunner
             catch (InvalidOperationException) { }
             catch (Win32Exception) { }
         }
-    }
-
-    internal static string ElevatedScript(CommandPlan plan)
-    {
-        static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
-        return plan.Command.IsPowerShell
-            ? plan.Arguments[^1]
-            : "& " + Quote(ProgramPath(plan.Command.Program)) + " " + string.Join(" ", plan.Arguments.Select(Quote));
-    }
-
-    /// <summary>Opens a visible administrator PowerShell window after the Windows UAC prompt.</summary>
-    /// <returns>False when the user declines the prompt.</returns>
-    public static bool RunElevated(CommandPlan plan)
-    {
-        var script = ElevatedScript(plan);
-        var start = new ProcessStartInfo(ProgramPath("powershell.exe")) { UseShellExecute = true, Verb = "runas" };
-        foreach (var argument in new[] { "-NoExit", "-NoLogo", "-NoProfile", "-Command", script }) start.ArgumentList.Add(argument);
-        try
-        {
-            using var process = Process.Start(start);
-            return true;
-        }
-        catch (Win32Exception e) when (e.NativeErrorCode == 1223) { return false; }
-        catch (Win32Exception e) when (LocalPolicy.Refuses(e)) { throw LocalPolicy.Failure(e, start.FileName); }
     }
 
     public static void Open(LocalTool tool)

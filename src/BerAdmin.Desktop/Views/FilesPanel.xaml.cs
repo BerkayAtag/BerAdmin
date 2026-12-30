@@ -36,7 +36,7 @@ internal sealed record FileRow(FileEntry Entry, CultureInfo Culture)
 /// The drives of the connected computer, inside the app. The administrative shares are opened by BerAdmin itself with the
 /// chosen account, so neither File Explorer nor a question for a password appears.
 /// </summary>
-public partial class FilesPanel : UserControl
+public partial class FilesPanel : UserControl, IToolPanel
 {
     /// <summary>Copies that were opened from the target wait here until the app closes.</summary>
     private static readonly string Opened = Path.Combine(Path.GetTempPath(), "BerAdmin-files");
@@ -47,7 +47,6 @@ public partial class FilesPanel : UserControl
     private string place = @"C:\";
     private FileEntry[]? entries;
     private CancellationTokenSource? reading, working;
-    public event Action? Closed;
 
     /// <summary>Replaced in checks, where nobody answers a question.</summary>
     internal Func<string, string, bool> Confirm { get; set; }
@@ -66,13 +65,7 @@ public partial class FilesPanel : UserControl
 
     internal Task OpenAsync(IConnectedComputer next)
     {
-        // Coming back to the page shows the folder that was open, or the copy that is still running.
-        if (next == computer && (working is not null || entries is not null)) return working is null ? GoAsync(place) : Task.CompletedTask;
-        Stop();
-        (computer, entries) = (next, null);
-        Search.Text = "";
-        Protected.IsChecked = false;
-        Drives.Children.Clear();
+        computer = next;
         foreach (var disk in next.Snapshot.Disks)
         {
             var name = disk.Name;
@@ -85,9 +78,10 @@ public partial class FilesPanel : UserControl
         return GoAsync(next.Snapshot.Disks.Any(d => d.Name.StartsWith('C')) || next.Snapshot.Disks.Length == 0 ? @"C:\" : next.Snapshot.Disks[0].Name[..1] + @":\");
     }
 
-    /// <summary>Ends reading and copying: the connection is going.</summary>
+    /// <summary>Ends reading and copying: the window is closing.</summary>
     public void Stop()
     {
+        App.LanguageChanged -= Render;
         reading?.Cancel();
         working?.Cancel();
         (reading, working) = (null, null);
@@ -290,7 +284,6 @@ public partial class FilesPanel : UserControl
     private void SearchChanged(object sender, TextChangedEventArgs e) => Render();
     private void ProtectedChanged(object sender, RoutedEventArgs e) => Render();
     private void HaltClick(object sender, RoutedEventArgs e) => working?.Cancel();
-    private void BackClick(object sender, RoutedEventArgs e) => Closed?.Invoke();
     private async void ReloadClick(object sender, RoutedEventArgs e) => await GoAsync(place);
     private async void UpClick(object sender, RoutedEventArgs e) => await UpAsync();
     private async Task UpAsync() { if (RemotePath.Parent(place) is { } folder) await GoAsync(folder, place[(place.LastIndexOf('\\') + 1)..]); }
