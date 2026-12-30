@@ -39,6 +39,8 @@ internal static class ActionChecks
         check("a delayed service", Offered(services, Service("Running", "Auto", "True")) == "ServiceStop ServiceRestart ServiceAutomatic ServiceManual ServiceDisabled");
         check("the services that carry the connection are known", Find(services, "ServiceStop").CutsOff(Service("Running", "Auto", name: "LanmanServer")) && !Find(services, "ServiceStop").CutsOff(Service("Running", "Auto")) &&
             Find(services, "ServiceDisabled").CutsOff(Service("Running", "Auto", name: "WinRM")) && !Find(services, "ServiceManual").CutsOff(Service("Running", "Auto", name: "WinRM")));
+        check("a service with a fixed place in the order is left alone", Find(services, "ServiceDelayed") is { Refusal: 87 } late && late.Script(Service("Running", "Auto"), "") is var waits &&
+            waits.IndexOf("'Group'", StringComparison.Ordinal) is > 0 and var asked && asked < waits.IndexOf("sc.exe", StringComparison.Ordinal) && RowActions.All.Count(a => a.Refusal != 0) == 1);
         check("the start mode goes through Windows' own program", Find(services, "ServiceDelayed").Script(Service("Running", "Auto"), "").Contains(@"'\sc.exe') config 'Spooler' start= delayed-auto"));
 
         var tasks = TargetLists.Tasks;

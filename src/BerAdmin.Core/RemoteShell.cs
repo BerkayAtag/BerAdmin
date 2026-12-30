@@ -31,7 +31,7 @@ public static class RemoteShell
     /// PowerShell's own remote session, for this computer's Windows PowerShell where it may run. It is the better window over
     /// WinRM: arrow keys and Tab work in it. Holds no double quote, because the script travels inside one.
     /// </summary>
-    /// <param name="closed">Shown when the session has ended or never opened.</param>
+    /// <param name="closed">Shown when the session never opened or has broken off.</param>
     public static string Session(string name, bool https, string closed)
     {
         // A typographic apostrophe or double quote would end the text early or break out of the command line.
@@ -39,10 +39,13 @@ public static class RemoteShell
         return string.Join("; ",
             "$host.UI.RawUI.WindowTitle = " + Quote("PowerShell · " + name),
             // This computer's own prompt appears only without a remote session. It must never take a command meant for the
-            // target, so it says what happened, waits for Enter and closes the window.
-            "function prompt { [Console]::TreatControlCAsInput = $true; Write-Host; Write-Host " + Quote(closed) +
-                " -ForegroundColor Yellow; while ([Console]::ReadKey($true).Key -ne 'Enter') { }; [Environment]::Exit(0) }",
-            $"Enter-PSSession -ComputerName {Quote(name)} -UseSSL:${(https ? "true" : "false")}");
+            // target. After 'exit' the session itself is still sound, and the window goes with it; otherwise the prompt says
+            // what happened and waits for Enter.
+            "function prompt { if ($session -and [string]$session.State -eq 'Opened') { Remove-PSSession $session; [Environment]::Exit(0) }; " +
+                "[Console]::TreatControlCAsInput = $true; $host.UI.WriteLine(); $host.UI.WriteLine('Yellow', $host.UI.RawUI.BackgroundColor, " + Quote(closed) +
+                "); while ([Console]::ReadKey($true).Key -ne 'Enter') { }; [Environment]::Exit(0) }",
+            $"$session = New-PSSession -ComputerName {Quote(name)} -UseSSL:${(https ? "true" : "false")}",
+            "if ($session) { Enter-PSSession -Session $session }");
     }
 
     /// <summary>

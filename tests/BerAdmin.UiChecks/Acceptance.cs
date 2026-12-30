@@ -809,8 +809,7 @@ internal static partial class Acceptance
 
             Type(window, "exit");
             check("exit ends the session: " + label, Until(20, () => !Session()));
-            if (program == "powershell") StaysRemote(window, label);
-            else check("the window goes with the session: " + label, Until(20, () => !Ids(program).Contains(window)));
+            check("the window goes with the session: " + label, Until(20, () => !Ids(program).Contains(window)));
         }
     }
 

@@ -33,9 +33,9 @@ internal static class HandoffChecks
         }
         check("CMD asks for the target's own prompt", RemoteShell.ThroughPsExec(HandoffKind.CommandPrompt, "pc-07").EndsWith(" cmd.exe /k \"prompt [%COMPUTERNAME%] $P$G\""));
         var session = RemoteShell.Session("pc-07", true, "Enter'a \"bas\" !");
-        check("PowerShell's own session names its target and quotes its text", session.Contains("'PowerShell · pc-07'") && session.Contains("'Enter''a ''bas'' !'") && session.EndsWith("Enter-PSSession -ComputerName 'pc-07' -UseSSL:$true") &&
-            RemoteShell.Session("pc-07", false, "").EndsWith("-UseSSL:$false") && !session.Contains('"'));
-        check("it never leaves a local prompt", session.IndexOf("function prompt { [Console]", StringComparison.Ordinal) is > 0 and var guard && guard < session.IndexOf("Enter-PSSession", StringComparison.Ordinal) && session.Contains("[Environment]::Exit(0) }"));
+        check("PowerShell's own session names its target and quotes its text", session.Contains("'PowerShell · pc-07'") && session.Contains("'Enter''a ''bas'' !'") && session.Contains("New-PSSession -ComputerName 'pc-07' -UseSSL:$true;") &&
+            RemoteShell.Session("pc-07", false, "").Contains("-UseSSL:$false;") && !session.Contains('"'));
+        check("it never leaves a local prompt", session.IndexOf("function prompt { if", StringComparison.Ordinal) is > 0 and var guard && guard < session.IndexOf("New-PSSession", StringComparison.Ordinal) && session.Contains("[Environment]::Exit(0) }"));
         check("only what passes by itself is tried again", RemoteShell.Pause(13) == 15 && RemoteShell.Pause(6) == 3 && RemoteShell.Pause(1072) == 3 && new[] { 0, 1, 5, 53, 1326 }.All(code => RemoteShell.Pause(code) == 0));
         check("Registry Editor tries the short name, the full name and the address", await RemoteRegistry.NamesAsync(Selected, default, new FakeDns()) is ["qa", "qa.example.test", "10.5.2.8"] &&
             await RemoteRegistry.NamesAsync(new("pc-07", IPAddress.Parse("10.5.2.8")), default, new FakeDns()) is ["pc-07", "10.5.2.8"] && await RemoteRegistry.NamesAsync(new("10.5.2.8", IPAddress.Parse("10.5.2.8")), default, new FakeDns()) is ["10.5.2.8"]);

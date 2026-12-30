@@ -111,6 +111,7 @@ internal static partial class Program
             .Concat(Toolbox.TargetTools.SelectMany(t => t.Views).Select(v => v.Name))
             .Concat(TargetLists.All.Append(TargetLists.Events("System", EventKind.All, 0)).SelectMany(l => l.Columns).Select(c => c.Key))
             .Concat(RowActions.All.SelectMany(a => new[] { "Act_" + a.Key, a.Group is null ? "Act_" + a.Key : "Act_" + a.Group, a.Asks || a.Input != ActionInput.None ? "Act_" + a.Key + "_Ask" : "Act_" + a.Key }))
+            .Concat(RowActions.All.Where(a => a.Refusal != 0).Select(a => "Act_" + a.Key + "_Refused"))
             .Concat(Enum.GetNames<EventKind>().Select(k => "Events_" + k))
             .Concat(new[] { 1, 24, 168, 720, 0 }.Select(h => "EventHours_" + h))
             .Concat(new[] { "System", "Application", "Security", "Setup" }.Select(l => "EventLog_" + l))

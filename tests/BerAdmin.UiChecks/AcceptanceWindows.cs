@@ -131,11 +131,12 @@ internal static partial class Acceptance
             New-NetFirewallRule -DisplayName '{{name}}' -Direction Inbound -Protocol TCP -LocalPort 54321 -Action Block | Out-Null;
             New-Item -ItemType Directory 'C:\{{name}}' | Out-Null;
             New-SmbShare '{{name}}' -Path 'C:\{{name}}' -FullAccess ([Security.Principal.SecurityIdentifier]::new('S-1-1-0').Translate([Security.Principal.NTAccount]).Value) | Out-Null;
+            & sc.exe create '{{name}}' binPath= 'C:\Windows\System32\ping.exe' start= demand | Out-Null;
             Register-ScheduledTask '{{name}}' -Action (New-ScheduledTaskAction -Execute ping.exe -Argument '-n 600 127.0.0.55') -User SYSTEM | Out-Null;
             """);
 
         // Does one thing with one row, as its button does, and says what the window said.
-        ListPanel Act(string tool, string list, string row, string key, string entered = "")
+        ListPanel Act(string tool, string list, string row, string key, string entered = "", bool refused = false)
         {
             var opened = Program.Tool(window, tool);
             var view = opened.Tool.Views.First(v => v.List == list);
@@ -148,7 +149,8 @@ internal static partial class Acceptance
             var done = panel.ActAsync(action);
             Went(done, 180);
             Console.WriteLine($"  {key} {row}: {panel.State.Text}");
-            check($"done on the target: {key}", done.IsCompletedSuccessfully && panel.State.Text.StartsWith(App.Text("Act_" + key) + ": " + App.Text("OutcomeDone")));
+            if (refused) check($"what Windows does not offer is explained: {key} {row}", done.IsCompletedSuccessfully && panel.State.Text == App.Text($"Act_{key}_Refused"));
+            else check($"done on the target: {key}", done.IsCompletedSuccessfully && panel.State.Text.StartsWith(App.Text("Act_" + key) + ": " + App.Text("OutcomeDone")));
             return panel;
         }
         bool Is(string script, string expected) { var said = Said(script); if (said != expected) Console.WriteLine($"    there: '{said}' and not '{expected}'"); return said == expected; }
@@ -162,8 +164,12 @@ internal static partial class Acceptance
         Act("Services", "Services", "Spooler", "ServiceStart");
         check("it runs again", Is(spooler, "Running Manual"));
         Act("Services", "Services", "Spooler", "ServiceRestart");
-        Act("Services", "Services", "Spooler", "ServiceDelayed");
-        check("it starts late", Is("(Get-ItemProperty HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Spooler).DelayedAutostart", "1"));
+        Act("Services", "Services", "Spooler", "ServiceDelayed", refused: true);
+        check("and nothing was changed", Is(spooler, "Running Manual"));
+        Act("Services", "Services", name, "ServiceDelayed");
+        check("it starts late", Is($"$s = Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\{name}'; [string]$s.Start + ' ' + $s.DelayedAutostart", "2 1"));
+        Act("Services", "Services", name, "ServiceDisabled");
+        check("it does not start any more", Is($"(Get-Service '{name}').StartType", "Disabled"));
         Act("Services", "Services", "Spooler", "ServiceAutomatic");
         check("it starts with Windows", Is(spooler, "Running Auto"));
 
@@ -235,7 +241,7 @@ internal static partial class Acceptance
             check("a program is ended from its window", victim.WaitForExit(5000));
         }
         foreach (var one in window.Desk!.Tools.ToArray()) one.Close();
-        PowerShell($"Remove-LocalUser '{name}'; Remove-LocalGroup '{name}s'; Remove-NetFirewallRule -DisplayName '{name}'; Unregister-ScheduledTask '{name}' -Confirm:$false; Remove-Item 'C:\\{name}' -Recurse -Force");
+        PowerShell($"sc.exe delete '{name}' | Out-Null; Remove-LocalUser '{name}'; Remove-LocalGroup '{name}s'; Remove-NetFirewallRule -DisplayName '{name}'; Unregister-ScheduledTask '{name}' -Confirm:$false; Remove-Item 'C:\\{name}' -Recurse -Force");
         check("the target is still connected", Dns.GetHostAddresses(target).Length > 0 && window.Workspace.IsVisible);
     }
 
@@ -276,9 +282,11 @@ internal static partial class Acceptance
         Program.Pump(3000);
         foreach (var shell in shells)
         {
-            Program.Type(shell.View, "hostname");
-            Program.Type(shell.View, "echo still-here");
-            check("the command window goes on: " + shell.Title, Went(Shown(shell, Environment.NewLine + "still-here", 20), 30) && shell.IsLive);
+            // Only the answer has the name in it, not what is typed. PsExec mixes the two when somebody types ahead.
+            Program.Type(shell.View, shell == shells[0] ? "'still-' + [Environment]::UserName" : "echo still-%USERNAME%");
+            var goesOn = Went(Shown(shell, "still-" + Environment.UserName, 20), 30) && shell.IsLive;
+            check("the command window goes on: " + shell.Title, goesOn);
+            if (!goesOn) Console.WriteLine(string.Join(Environment.NewLine, shell.View.Screen.Text().Split(Environment.NewLine).Select(l => "    | " + l)));
         }
         var programs = Ids("PsExec64").Count;
         Program.Type(shells[0].View, "exit");
@@ -303,6 +311,26 @@ internal static partial class Acceptance
         using var computer = Connect(target, account, Path.Combine(Environment.SystemDirectory, "whoami.exe"));
         foreach (var (kind, line) in new[] { (HandoffKind.PowerShell, "[Environment]::MachineName + '/' + [Environment]::UserName"), (HandoffKind.CommandPrompt, "echo %COMPUTERNAME%/%USERNAME%") })
             Line(check, computer, kind, line, $"{Environment.MachineName}/{Environment.UserName}", $"{kind} over {port}");
+        Broken(computer, port);
+    }
+
+    /// <summary>A session that breaks off says so and leaves nobody at a prompt of this computer.</summary>
+    private static void Broken(IConnectedComputer computer, int port)
+    {
+        var screen = new TerminalScreen(110, 30);
+        string Text() { lock (screen) return screen.Text(); }
+        var before = Ids("wsmprovhost");
+        using var terminal = Wait(Task.Run(() => computer.TerminalAsync(HandoffKind.PowerShell, 110, 30, CancellationToken.None)));
+        screen.Replied += terminal.Send;
+        terminal.Listen(text => { lock (screen) screen.Write(text); });
+        Until(60, () => Text().TrimEnd().EndsWith('>') || terminal.Ended.IsCompleted);
+        foreach (var id in Ids("wsmprovhost").Except(before)) Process.GetProcessById(id).Kill();
+        terminal.Send("hostname\r");
+        var told = Until(90, () => Closed(Text()));
+        Console.WriteLine(string.Join(Environment.NewLine, Text().Split(Environment.NewLine).Select(l => "    | " + l)));
+        check("a session that has broken off says so: " + port, told && !terminal.Ended.IsCompleted);
+        terminal.Send("\r");
+        check("and closes instead of running commands here: " + port, Until(20, () => terminal.Ended.IsCompleted));
     }
 
     /// <summary>Opens a command line, types into it and leaves it again.</summary>

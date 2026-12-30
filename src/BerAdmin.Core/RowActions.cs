@@ -31,6 +31,8 @@ public sealed record RowAction(string Key, Func<ListRow, bool> Fits, Func<ListRo
     public bool ForAll { get; init; }
     /// <summary>BerAdmin itself reaches the target through this. Without it there is no connection any more.</summary>
     public Func<ListRow, bool> CutsOff { get; init; } = _ => false;
+    /// <summary>The script ends with this code when Windows does not offer it for this row; nothing was changed then. Act_Key_Refused says why.</summary>
+    public int Refusal { get; init; }
 }
 
 public static partial class RowActions
@@ -74,7 +76,11 @@ public static partial class RowActions
         new("ServiceStop", row => State(row) == "Running", (row, _) => Service(row, "Stop-Service -InputObject $service -Force; $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(45));")) { Asks = true, CutsOff = CarriesUs },
         new("ServiceRestart", row => State(row) == "Running", (row, _) => Service(row, "Restart-Service -InputObject $service -Force; " + Started)) { Asks = true, CutsOff = CarriesUs },
         StartMode("ServiceAutomatic", "auto", row => Mode(row) != "Auto" || Delayed(row)),
-        StartMode("ServiceDelayed", "delayed-auto", row => Mode(row) != "Auto" || !Delayed(row)),
+        // A service that Windows starts at a fixed place in the order cannot wait. sc.exe would notice halfway.
+        new("ServiceDelayed", row => Mode(row) != "Auto" || !Delayed(row), (row, _) => Do($$"""
+            if ([Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\' + {{Quoted(row, TargetLists.Services, "ItemName")}}, 'Group', '')) { $global:LASTEXITCODE = 87 }
+            else { & ([Environment]::SystemDirectory + '\sc.exe') config {{Quoted(row, TargetLists.Services, "ItemName")}} start= delayed-auto }
+            """)) { Group = "ServiceStartMode", Refusal = 87 },
         StartMode("ServiceManual", "demand", row => Mode(row) != "Manual"),
         StartMode("ServiceDisabled", "disabled", row => Mode(row) != "Disabled", asks: true)
     ];

@@ -660,6 +660,7 @@
   <s:String x:Key="Act_ServiceStartMode">Başlangıç türü</s:String>
   <s:String x:Key="Act_ServiceAutomatic">Otomatik</s:String>
   <s:String x:Key="Act_ServiceDelayed">Otomatik (gecikmeli)</s:String>
+  <s:String x:Key="Act_ServiceDelayed_Refused">Windows bu hizmeti açılışta belirli bir sırayla başlatır; böyle hizmetler gecikmeli başlatılamaz. Başlangıç türü değiştirilmedi.</s:String>
   <s:String x:Key="Act_ServiceManual">El ile</s:String>
   <s:String x:Key="Act_ServiceDisabled">Devre dışı</s:String>
   <s:String x:Key="Act_ServiceDisabled_Ask">{1} bilgisayarındaki {0} hizmeti devre dışı bırakılsın mı? Şu an çalışıyorsa çalışmayı sürdürür, bir daha başlatılamaz.</s:String>

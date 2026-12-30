@@ -660,6 +660,7 @@
   <s:String x:Key="Act_ServiceStartMode">Start type</s:String>
   <s:String x:Key="Act_ServiceAutomatic">Automatic</s:String>
   <s:String x:Key="Act_ServiceDelayed">Automatic (delayed)</s:String>
+  <s:String x:Key="Act_ServiceDelayed_Refused">Windows starts this service at a fixed place in its start-up order, and such services cannot start delayed. The startup type was not changed.</s:String>
   <s:String x:Key="Act_ServiceManual">Manual</s:String>
   <s:String x:Key="Act_ServiceDisabled">Disabled</s:String>
   <s:String x:Key="Act_ServiceDisabled_Ask">Disable the service {0} on {1}? If it runs now it keeps running, but it cannot be started again.</s:String>

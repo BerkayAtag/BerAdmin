@@ -300,7 +300,7 @@ public partial class ListPanel : UserControl, IToolPanel
             else
             {
                 var answer = await from.RunAsync(action.Script(row, entered), TimeSpan.FromMinutes(5), run.Token);
-                if (answer.Exit != 0) problem = string.Format(App.Text("ActionFailed"), answer.Exit, answer.Text);
+                if (answer.Exit != 0) problem = action.Refusal != 0 && answer.Exit == action.Refusal ? App.Text("Act_" + action.Key + "_Refused") : string.Format(App.Text("ActionFailed"), answer.Exit, answer.Text);
             }
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested) { return; }
