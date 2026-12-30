@@ -877,6 +877,7 @@ internal static partial class Program
         window.Navigate(AppPage.Overview);
         Press(window.Session.Files);
         var place = window.Desk!.Tools.Single(t => t.Tool.Id == "Files");
+        Until(() => place.Current is not null, 10);
         var files = (FilesPanel)place.Current!;
         Until(() => files.Grid.Items.Count > 0, 10);
         string[] Names() => files.Grid.Items.Cast<FileRow>().Select(r => r.Name).ToArray();

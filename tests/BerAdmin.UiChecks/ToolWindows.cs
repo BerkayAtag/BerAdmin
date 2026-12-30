@@ -44,16 +44,18 @@ internal static partial class Program
         var windows = Application.Current.Windows.Count;
         foreach (var tool in Toolbox.TargetTools.Where(t => t.Views.Length > 0 && t.Command is null))
         {
+            // The ones before stay open in windows of their own.
+            var (around, others) = (Application.Current.Windows.Count, desk.Panes.Count);
             var opened = Tool(window, tool.Id);
             Wait(Went(opened.Ready));
             Pump(50);
-            Check("opens in the main window: " + tool.Id, opened is { IsVisible: true, Own: null, Where: PanePlace.Page } && window.Front == opened && Window.GetWindow(opened) == window && Application.Current.Windows.Count == windows &&
+            Check("opens in the main window: " + tool.Id, opened is { IsVisible: true, Own: null, Where: PanePlace.Page } && window.Front == opened && Window.GetWindow(opened) == window && Application.Current.Windows.Count == around &&
                 !window.Tools.IsVisible && window.Session.IsVisible && window.NavTools.IsChecked == true);
             Check("says what it is, with a way back and a way out: " + tool.Id, opened.Bar.Heading is { IsVisible: true } heading && heading.Text == App.Text("Tool_" + tool.Id) && opened.Bar.Back.IsVisible &&
                 opened.Bar.Move is { IsVisible: true } move && move.ActualWidth == move.ActualHeight && (string)move.ToolTip == App.Text("TakeOut") && !opened.Bar.Computer.IsVisible);
             Press(opened.Bar.Back);
             Pump(50);
-            Check("going back leads to the tools: " + tool.Id, opened.IsClosed && window.Front is null && window.Tools.IsVisible && desk.Panes.Count == 0);
+            Check("going back leads to the tools: " + tool.Id, opened.IsClosed && window.Front is null && window.Tools.IsVisible && desk.Panes.Count == others);
 
             opened = Tool(window, tool.Id);
             Wait(Went(opened.Ready));
