@@ -7,7 +7,7 @@
         <TextBlock x:Name="Heading" Style="{StaticResource CardTitle}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
       </DockPanel>
       <TextBlock x:Name="State" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
-      <TextBox x:Name="Body" IsReadOnly="True" FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="NoWrap" AcceptsReturn="True"
+      <TextBox x:Name="Body" IsReadOnly="True" AutomationProperties.Name="{DynamicResource Output}" FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="NoWrap" AcceptsReturn="True"
                Background="{DynamicResource Console}" Foreground="{DynamicResource ConsoleText}" CaretBrush="{DynamicResource ConsoleText}"
                VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
     </DockPanel>

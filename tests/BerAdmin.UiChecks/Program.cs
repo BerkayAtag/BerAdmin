@@ -16,7 +16,7 @@ using BerAdmin.Core;
 using BerAdmin.Desktop;
 using BerAdmin.Desktop.Views;
 
-internal static class Program
+internal static partial class Program
 {
     private static int passed;
     private static readonly List<string> failures = [];
@@ -55,11 +55,13 @@ internal static class Program
             Strings();
             Catalog();
             Commands();
+            Here();
             Pages(window);
         }
         catch (Exception e) { failures.Add(e.ToString()); }
         Check("no unhandled UI exception", unhandled.Count == 0);
         foreach (var error in unhandled) Console.WriteLine(error);
+        window.Confirm = _ => true;
         window.Close();
         app.Shutdown();
         Directory.Delete(accounts, recursive: true);
@@ -89,7 +91,13 @@ internal static class Program
             .Concat(Toolbox.Scenarios.Select(s => "Scn_" + s.Id))
             .Concat(Toolbox.Tools.Select(t => "Tool_" + t.Id))
             .Concat(Toolbox.TargetTools.SelectMany(t => new[] { "Tool_" + t.Id, "Tool_" + t.Id + "_Desc" }))
-            .Concat(TargetLists.All.SelectMany(l => l.Columns).Select(c => c.Key))
+            .Concat(Toolbox.TargetTools.SelectMany(t => t.Views).Select(v => v.Name))
+            .Concat(TargetLists.All.Append(TargetLists.Events("System", EventKind.All, 0)).SelectMany(l => l.Columns).Select(c => c.Key))
+            .Concat(RowActions.All.SelectMany(a => new[] { "Act_" + a.Key, a.Group is null ? "Act_" + a.Key : "Act_" + a.Group, a.Asks || a.Input != ActionInput.None ? "Act_" + a.Key + "_Ask" : "Act_" + a.Key }))
+            .Concat(Enum.GetNames<EventKind>().Select(k => "Events_" + k))
+            .Concat(new[] { 1, 24, 168, 720, 0 }.Select(h => "EventHours_" + h))
+            .Concat(new[] { "System", "Application", "Security", "Setup" }.Select(l => "EventLog_" + l))
+            .Concat(new[] { 5, 2, 1722, 2245, 1 }.Select(code => Native.Failure(new System.ComponentModel.Win32Exception(code)).Key))
             .Concat(new[] { 5, 86, 1219, 1311, 1326, 1327, 1330, 1331, 1909, 2 }.Select(code => RemoteComputer.Failure(code, "", "").Key))
             .Concat(new[] { 5, 2, 32, 112, 183, 53, 1 }.Select(code => RemoteComputer.FileFailure(code, "").Key))
             .Concat(new[] { "Applied", "Skipped", "Denied", "Filtered", "Empty", "Disabled", "LinkDisabled", "Unreadable" }.Select(n => "Gpo" + n))
@@ -100,7 +108,7 @@ internal static class Program
             .Concat(Enum.GetNames<CommandCategory>().Select(n => "Cat_" + n))
             .Concat(new[] { "Other", "Unsigned", "Old", "NotInside", "Unreadable", "Found", "FailedDownload" }.Select(n => "PsExec" + n))
             .Concat(["FindingGood", "FindingDisk", "FindingMemory", "FindingReboot", "FindingUptime"])
-            .Concat(new[] { "Running", "Done", "DoneWithCode", "Canceled", "Timeout", "Failed", "Elevated" }.Select(o => "Outcome" + o))
+            .Concat(new[] { "Running", "Done", "DoneWithCode", "Canceled", "Timeout", "Failed" }.Select(o => "Outcome" + o))
             .ToArray();
         foreach (var english in new[] { false, true })
         {
@@ -142,7 +150,7 @@ internal static class Program
     {
         var address = PrivateAddress();
         Check("private address available for target commands", address is not null);
-        foreach (var command in Toolbox.Commands.Where(c => c.CapturesOutput))
+        foreach (var command in Toolbox.Commands.Where(c => !c.NeedsElevation))
         {
             // The runner is disposable, but its network and policy state should stay untouched.
             if (command.ChangesSystem) continue;
@@ -180,28 +188,38 @@ internal static class Program
                 result.Output.Contains("No critical or error events") == (exit == 0));
         }
 
-        // Elevated commands open a window in the app; here only their scripts are parsed.
-        foreach (var command in Toolbox.Commands.Where(c => c.NeedsElevation))
+        // The runner is already an administrator, so Windows starts the second BerAdmin without a prompt.
+        var looks = 0;
+        var clock2 = Stopwatch.StartNew();
+        var check = Wait(ElevatedHost.RunAsync(Toolbox.Command("DismCheck"), TimeSpan.FromMinutes(5), new Now(_ => looks++), CancellationToken.None));
+        Console.WriteLine($"  DismCheck as administrator: exit {check?.ExitCode}, {clock2.ElapsedMilliseconds} ms, {looks} looks: {check?.Output.Split('\n').LastOrDefault(l => l.Trim().Length > 0)}");
+        Check("a command for administrators runs through the second BerAdmin", check is { ExitCode: 0 } && check.Output.Contains("Deployment Image"));
+        Check("the second BerAdmin runs nothing but the commands for administrators", ElevatedHost.Run(["--elevated", "IpConfig", "x"]) == 87 && ElevatedHost.Run(["--elevated", "cmd.exe", "x"]) == 87);
+        using var stop = new CancellationTokenSource();
+        var given = ElevatedHost.RunAsync(Toolbox.Command("ChkdskScan"), TimeSpan.FromMinutes(5), new Now(_ => { }), stop.Token);
+        Until(() => Process.GetProcessesByName("chkdsk").Length > 0 || given.IsCompleted, 40);
+        var began = Process.GetProcessesByName("chkdsk").Length > 0;
+        stop.Cancel();
+        try { Wait(given); began = false; } catch (OperationCanceledException) { }
+        Until(() => Process.GetProcessesByName("chkdsk").Length == 0, 20);
+        Check("a command for administrators can be stopped", began && Process.GetProcessesByName("chkdsk").Length == 0);
+    }
+
+    private sealed class Now(Action<string> report) : IProgress<string> { public void Report(string value) => report(value); }
+
+    /// <summary>What the windows for this computer read, with nothing but its own Windows PowerShell.</summary>
+    private static void Here()
+    {
+        using var here = new LocalComputer();
+        foreach (var list in TargetLists.All.Append(TargetLists.Events("System", EventKind.All, 0)))
         {
-            var start = new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe")) { UseShellExecute = false, RedirectStandardOutput = true };
-            start.Environment["BERADMIN_SCRIPT"] = CommandRunner.ElevatedScript(command.Plan());
-            foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command",
-                "$e=$null; [void][System.Management.Automation.Language.Parser]::ParseInput($env:BERADMIN_SCRIPT,[ref]$null,[ref]$e); $e.Count" })
-                start.ArgumentList.Add(a);
-            using var process = Process.Start(start)!;
-            var count = process.StandardOutput.ReadToEnd().Trim();
-            process.WaitForExit();
-            Check("elevated script parses " + command.Id, count == "0");
+            var clock = Stopwatch.StartNew();
+            Listing? read = null;
+            try { read = Wait(here.ReadAsync(list, CancellationToken.None)); }
+            catch (Exception e) when (ConnectedComputerExtensions.IsExpected(e)) { Console.WriteLine("  " + ConnectedComputerExtensions.Explain(e)); }
+            Console.WriteLine($"  here {list.Id}: {read?.Rows.Length} rows, {clock.Elapsed.TotalSeconds:N1} s: {string.Join(" | ", read?.Rows.FirstOrDefault()?.Cells.Take(6) ?? [])}");
+            Check("list of this computer " + list.Id, read is not null && read.Machine == Environment.MachineName && (read.Rows.Length > 0 || MayBeEmpty(list) || list.Id.StartsWith("Policy") || list.Id.EndsWith("Policies")));
         }
-        // The runner is already an administrator: run one read-only repair check the way the elevated window would.
-        var dism = new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe")) { UseShellExecute = false, RedirectStandardOutput = true };
-        foreach (var a in new[] { "-NoLogo", "-NoProfile", "-Command", CommandRunner.ElevatedScript(Toolbox.Command("DismCheck").Plan()) })
-            dism.ArgumentList.Add(a);
-        using var check = Process.Start(dism)!;
-        var printed = check.StandardOutput.ReadToEnd();
-        check.WaitForExit();
-        Console.WriteLine($"  DismCheck (elevated form): exit {check.ExitCode}");
-        Check("elevated form runs DismCheck", check.ExitCode == 0 && printed.Contains("Deployment Image"));
     }
 
     internal static void Shot(Window window, string folder, string name)
@@ -279,13 +297,14 @@ internal static class Program
         window.Open(new FakeComputer());
         Shot("genel-bakis-koyu");
         window.Navigate(AppPage.Commands);
-        Press(Run(window.Commands, "IpConfig"));
-        Until(() => window.Commands.Output.CopyButton.Visibility == Visibility.Visible, 10);
-        Shot("hazir-komutlar-koyu");
+        var output = Command(window, "IpConfig");
+        Until(() => output.Output.CopyButton.Visibility == Visibility.Visible, 10);
+        Program.Shot(output, folder, "hazir-komut-koyu");
         window.Navigate(AppPage.Tools);
-        Press(Named(window.Tools.Groups, "Open_ResourceMonitor"));
-        Until(() => window.Tools.Usage.Readings.Count == 150, 20);
-        Shot("kaynak-izleyicisi-koyu");
+        var monitor = Tool(window, "ResourceMonitor");
+        Until(() => ((ResourcePanel)monitor.Current!).Readings.Count == 150, 20);
+        Program.Shot(monitor, folder, "kaynak-izleyicisi-koyu");
+        Program.Shot(Tool(window, "ComputerManagement"), folder, "bilgisayar-yonetimi-koyu");
         window.Leave();
         window.TargetPage.Host.Text = "pc-0427";
         window.TargetPage.Account.IsDropDownOpen = true;
@@ -299,15 +318,18 @@ internal static class Program
             window.Session.Details.Text.Contains("Account:"));
         Shot("overview-en-dark");
         window.Navigate(AppPage.Tools);
-        Check("english switches the tools", Find<TextBlock>(window.Tools).Any(t => t.Text == "Open in their own window"));
+        Check("english switches the tools", Find<TextBlock>(window.Tools).Any(t => t.Text == "Registry Editor"));
         Shot("tools-en-dark");
+        var services = Tool(window, "Services");
+        Check("english reaches the windows", services.Title == "Services · " + FakeComputer.Name);
         App.SetLanguage(false);
+        Check("an open window follows the language", services.Title == "Hizmetler · " + FakeComputer.Name && ((ListPanel)services.Current!).Heading.Text == "Hizmetler");
         App.SetTheme(false);
         window.Leave();
     }
 
     private static Button Run(CommandsView commands, string id) => Named(commands.List, "Run_" + id);
-    private static Button Named(DependencyObject root, string id) =>
+    internal static Button Named(DependencyObject root, string id) =>
         Find<Button>(root).First(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == id);
 
     /// <summary>The page for the administrator accounts, with Windows' real data protection underneath.</summary>
@@ -370,14 +392,19 @@ internal static class Program
         var before = App.Log.Entries.Count;
         Press(target.Tests.Children.OfType<Button>().First());
         Until(() => App.Log.Entries.Count > before, 30);
-        Check("connection test runs", target.TestOutput.Body.Text.Contains("> ping -n 4 " + address));
+        var test = target.Test;
+        Check("a connection test runs in its own window", test is { IsVisible: true } && test.Output.Body.Text.Contains("> ping -n 4 " + address) && test.Title.StartsWith(App.Text("Cmd_Ping")));
+        Press(target.Tests.Children.OfType<Button>().Last());
+        Until(() => App.Log.Entries.Count > before + 1, 30);
+        Check("the next test takes its place", target.Test is { IsVisible: true } last && last != test && !test!.IsVisible && last.Output.Body.Text.Contains("TCP"));
+        target.Test!.Close();
         target.Host.Text = "dns.google";
         before = App.Log.Entries.Count;
         Press(target.Tests.Children.OfType<Button>().First());
         Until(() => target.Result.IsVisible, 10);
         var refusals = new[] { "Ambiguous", "OutsideLab", "DnsFailed", "DnsTimedOut" }.Select(App.Text);
         Check("public name is refused: " + target.Result.Text, App.Log.Entries.Count == before && refusals.Contains(target.Result.Text));
-        target.TestOutput.Visibility = Visibility.Collapsed;
+        Check("a refused test opens no window", target.Test is null);
 
         var asked = new List<(string, string?)>();
         var answer = new TaskCompletionSource<IConnectedComputer>();
@@ -426,54 +453,20 @@ internal static class Program
         Press(window.Overview.Refresh);
         Pump(300);
         Check("refreshing reads again", window.Overview.Findings.Children.Count == 2);
-        foreach (var button in new[] { session.PowerShell, session.CommandPrompt, session.Rdp }) { Press(button); Pump(100); }
-        Check("the bar opens windows for the computer", computer.Opened.SequenceEqual([HandoffKind.PowerShell, HandoffKind.CommandPrompt, HandoffKind.Rdp]) &&
-            session.Note.Text.EndsWith(App.Text("ClientStarted")));
-        computer.Later!("too late");
-        Check("the bar says why a window has closed", session.Note.Text.EndsWith(": too late") && App.Log.Entries[^1].Outcome == "too late");
-        computer.Fail = RemoteComputer.Failure(5, "", "");
-        Press(session.Rdp);
-        Pump(200);
-        Check("a refusal is explained in the bar", session.Note.Text.Contains(App.Text("SignInDenied")));
-        computer.Fail = null;
+        Terminals(window, computer);
 
         window.Navigate(AppPage.Tools);
         Pump(300);
-        Check("the message does not follow to the next page", !session.Note.IsVisible);
         var tools = window.Tools;
-        Check("every tool is offered for the computer", Find<Button>(tools.Groups).Count() == Toolbox.TargetTools.Count && Find<Button>(tools.Groups).All(b => b.IsEnabled));
+        Check("every tool is offered for the computer", Find<Button>(tools.Tiles).Count() == Toolbox.TargetTools.Count && Find<Button>(tools.Tiles).All(b => b.IsEnabled));
         shot("windows-araclari");
-        computer.Opened.Clear();
-        foreach (var tool in Toolbox.TargetTools.Where(t => t.Console is not null)) { Press(Named(tools.Groups, "Open_" + tool.Id)); Pump(100); }
-        Check("console tiles open their console", computer.Opened.SequenceEqual(Toolbox.TargetTools.Where(t => t.Console is not null).Select(t => t.Console!.Value)));
-        Press(Named(tools.Groups, "Open_Registry"));
-        Pump(100);
-        Check("the registry says that it is the other computer's", tools.Note.Text.EndsWith(App.Text("RegistryReady")));
-        foreach (var tool in Toolbox.TargetTools.Where(t => t.List is not null))
-        {
-            var list = TargetLists.Get(tool.List!);
-            Press(Named(tools.Groups, "Open_" + tool.Id));
-            Until(() => tools.List.Grid.Items.Count > 0, 10);
-            Check("list opens: " + tool.Id, tools.List.IsVisible && !tools.Overview.IsVisible && computer.Bodies[^1] == list.Body && tools.List.Grid.Columns.Count == list.Columns.Count(c => !c.Detail) &&
-                tools.List.Grid.Items.Count >= 3 && tools.List.State.Text.StartsWith(FakeComputer.Name) && tools.List.Heading.Text == App.Text("Tool_" + tool.Id));
-            Sorted(tools.List);
-            if (list == TargetLists.Applications) Applications(tools.List, shot);
-            if (list == TargetLists.Processes) Processes(computer, tools.List, shot);
-            if (list == TargetLists.Devices) Devices(tools.List, shot);
-            if (list == TargetLists.System) Sheet(tools.List);
-            if (list == TargetLists.ComputerPolicies) Policies(tools.List, shot);
-            if (list == TargetLists.PolicyObjects) PolicyObjects(tools.List, shot);
-            Press(tools.List.Back);
-            Check("back to the tools: " + tool.Id, tools.Overview.IsVisible && !tools.List.IsVisible);
-        }
-        computer.Fail = new FormatException();
-        Press(Named(tools.Groups, "Open_Firewall"));
-        Pump(300);
-        Check("an unreadable answer shows no rows", tools.List.Grid.Items.Count == 0 && tools.List.State.Text == App.Text("ListUnread") && tools.List.Reload.IsEnabled);
-        computer.Fail = null;
-        Press(tools.List.Back);
-        Files(window, computer, shot);
-        Resources(window, computer, shot);
+        ToolWindows(window, computer);
+        Assistance(window, computer);
+        Files(window, computer);
+        Resources(window, computer);
+        Actions(window, computer);
+        Events(window, computer);
+        RegistryWindow(window, computer);
 
         window.Navigate(AppPage.Commands);
         Pump(300);
@@ -481,36 +474,55 @@ internal static class Program
         Check("every ready command is offered for the computer", commands.List.Children.Count == Toolbox.Commands.Count(c => !c.NeedsTarget) &&
             commands.Help.Text.Contains(FakeComputer.Name) && commands.Help.Text.Contains("Atölye yönetici"));
         Check("no administrator prompt of this computer is announced", !Find<TextBlock>(commands.List).Any(t => t.Text == App.Text("BadgeAdmin")));
+        shot("hazir-komutlar");
         foreach (var id in Toolbox.Commands.Where(c => !c.NeedsTarget && !c.ChangesSystem).Select(c => c.Id))
         {
-            var before = App.Log.Entries.Count;
-            Press(Run(commands, id));
-            Until(() => App.Log.Entries.Count > before, 10);
-            Check("command goes to the computer: " + id, computer.Bodies[^1] == Toolbox.Command(id).TargetBody && commands.Output.Heading.Text.Contains(FakeComputer.Name) &&
-                App.Log.Entries[^1].Title.Contains(FakeComputer.Name));
+            var opened = Command(window, id);
+            Wait(Went(opened.Running));
+            Check("command goes to the computer, in its own window: " + id, computer.Bodies[^1] == Toolbox.Command(id).TargetBody && opened is { IsVisible: true, Owner: null, ShowInTaskbar: true } && opened.Title == App.Text("Cmd_" + id) + " · " + FakeComputer.Name &&
+                opened.Bar.Computer.Text == FakeComputer.Name && App.Log.Entries[^1].Title.Contains(FakeComputer.Name) && commands.IsVisible);
+            if (id != "IpConfig") opened.Close();
         }
         computer.SystemBodies.Clear();
         computer.Guarded = true;
-        foreach (var id in new[] { "Klist", "WhoAmI" })
-        {
-            Press(Run(commands, id));
-            Until(() => commands.Output.CopyButton.IsVisible, 10);
-        }
-        Check("only what is SYSTEM's own is asked as SYSTEM", computer.SystemBodies.SequenceEqual([Toolbox.Command("Klist").TargetBody]) && commands.Output.State.Text == App.Text("OutcomeDone"));
+        foreach (var id in new[] { "Klist", "WhoAmI" }) Wait(Went(Command(window, id).Running));
+        Check("only what is SYSTEM's own is asked as SYSTEM", computer.SystemBodies.SequenceEqual([Toolbox.Command("Klist").TargetBody]) && Command(window, "WhoAmI") is { } who && Wait(Went(who.Running)) && who.Output.State.Text == App.Text("OutcomeDone"));
         computer.Guarded = false;
-        Press(Run(commands, "IpConfig"));
-        Until(() => commands.Output.CopyButton.IsVisible, 10);
-        Check("the computer's answer is shown", commands.Output.Body.Text.Contains("10.20.4.27(Preferred)") && commands.Output.State.Text == App.Text("OutcomeDone"));
-        shot("hazir-komutlar");
-        computer.Hold = new();
-        Press(Run(commands, "Netstat"));
-        Pump(400);
-        Check("output appears while the command runs", commands.Output.Body.Text.Contains("half of the answer") && commands.Output.StopButton.IsVisible);
-        Press(commands.Output.StopButton);
-        Pump(300);
-        Check("a running command can be stopped", computer.Canceled == 1 && commands.Output.State.Text == App.Text("OutcomeCanceled"));
-        Press(Run(commands, "Netstat"));
+        var output = Command(window, "IpConfig");
+        Wait(Went(output.Running));
+        Check("the computer's answer is shown", output.Output.Body.Text.Contains("10.20.4.27(Preferred)") && output.Output.State.Text == App.Text("OutcomeDone"));
+        Check("the same command again uses its window", window.Desk!.Commands.Count == 3 && output == Command(window, "IpConfig"));
+        Wait(Went(output.Running));
+        Shot(output, folder, "hazir-komut");
+
+        var (ask, question, allowed) = (OutputPanel.Ask, "", false);
+        OutputPanel.Ask = (_, _, message) => { question = message; return allowed; };
+        var sent = computer.Bodies.Count;
+        Press(Run(commands, "GpUpdate"));
         Pump(200);
+        Check("what changes something asks first", question.Contains(FakeComputer.Name) && question.Contains("gpupdate") && computer.Bodies.Count == sent && window.Desk!.Commands.All(c => !c.Title.StartsWith(App.Text("Cmd_GpUpdate"))));
+        allowed = true;
+        window.Navigate(AppPage.Tools);
+        Press(Named(tools.Tiles, "Open_DiskCleanup"));
+        Pump(400);
+        Check("disk cleanup runs in its own window", question.Contains(FakeComputer.Name) && computer.Bodies[^1] == Toolbox.Command("DismCleanup").TargetBody && window.Desk!.Commands.Count == 4);
+        OutputPanel.Ask = ask;
+        window.Navigate(AppPage.Commands);
+
+        computer.Hold = new();
+        var netstat = Command(window, "Netstat");
+        Pump(400);
+        Check("output appears while the command runs", netstat.Output.Body.Text.Contains("half of the answer") && netstat.Output.StopButton.IsVisible);
+        Press(netstat.Output.StopButton);
+        Pump(300);
+        Check("a running command can be stopped", computer.Canceled == 1 && netstat.Output.State.Text == App.Text("OutcomeCanceled"));
+        Command(window, "Netstat");
+        var second = Command(window, "Arp");
+        Pump(200);
+        Check("two commands run side by side", netstat.Output.StopButton.IsVisible && second.Output.StopButton.IsVisible);
+        second.Close();
+        Pump(300);
+        Check("closing its window gives a command up", computer.Canceled == 2 && netstat.Output.StopButton.IsVisible);
 
         window.Navigate(AppPage.History);
         Check("history holds the runs with their computer", window.History.Report.Text.Contains("> ipconfig /all") && window.History.Report.Text.Contains(FakeComputer.Name + " (Atölye yönetici)"));
@@ -518,9 +530,11 @@ internal static class Program
         shot("oturum-kaydi");
 
         window.Navigate(AppPage.Overview);
+        Tool(window, "Services");
         Press(session.Close);
         Pump(300);
-        Check("disconnecting stops the work and closes the pages", computer is { Disposed: true, Canceled: 2 } && !window.Workspace.IsVisible && !session.IsVisible && window.NavTarget.IsChecked == true);
+        Check("disconnecting stops the work and closes the pages and windows", computer is { Disposed: true, Canceled: 4 } && !window.Workspace.IsVisible && !session.IsVisible && window.NavTarget.IsChecked == true &&
+            !Application.Current.Windows.OfType<ToolWindow>().Any() && !Application.Current.Windows.OfType<CommandWindow>().Any());
     }
 
     private static void Applications(ListPanel panel, Action<string> shot)
@@ -743,18 +757,19 @@ internal static class Program
     }
 
     /// <summary>The drives of the computer in the app's own window.</summary>
-    private static void Files(MainWindow window, FakeComputer computer, Action<string> shot)
+    private static void Files(MainWindow window, FakeComputer computer)
     {
         window.Navigate(AppPage.Overview);
         Press(window.Session.Files);
-        var files = window.Tools.Files;
+        var place = window.Desk!.Tools.Single(t => t.Tool.Id == "Files");
+        var files = (FilesPanel)place.Current!;
         Until(() => files.Grid.Items.Count > 0, 10);
         string[] Names() => files.Grid.Items.Cast<FileRow>().Select(r => r.Name).ToArray();
         FileEntry Entry(string name) => files.Grid.Items.Cast<FileRow>().First(r => r.Name == name).Entry;
         string There(string place) => computer.Share(place);
-        Check("the drive opens in the app", window.NavTools.IsChecked == true && files.IsVisible && !window.Tools.Overview.IsVisible && files.Address.Text == @"C:\" && files.Drives.Children.Count == 2);
+        Check("the drive opens in a window of the app", window.NavOverview.IsChecked == true && files.IsVisible && place.Title == App.Text("Tool_Files") + " · " + FakeComputer.Name && files.Address.Text == @"C:\" && files.Drives.Children.Count == 2);
         Check("folders come first and Windows' own files stay hidden", Names() is ["Kurulum", ..] names && names[^1] == "kurulum-günlüğü.txt" && !names.Contains("pagefile.sys"));
-        shot("dosyalar");
+        Shot(place, folder, "dosyalar");
         files.Protected.IsChecked = true;
         Check("Windows' own files can be shown", Names().Contains("pagefile.sys"));
         files.Protected.IsChecked = false;
@@ -829,8 +844,8 @@ internal static class Program
         Wait(Went(files.GoAsync(@"D:\")));
         Check("a refused folder is explained", files.Place == @"C:\" && files.State.Text.Contains(string.Format(App.Text("FileDenied"), 5, "").Trim()));
         computer.Fail = null;
-        Press(files.Back);
-        Check("back to the tools: files", window.Tools.Overview.IsVisible && !files.IsVisible);
+        place.Close();
+        Check("the window of the files closes", !place.IsVisible && window.Desk!.Tools.All(t => t != place));
         FilesPanel.Forget();
         Check("opened copies are removed", !File.Exists(opened[0]));
         string[] did = ["FilesSave", "FilesSend", "FilesSend", "FilesSend", "FilesDelete", "FilesCreate", "FilesCreate", "FilesRename", "FilesDelete", "FilesOpen"];
@@ -847,17 +862,17 @@ internal static class Program
         FileWork.Delete(work, CancellationToken.None);
     }
 
-    private static async Task<bool> Went(Task task) { await task; return true; }
+    internal static async Task<bool> Went(Task task) { await task; return true; }
 
-    private static void Resources(MainWindow window, FakeComputer computer, Action<string> shot)
+    private static void Resources(MainWindow window, FakeComputer computer)
     {
-        var usage = window.Tools.Usage;
-        Press(Named(window.Tools.Groups, "Open_ResourceMonitor"));
+        var place = Tool(window, "ResourceMonitor");
+        var usage = (ResourcePanel)place.Current!;
         Until(() => usage.Readings.Count == 150, 20);
         Check("the monitor measures the computer", usage.IsVisible && computer.Bodies[^1] == ResourceMeter.Body && usage.Readings.Count == 150 && computer.Following == 1);
         Check("now, for processor, memory, disk and network", new[] { usage.CpuNow, usage.MemoryNow, usage.DiskNow, usage.NetworkNow }.All(t => t.Text.Any(char.IsDigit)) && usage.CpuNow.Text.StartsWith('%') && usage.NetworkNow.Text.Contains("bit/"));
         Check("every core and the busiest programs", usage.Cores.Items.Count == 14 && usage.TopCpu.Items.Count == 8 && ((ResourceRow)usage.TopCpu.Items[0]!).Name == "chrome (9120)" && usage.Disks.Items.Count == 2 && usage.Networks.Items.Count == 1);
-        shot("kaynak-izleyicisi");
+        Shot(place, folder, "kaynak-izleyicisi");
         Press(usage.Copy);
         Check("the measurements can be copied", Clipboard.GetText().Split(Environment.NewLine) is { Length: 151 } lines && lines.All(l => l.Split('\t').Length == 9));
         Press(usage.Pause);
@@ -866,18 +881,29 @@ internal static class Program
         Press(usage.Pause);
         Until(() => computer.Following == 1, 5);
         window.Navigate(AppPage.Overview);
-        Until(() => computer.Following == 0, 5);
-        Check("nothing is measured while nobody looks", computer.Following == 0);
+        Pump(500);
+        Check("measuring goes on beside the pages", computer.Following == 1);
         window.Navigate(AppPage.Tools);
-        Until(() => computer.Following == 1, 5);
-        Check("coming back goes on", usage.IsVisible && computer.Following == 1);
         computer.Fail = new RemoteFailure("FileNoShare", 53);
         Until(() => computer.Following == 0, 5);
         Pump(200);
         Check("a lost connection is said and can be tried again", usage.State.Text == ConnectedComputerExtensions.Explain(computer.Fail) && (string)usage.Pause.Content == App.Text("ResourcesResume"));
         computer.Fail = null;
-        Press(usage.Back);
-        Check("back to the tools: monitor", window.Tools.Overview.IsVisible && !usage.IsVisible);
+        Press(usage.Pause);
+        Until(() => computer.Following == 1, 5);
+        place.Close();
+        Until(() => computer.Following == 0, 5);
+        Check("nothing is measured after its window has closed", computer.Following == 0);
+        // Among the parts of Computer Management it rests while another part is shown.
+        var management = Tool(window, "ComputerManagement");
+        var views = management.Tool.Views;
+        Wait(Went(management.Choose(views.First(v => v.Panel == ToolPanel.Resources))));
+        Until(() => computer.Following == 1, 5);
+        var looked = computer.Following == 1;
+        Wait(Went(management.Choose(views[0])));
+        Until(() => computer.Following == 0, 5);
+        Check("nothing is measured while nobody looks", looked && computer.Following == 0);
+        management.Close();
     }
 
     /// <summary>The same pages for the computer in front of the user.</summary>
@@ -888,7 +914,15 @@ internal static class Program
         Check("local overview", window.Overview.Stats.Children.Count == 6 && Find<TextBlock>(window.Overview.Stats).Any(t => t.Text == Environment.MachineName) && !window.Session.Remote.IsVisible);
         window.Navigate(AppPage.Tools);
         Pump(200);
-        Check("all local tools listed", Find<Button>(window.Tools.Groups).Count() == Toolbox.Tools.Count);
+        Check("all local tools listed", Find<Button>(window.Tools.Tiles).Count() == Toolbox.Tools.Count);
+        var services = Tool(window, "Services");
+        Wait(Went(services.Ready));
+        var list = (ListPanel)services.Current!;
+        Console.WriteLine("  services here: " + list.State.Text);
+        Check("a tool shows this computer in a window of the app", services.Title == App.Text("Tool_Services") + " · " + Environment.MachineName && list.Grid.Items.Count > 50 && services.Native is { IsVisible: true });
+        var registry = Tool(window, "Registry");
+        Wait(Went(registry.Ready));
+        Check("the registry of this computer opens in the app", ((RegistryPanel)registry.Current!).Path == RegistryPath.Machine && Find<TreeViewItem>(registry).Any(i => i.DataContext is RegistryNode { Name: "SOFTWARE" }));
         window.Navigate(AppPage.Commands);
         Pump(300);
         var commands = window.Commands;
@@ -903,11 +937,11 @@ internal static class Program
         Press(Find<Button>(window.Overview.Scenarios).First());
         Pump(300);
         Check("scenario shows its steps", window.NavCommands.IsChecked == true && commands.List.Children.Count == 5);
-        var before = App.Log.Entries.Count;
-        Press(Run(commands, "IpConfig"));
-        Until(() => App.Log.Entries.Count > before, 30);
-        Check("a local command runs here", commands.Output.Body.Text.Contains("> ipconfig /all") && commands.Output.Body.Text.Length > 100 && !App.Log.Entries[^1].Title.Contains('('));
+        var opened = Command(window, "IpConfig");
+        Wait(Went(opened.Running));
+        Check("a local command runs here", opened.Output.Body.Text.Contains("> ipconfig /all") && opened.Output.Body.Text.Length > 100 && !App.Log.Entries[^1].Title.Contains('('));
         window.Leave();
+        Check("leaving closes the windows of this computer too", !Application.Current.Windows.OfType<ToolWindow>().Any() && !Application.Current.Windows.OfType<CommandWindow>().Any());
     }
 
     internal static IEnumerable<T> Find<T>(DependencyObject root) where T : DependencyObject
@@ -937,7 +971,7 @@ internal static class Program
         while (!done() && clock.Elapsed < TimeSpan.FromSeconds(seconds)) Pump(200);
     }
 
-    private static T Wait<T>(Task<T> task)
+    internal static T Wait<T>(Task<T> task)
     {
         while (!task.IsCompleted) Pump(100);
         return task.GetAwaiter().GetResult();

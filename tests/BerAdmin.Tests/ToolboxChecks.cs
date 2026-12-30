@@ -12,7 +12,6 @@ internal static class ToolboxChecks
             Enum.GetValues<CommandCategory>().All(c => Toolbox.Commands.Any(x => x.Category == c)));
         check("programs are bare system executables",
             Toolbox.Commands.All(c => c.IsPortTest || Regex.IsMatch(c.Program, @"\A[a-z0-9-]+\.exe\z")));
-        check("elevated commands are not captured", Toolbox.Commands.All(c => c.CapturesOutput == !c.NeedsElevation));
         check("target commands are read-only",
             Toolbox.Commands.Where(c => c.NeedsTarget).All(c => !c.ChangesSystem && !c.NeedsElevation &&
                 c.Category == CommandCategory.RemoteTarget));
