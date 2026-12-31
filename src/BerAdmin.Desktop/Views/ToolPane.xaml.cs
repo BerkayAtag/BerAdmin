@@ -61,6 +61,10 @@ public partial class ToolPane : Pane
 
     private protected override string Named => App.Text("Tool_" + tool.Id);
     public override bool IsLive => panels.Values.Any(p => ((IToolPanel)p).Busy);
+    internal override bool AsksFirst => Current is ScriptPanel;
+    // The place in the script and what it has printed are still there when the user comes back.
+    internal override bool Keeps => IsLive || Current is ScriptPanel { IsUsed: true };
+    internal override void Enter() { if (Where == PanePlace.Page) (Current as ScriptPanel)?.Enter(); }
 
     internal override void Stand(PanePlace where)
     {
@@ -72,7 +76,7 @@ public partial class ToolPane : Pane
     private void Head()
     {
         var said = Where == PanePlace.Page && tool.Views.Length == 1;
-        var heading = Current switch { ListPanel list => list.Heading, EventsPanel events => events.List.Heading, FilesPanel files => files.Heading, ResourcePanel usage => usage.Heading, _ => null };
+        var heading = Current switch { ListPanel list => list.Heading, EventsPanel events => events.List.Heading, FilesPanel files => files.Heading, ResourcePanel usage => usage.Heading, ScriptPanel script => script.Heading, _ => null };
         if (heading is not null) heading.Visibility = said ? Visibility.Collapsed : Visibility.Visible;
         // The drives take the place of the name.
         if (Current is FilesPanel { Drives: var drives }) { DockPanel.SetDock(drives, said ? Dock.Left : Dock.Right); drives.Margin = new Thickness(said ? -8 : 0, 0, 0, 0); }
@@ -102,7 +106,7 @@ public partial class ToolPane : Pane
             panel = panels[view] = view.Panel switch
             {
                 ToolPanel.Files => new FilesPanel(), ToolPanel.Resources => new ResourcePanel(), ToolPanel.Events => new EventsPanel(),
-                ToolPanel.Registry => new RegistryPanel(), _ => new ListPanel()
+                ToolPanel.Registry => new RegistryPanel(), ToolPanel.Script => new ScriptPanel(), _ => new ListPanel()
             };
             ((IToolPanel)panel).BusyChanged += Tell;
             Place.Children.Add(panel);
@@ -118,6 +122,7 @@ public partial class ToolPane : Pane
             ResourcePanel usage => usage.Open(computer),
             EventsPanel events => events.OpenAsync(computer),
             RegistryPanel registry => registry.OpenAsync(computer),
+            ScriptPanel script => script.Open(computer),
             _ => Task.CompletedTask
         };
     }

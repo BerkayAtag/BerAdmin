@@ -50,7 +50,8 @@ public partial class MainWindow : Window
         Closing += (_, e) =>
         {
             var live = Desk.Live;
-            if (live.Length > 0 && !Confirm(string.Format(App.Text("CloseWithSessions"), string.Join(Environment.NewLine, live.Select(p => "• " + p.Title))))) e.Cancel = true;
+            e.Cancel = live.Length > 0 && !Confirm(string.Format(App.Text("CloseWithSessions"), string.Join(Environment.NewLine, live.Select(p => "• " + p.Title)))) ||
+                ScriptDraft.Kept.Unsaved && !Confirm(string.Format(App.Text("CloseWithScript"), ScriptDraft.Kept.Name));
         };
         Closed += (_, _) =>
         {
@@ -86,10 +87,10 @@ public partial class MainWindow : Window
         Lay();
     }
 
-    /// <summary>Command lines and Remote Desktop in this window end with the connection, so that is asked first.</summary>
+    /// <summary>Command lines and Remote Desktop in this window end with the connection, and so does a script in any window; that is asked first.</summary>
     private bool MayEnd()
     {
-        var lost = Desk.Live.Where(p => p.Own is null).ToArray();
+        var lost = Desk.Live.Where(p => p.Own is null || !p.IsSession).ToArray();
         return lost.Length == 0 || Confirm(string.Format(App.Text("LeaveWithSessions"), string.Join(Environment.NewLine, lost.Select(p => "• " + p.Title))));
     }
 
@@ -162,7 +163,7 @@ public partial class MainWindow : Window
         if (Front is not { } pane) return false;
         Forget(pane);
         // What goes on in it goes on out of sight, and the button that has opened it brings it back.
-        if (pane.IsLive) Lay(); else pane.Close();
+        if (pane.Keeps) Lay(); else pane.Close();
         Front?.Enter();
         return true;
     }

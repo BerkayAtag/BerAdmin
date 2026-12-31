@@ -75,6 +75,9 @@ internal sealed class AccountComputer : HereComputer
     private protected override Task ReadAsync(string body, bool unicode, bool system, Action<string> line, CancellationToken cancellation) =>
         Aside(() => host.Run(body, unicode, system, line, cancellation), cancellation);
 
+    private protected override Task ReadScriptAsync(string script, int columns, Action<string> line, CancellationToken cancellation) =>
+        Aside(() => host.RunScript(script, columns, line, cancellation), cancellation);
+
     private protected override async Task<HealthSnapshot> LookAsync(CancellationToken cancellation)
     {
         try { return HealthSnapshot.Parse((await RunAsync(HealthSnapshot.TargetBody, TimeSpan.FromMinutes(2), cancellation, false, false, null, false)).Text); }

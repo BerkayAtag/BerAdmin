@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<!-- What the colors mean is decided in ScriptPanel.xaml.cs, because they change with the theme. -->
+<SyntaxDefinition name="PowerShell" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Comment"/>
+  <Color name="String"/>
+  <Color name="Variable"/>
+  <Color name="Keyword"/>
+  <Color name="Command"/>
+
+  <RuleSet ignoreCase="true">
+    <Span color="Comment" multiline="true" begin="&lt;\#" end="\#&gt;"/>
+    <!-- Within a word it is a letter like any other. -->
+    <Span color="Comment" begin="(?&lt;![\w`])\#"/>
+    <!-- A here-string ends only at the beginning of a line. -->
+    <Span color="String" multiline="true" ruleSet="Inside" begin="@&quot;\s*$" end="^&quot;@"/>
+    <Span color="String" multiline="true" begin="@'\s*$" end="^'@"/>
+    <Span color="String" multiline="true" ruleSet="Inside">
+      <Begin>"</Begin>
+      <End>"(?!")</End>
+    </Span>
+    <Span color="String" multiline="true">
+      <Begin>'</Begin>
+      <End>'(?!')</End>
+      <RuleSet><Rule>''</Rule></RuleSet>
+    </Span>
+    <Rule color="Variable">\$(?:\{[^}]*\}|[$?^]|(?:\w+:)?\w+)|(?&lt;![\w"'])@\w+</Rule>
+    <Rule color="Keyword">(?&lt;![\w\-.$\\/:])(?:begin|break|catch|class|clean|continue|data|do|dynamicparam|else|elseif|end|enum|exit|filter|finally|for|foreach|function|if|in|param|process|return|switch|throw|trap|try|until|using|while)(?![\w\-.\\/:=])</Rule>
+    <Rule color="Command">(?&lt;![\w\-.$/])[a-z]+-[a-z][a-z0-9]*(?![\w\-])</Rule>
+  </RuleSet>
+
+  <!-- Between double quotes variables still count, and ` takes the meaning from the next letter. -->
+  <RuleSet name="Inside" ignoreCase="true">
+    <Rule>`.|""</Rule>
+    <Rule color="Variable">\$(?:\{[^}]*\}|[$?^]|(?:\w+:(?=\w))?\w+)</Rule>
+  </RuleSet>
+</SyntaxDefinition>

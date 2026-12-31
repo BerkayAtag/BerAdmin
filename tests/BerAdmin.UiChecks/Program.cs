@@ -241,6 +241,7 @@ internal static partial class Program
             Console.WriteLine($"  here {list.Id}: {read?.Rows.Length} rows, {clock.Elapsed.TotalSeconds:N1} s: {string.Join(" | ", read?.Rows.FirstOrDefault()?.Cells.Take(6) ?? [])}");
             Check("list of this computer " + list.Id, read is not null && read.Machine == Environment.MachineName && (read.Rows.Length > 0 || MayBeEmpty(list) || list.Id.StartsWith("Policy") || list.Id.EndsWith("Policies")));
         }
+        global::Scripts.Work(Check, here, Environment.MachineName + "/" + Environment.UserName);
     }
 
     /// <summary>The window in which something stands, whole.</summary>
@@ -315,6 +316,7 @@ internal static partial class Program
         Accounts(window, Shot);
         Connecting(window, Shot);
         Remote(window, Shot);
+        Scripts(window);
         Desktops(window);
         PsExecDialog(window, folder);
         Local(window);
@@ -1137,7 +1139,7 @@ internal static partial class Program
         shell.Close();
         window.Navigate(AppPage.Tools);
         Pump(200);
-        Check("all local tools listed", Find<Button>(window.Tools.Tiles).Count() == Toolbox.Tools.Count + 1 && Named(window.Tools.Tiles, "Open_Files").IsVisible);
+        Check("all local tools listed", Find<Button>(window.Tools.Tiles).Count() == Toolbox.Tools.Count + 2 && Named(window.Tools.Tiles, "Open_Files").IsVisible && Named(window.Tools.Tiles, "Open_PowerShellIse").IsVisible);
         var services = Tool(window, "Services");
         Wait(Went(services.Ready));
         var list = (ListPanel)services.Current!;

@@ -99,6 +99,22 @@ internal sealed class FakeComputer : IConnectedComputer
         finally { Following--; }
     }
 
+    /// <summary>The scripts of the user that ran here, and how wide their tables were to be.</summary>
+    internal List<(string Text, int Columns)> Scripts { get; } = [];
+
+    /// <summary>Prints what <see cref="FakeAnswers.Printed"/> says, and "flood" more than anybody reads.</summary>
+    public async Task<int> ScriptAsync(string script, int columns, Action<string> line, CancellationToken cancellation)
+    {
+        if (Disposed) throw new ObjectDisposedException(Name);
+        Scripts.Add((script, columns));
+        if (Fail is not null) throw Fail;
+        // As on the real ones, the lines arrive on a thread of their own.
+        await Task.Run(() => { foreach (var one in FakeAnswers.Printed(script)) line(one); }, cancellation);
+        try { if (Hold is { } hold) await hold.Task.WaitAsync(cancellation); }
+        catch (OperationCanceledException) { Canceled++; throw; }
+        return script.Contains("exit 5") ? 5 : 0;
+    }
+
     /// <summary>How many measurements are running.</summary>
     internal int Following { get; private set; }
 

@@ -1,0 +1,46 @@
+<UserControl x:Class="BerAdmin.Desktop.Views.ScriptPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:e="http://icsharpcode.net/sharpdevelop/avalonedit" AllowDrop="True" PreviewKeyDown="KeyPressed" PreviewDragOver="FileOver" PreviewDrop="FileDropped">
+  <Border Style="{StaticResource Panel}" Margin="0" Padding="16">
+    <DockPanel>
+      <TextBlock x:Name="Heading" DockPanel.Dock="Top" Text="{DynamicResource Tool_PowerShellIse}" Style="{StaticResource CardTitle}" FontSize="18" Margin="0,0,0,10" TextWrapping="NoWrap"/>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+        <WrapPanel DockPanel.Dock="Right">
+          <Button x:Name="Fresh" Content="{DynamicResource ScriptNew}" ToolTip="Ctrl + N" Click="FreshClick" Margin="8,0,0,6" Padding="12,6"/>
+          <Button x:Name="Load" Content="{DynamicResource ScriptOpen}" ToolTip="Ctrl + O" Click="LoadClick" Margin="8,0,0,6" Padding="12,6"/>
+          <Button x:Name="Save" Content="{DynamicResource ScriptSave}" ToolTip="Ctrl + S" Click="SaveClick" Margin="8,0,0,6" Padding="12,6"/>
+          <Button x:Name="SaveAs" Content="{DynamicResource ScriptSaveAs}" ToolTip="Ctrl + Shift + S" Click="SaveAsClick" Margin="8,0,0,6" Padding="12,6"/>
+        </WrapPanel>
+        <WrapPanel>
+          <Button x:Name="Run" Style="{StaticResource Primary}" Content="{DynamicResource ScriptRun}" Click="RunClick" Margin="0,0,8,6" Padding="12,6"/>
+          <Button x:Name="RunChosen" Content="{DynamicResource ScriptRunChosen}" Click="RunChosenClick" Margin="0,0,8,6" Padding="12,6"/>
+          <Button x:Name="Halt" Content="{DynamicResource Stop}" ToolTip="Ctrl + Break" Click="HaltClick" Margin="0,0,8,6" Padding="12,6" IsEnabled="False"/>
+        </WrapPanel>
+      </DockPanel>
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="3*" MinHeight="90"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="2*" MinHeight="70"/>
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="FileName" Style="{StaticResource Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+        <Border x:Name="Page" Grid.Row="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="4,6,2,2">
+          <e:TextEditor x:Name="Editor" AutomationProperties.Name="{DynamicResource ScriptText}" FontFamily="{StaticResource Mono}" FontSize="13" ShowLineNumbers="True"
+                        Background="Transparent" Foreground="{DynamicResource Text}" LineNumbersForeground="{DynamicResource Muted}"
+                        VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+        </Border>
+        <GridSplitter Grid.Row="2" Height="8" HorizontalAlignment="Stretch" Background="Transparent" AutomationProperties.Name="{DynamicResource ScriptDivide}"/>
+        <DockPanel Grid.Row="3" Margin="0,0,0,6">
+          <Button x:Name="Copy" DockPanel.Dock="Right" Content="{DynamicResource CopyOutput}" Click="CopyClick" Padding="10,4" Margin="8,0,0,0"/>
+          <Button x:Name="Erase" DockPanel.Dock="Right" Content="{DynamicResource ScriptClear}" Click="EraseClick" Padding="10,4" Margin="8,0,0,0"/>
+          <TextBlock x:Name="State" Style="{StaticResource Caption}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+        <Border Grid.Row="4" Background="{DynamicResource Console}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="8,8,2,2">
+          <e:TextEditor x:Name="Output" IsReadOnly="True" AutomationProperties.Name="{DynamicResource Output}" FontFamily="{StaticResource Mono}" FontSize="12"
+                        Background="Transparent" Foreground="{DynamicResource ConsoleText}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+        </Border>
+      </Grid>
+    </DockPanel>
+  </Border>
+</UserControl>

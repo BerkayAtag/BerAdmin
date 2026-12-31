@@ -11,7 +11,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationIcon>BerAdmin.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.7.0</Version>
+    <Version>1.8.0</Version>
     <Product>BerAdmin</Product>
     <Company>Berkay Atağ</Company>
     <AssemblyTitle>BerAdmin</AssemblyTitle>
@@ -20,4 +20,7 @@
   </PropertyGroup>
   <ItemGroup><InternalsVisibleTo Include="BerAdmin.UiChecks"/></ItemGroup>
   <ItemGroup><ProjectReference Include="../BerAdmin.Core/BerAdmin.Core.csproj"/></ItemGroup>
+  <!-- The editor of the script page. Its licence travels with the app; see tools/Build-Release.ps1. -->
+  <ItemGroup><PackageReference Include="AvalonEdit" Version="6.3.1.120"/></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Views/PowerShell.xshd" LogicalName="PowerShell.xshd"/></ItemGroup>
 </Project>

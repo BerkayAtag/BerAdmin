@@ -149,16 +149,38 @@ internal sealed class RemoteComputer : IConnectedComputer
         }, budget, cancellation);
     }
 
+    public async Task<int> ScriptAsync(string script, int columns, Action<string> line, CancellationToken cancellation)
+    {
+        var feed = new ScriptFeed(line);
+        await SendAsync(new(file => UserScript.ToFile(script, file, columns), () => UserScript.ToHost(script, columns)) { Script = script, Feed = feed }, feed.Take, Timeout.InfiniteTimeSpan, cancellation);
+        return feed.Exit!.Value;
+    }
+
+    private Task<RemoteAnswer> SendAsync(string body, bool unicode, bool progress, Action<string>? feed, TimeSpan budget, CancellationToken cancellation, bool system = false) =>
+        SendAsync(new(file => RemoteScript.ToFile(body, file, unicode), () => RemoteScript.ToOutput(body, unicode)) { Progress = progress, System = system }, feed, budget, cancellation);
+
+    /// <summary>What is to run on the target.</summary>
+    /// <param name="ToFile">With its answer in this file.</param>
+    /// <param name="ToOutput">With its answer through WinRM.</param>
+    private sealed record Order(Func<string, string> ToFile, Func<string> ToOutput)
+    {
+        public bool Progress { get; init; }
+        public bool System { get; init; }
+        /// <summary>The user's own script, which <see cref="ToFile"/> and <see cref="ToOutput"/> only run.</summary>
+        public string? Script { get; init; }
+        /// <summary>Takes the whole answer of such a script, which can be too long to be kept here as well.</summary>
+        public ScriptFeed? Feed { get; init; }
+    }
+
     /// <param name="feed">Receives the answer piece by piece while the script runs.</param>
-    private async Task<RemoteAnswer> SendAsync(string body, bool unicode, bool progress, Action<string>? feed, TimeSpan budget, CancellationToken cancellation, bool system = false)
+    private async Task<RemoteAnswer> SendAsync(Order order, Action<string>? feed, TimeSpan budget, CancellationToken cancellation)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         limit.CancelAfter(budget);
         try
         {
             await TargetResolver.VerifyAsync(Endpoint, limit.Token);
-            return await Task.Run(() => psExec is not null ? OverPsExecAsync(body, unicode, progress, system, feed, limit.Token)
-                : OverWinRmAsync(body, unicode, progress, feed, limit.Token), limit.Token);
+            return await Task.Run(() => psExec is not null ? OverPsExecAsync(order, feed, limit.Token) : OverWinRmAsync(order, feed, limit.Token), limit.Token);
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException(); }
     }
@@ -191,12 +213,12 @@ internal sealed class RemoteComputer : IConnectedComputer
         await Handoff.RunAsync(Endpoint, kind, launcher, cancellation, later: later);
     }
 
-    private async Task<RemoteAnswer> OverPsExecAsync(string body, bool unicode, bool progress, bool system, Action<string>? feed, CancellationToken cancellation)
+    private async Task<RemoteAnswer> OverPsExecAsync(Order order, Action<string>? feed, CancellationToken cancellation)
     {
         // Several windows can ask at the same time, and each of them can meet the end of another one's work.
         for (var tries = 1; ; tries++)
         {
-            var (answer, failure, begun) = await OnceOverPsExecAsync(body, unicode, progress, system, feed, cancellation);
+            var (answer, failure, begun) = await OnceOverPsExecAsync(order, feed, cancellation);
             if (failure is null) return answer;
             // A command that has begun is never run twice.
             var pause = RemoteShell.Pause(failure.Code, tries);
@@ -206,24 +228,26 @@ internal sealed class RemoteComputer : IConnectedComputer
     }
 
     /// <returns>With a failure, whether the command may have begun on the target.</returns>
-    private async Task<(RemoteAnswer Answer, RemoteFailure? Failure, bool Begun)> OnceOverPsExecAsync(string body, bool unicode, bool progress, bool system, Action<string>? feed, CancellationToken cancellation)
+    private async Task<(RemoteAnswer Answer, RemoteFailure? Failure, bool Begun)> OnceOverPsExecAsync(Order order, Action<string>? feed, CancellationToken cancellation)
     {
         var file = $"BerAdmin-{Guid.NewGuid():N}.txt";
         var path = $@"\\{Endpoint.Fqdn}\ADMIN$\Temp\{file}";
-        var script = RemoteScript.ToFile(body, file, unicode);
+        var script = order.ToFile(file);
+        var input = Path.Combine(Path.GetDirectoryName(path)!, UserScript.Input(file));
         await ReachAsync(token, () => { using var created = new FileStream(path, FileMode.CreateNew); return true; }, cancellation);
         var started = false;
         try
         {
-            using var process = Start(PsExecStart(script, capture: true, system));
+            if (order.Script is { } own) await ReachAsync(token, () => { using var created = new FileStream(input, FileMode.CreateNew); created.Write(Encoding.UTF8.GetBytes(own)); return true; }, cancellation);
+            using var process = Start(PsExecStart(script, capture: true, order.System));
             started = true;
             process.StandardInput.Close();
             var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellation);
             var errors = process.StandardError.ReadToEndAsync(cancellation);
             var finished = Task.WhenAll(output, errors, process.WaitForExitAsync(cancellation));
+            var tail = new Tail(path);
             try
             {
-                var tail = new Tail(path);
                 while (feed is not null && await Task.WhenAny(finished, Task.Delay(700, cancellation)) != finished)
                 {
                     cancellation.ThrowIfCancellationRequested();
@@ -236,7 +260,13 @@ internal sealed class RemoteComputer : IConnectedComputer
             finally { Kill(process); }
             started = false;
 
-            var answer = RemoteScript.Read(await ReachAsync(token, () => new Tail(path).Read(), cancellation), progress);
+            RemoteAnswer answer;
+            if (order.Feed is { } whole)
+            {
+                whole.Take(await ReachAsync(token, tail.Read, cancellation));
+                answer = new("", whole.Exit);
+            }
+            else answer = RemoteScript.Read(await ReachAsync(token, () => new Tail(path).Read(), cancellation), order.Progress);
             if (answer.Exit is not null) return (answer, null, true);
             var begun = !await ReachAsync(token, () => TakeUnused(path), cancellation);
             return (answer, Failure(process.ExitCode, await errors, answer.Text), begun);
@@ -244,12 +274,12 @@ internal sealed class RemoteComputer : IConnectedComputer
         finally
         {
             // The target carries on without PsExec, so whatever was given up is ended there as well. That also removes the file.
-            if (started) Abandon(file, system);
+            if (started) Abandon(file, order.System);
             else
             {
                 // A target that has just gone would hold this up until Windows gives up on it.
                 using var brief = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                try { await ReachAsync(token, () => { File.Delete(path); return true; }, brief.Token); }
+                try { await ReachAsync(token, () => { File.Delete(path); if (order.Script is not null) File.Delete(input); return true; }, brief.Token); }
                 catch (Exception e) when (e is RemoteFailure or OperationCanceledException) { /* No longer in reach. */ }
             }
         }
@@ -320,8 +350,9 @@ internal sealed class RemoteComputer : IConnectedComputer
         return start;
     }
 
-    private async Task<RemoteAnswer> OverWinRmAsync(string body, bool unicode, bool progress, Action<string>? feed, CancellationToken cancellation)
+    private async Task<RemoteAnswer> OverWinRmAsync(Order order, Action<string>? feed, CancellationToken cancellation)
     {
+        using var script = order.Script is { } own ? new HandedScript(own) : null;
         var start = new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe"))
         {
             CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory,
@@ -330,11 +361,12 @@ internal sealed class RemoteComputer : IConnectedComputer
         };
         start.Environment.Remove("PSModulePath");
         start.Environment["BERADMIN_TARGET"] = Endpoint.Fqdn;
-        start.Environment["BERADMIN_BODY"] = RemoteScript.ToOutput(body, unicode);
+        start.Environment["BERADMIN_BODY"] = order.ToOutput();
+        script?.Name(start);
         foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
             "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ProgressPreference = 'SilentlyContinue'; try { " +
             "Invoke-Command -ComputerName $env:BERADMIN_TARGET -UseSSL:$" + (https ? "true" : "false") +
-            " -SessionOption (New-PSSessionOption -OpenTimeout 20000) -ScriptBlock ([scriptblock]::Create($env:BERADMIN_BODY)) -ErrorAction Stop } " +
+            " -SessionOption (New-PSSessionOption -OpenTimeout 20000) -ScriptBlock ([scriptblock]::Create($env:BERADMIN_BODY))" + (script is null ? "" : " -ArgumentList ([IO.File]::ReadAllText($env:BERADMIN_SCRIPT))") + " -ErrorAction Stop } " +
             "catch { [Console]::Error.WriteLine($_.Exception.Message); exit $(if ($_.Exception.ErrorCode) { 5 } else { 7 }) }" })
             start.ArgumentList.Add(argument);
 
@@ -346,11 +378,11 @@ internal sealed class RemoteComputer : IConnectedComputer
             var raw = new StringBuilder();
             while (await process.StandardOutput.ReadLineAsync(cancellation) is { } line)
             {
-                raw.Append(line).Append('\n');
+                if (order.Feed is null) raw.Append(line).Append('\n');
                 feed?.Invoke(line + "\n");
             }
             await process.WaitForExitAsync(cancellation);
-            var answer = RemoteScript.Read(raw.ToString(), progress);
+            var answer = order.Feed is { } whole ? new("", whole.Exit) : RemoteScript.Read(raw.ToString(), order.Progress);
             return answer.Exit is not null ? answer : throw new RemoteFailure("WinRmFailed", process.ExitCode, (await errors).ReplaceLineEndings(" ").Trim());
         }
         finally { Kill(process); }
