@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using BerAdmin.Core;
 using BerAdmin.Desktop;
@@ -258,14 +259,34 @@ internal static class OwnComputer
                 _ => "nothing"
             };
             check($"{tool} works in the main window as the account {text}", opened.Ready.IsCompletedSuccessfully && text == "");
+            if (opened.Current is RegistryPanel hive)
+            {
+                var own = RegistryPath.Join(RegistryPath.Users, ((AccountComputer)window.Desk!.Computer).AccountId);
+                hive.Address.Text = @"HKCU\Environment";
+                hive.Address.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(hive.Address)!, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+                Program.Until(() => hive.Path.EndsWith("Environment"), 20);
+                Console.WriteLine($"  HKCU: {hive.Path}, {hive.Values.Count} values {hive.State.Text}");
+                using var me = WindowsIdentity.GetCurrent();
+                check("the branch of the current user is the account's", hive.Path == own + @"\Environment" && !own.EndsWith(me.User!.Value) && hive.Values.Count > 0);
+            }
             opened.Close();
         }
         var command = Program.Command(window, "DismCheck");
         Program.Until(() => command.Running.IsCompleted, 120);
         check("a ready command for administrators runs without asking again", command.Output.State.Text == App.Text("OutcomeDone") && command.Output.Body.Text.Contains("Deployment Image"));
+        // A command line in a window of its own outlives the connection, as it does with another computer.
+        var kept = Program.Terminal(window, session.CommandPrompt);
+        Program.Until(() => kept.IsOpen && kept.View.Screen.Text().TrimEnd().EndsWith('>'), 60);
+        Program.Press(kept.Bar.Move);
+        Program.Pump(500);
         Program.Press(session.Close);
-        Program.Until(() => Acceptance.Ids("BerAdmin.Desktop").Count == 0, 20);
-        check("closing it ends the part that works as the account", !window.Workspace.IsVisible && Acceptance.Ids("BerAdmin.Desktop").Count == 0);
+        Program.Pump(3000);
+        Program.Type(kept.View, "echo still-%USERNAME%");
+        Program.Until(() => kept.View.Screen.Text().Contains("still-remoteadmin"), 20);
+        check("a command line that was taken out goes on", !window.Workspace.IsVisible && kept is { IsLive: true, Own: not null } && kept.View.Screen.Text().Contains("still-remoteadmin"));
+        Program.Type(kept.View, "exit");
+        Program.Until(() => kept.IsClosed && Acceptance.Ids("BerAdmin.Desktop").Count == 0, 20);
+        check("its end ends the part that works as the account", kept.IsClosed && Acceptance.Ids("BerAdmin.Desktop").Count == 0);
         window.Close();
     }
 

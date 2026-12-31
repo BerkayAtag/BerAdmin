@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,6 +19,7 @@ internal abstract class HereComputer : IConnectedComputer
 
     public InventoryEndpoint Endpoint { get; } = new(Environment.MachineName, IPAddress.Loopback);
     public abstract string AccountName { get; }
+    public abstract string AccountId { get; }
     public string Route => "";
     public bool IsHere => true;
     public HealthSnapshot Snapshot => snapshot ??= Collect();
@@ -86,7 +88,14 @@ internal abstract class HereComputer : IConnectedComputer
 internal sealed class LocalComputer : HereComputer
 {
     public override string AccountName { get; } = Environment.UserDomainName + @"\" + Environment.UserName;
+    public override string AccountId { get; } = Self();
     public override bool OffersSystem => false;
+
+    private static string Self()
+    {
+        using var me = WindowsIdentity.GetCurrent();
+        return me.User!.Value;
+    }
 
     private protected override Task ReadAsync(string body, bool unicode, bool system, Action<string> line, CancellationToken cancellation) => LocalScript.RunAsync(body, unicode, line, cancellation);
     public override Task<T> FilesAsync<T>(Func<IFiles, T> work, CancellationToken cancellation) => RemoteComputer.FilesAsync(() => new OwnFiles(), work, cancellation);

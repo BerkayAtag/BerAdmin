@@ -15,7 +15,13 @@ internal sealed class AccountComputer : HereComputer
     private readonly IHost host;
     private readonly INative native;
 
+    private readonly object gate = new();
+    // The other BerAdmin is needed by this computer itself and by each command line that is open.
+    private int users = 1;
+    private bool left;
+
     public override string AccountName { get; }
+    public override string AccountId { get; }
     /// <summary>Whether the account has all rights here. SYSTEM's own is within reach only then.</summary>
     public bool IsAdministrator { get; }
     public override bool OffersSystem => IsAdministrator;
@@ -24,7 +30,7 @@ internal sealed class AccountComputer : HereComputer
     {
         (AccountName, this.client) = (name, client);
         (host, native) = (client.Make<IHost>(), client.Make<INative>());
-        IsAdministrator = host.Who().IsAdministrator;
+        (AccountId, _, IsAdministrator) = host.Who();
     }
 
     /// <param name="window">The window of the user, to which Windows' prompt belongs.</param>
@@ -78,8 +84,22 @@ internal sealed class AccountComputer : HereComputer
 
     public override Task<T> FilesAsync<T>(Func<IFiles, T> work, CancellationToken cancellation) => RemoteComputer.FilesAsync(client.Make<IFiles>, work, cancellation);
     public override Task<T> NativeAsync<T>(Func<INative, T> work, CancellationToken cancellation) => Native.RunAsync(null, () => work(native), cancellation);
-    public override async Task<ITerminal> TerminalAsync(HandoffKind kind, int columns, int rows, CancellationToken cancellation) =>
-        await AccountTerminal.OpenAsync(client.Make<IShell>(), kind, columns, rows, cancellation);
+
+    public override async Task<ITerminal> TerminalAsync(HandoffKind kind, int columns, int rows, CancellationToken cancellation)
+    {
+        lock (gate) users++;
+        try
+        {
+            var terminal = await AccountTerminal.OpenAsync(client.Make<IShell>(), kind, columns, rows, cancellation);
+            _ = terminal.Ended.ContinueWith(_ => Free(), TaskScheduler.Default);
+            return terminal;
+        }
+        catch
+        {
+            Free();
+            throw;
+        }
+    }
 
     public override Task OpenAsync(HandoffKind kind, Action<string> later, CancellationToken cancellation) => InFront(() => host.OpenShell(kind), cancellation);
     public override Task OpenAsync(LocalTool own, CancellationToken cancellation) => InFront(() => host.OpenTool(own.Id), cancellation);
@@ -91,10 +111,18 @@ internal sealed class AccountComputer : HereComputer
         return Task.Run(open, cancellation);
     }
 
-    /// <summary>The other BerAdmin ends with the connection, and with it what it still does.</summary>
+    /// <summary>The other BerAdmin ends with the connection, or with the last command line that goes on in a window of its own.</summary>
     public override void Dispose()
     {
+        if (left) return;
+        left = true;
         base.Dispose();
+        Free();
+    }
+
+    private void Free()
+    {
+        lock (gate) if (--users > 0) return;
         client.Dispose();
     }
 

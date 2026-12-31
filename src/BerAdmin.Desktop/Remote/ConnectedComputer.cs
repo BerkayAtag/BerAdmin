@@ -26,6 +26,8 @@ internal interface IConnectedComputer : IDisposable
     string Route { get; }
     /// <summary>This very computer. Windows' own tools are then opened for itself, see <see cref="OpenAsync(LocalTool, CancellationToken)"/>.</summary>
     bool IsHere => false;
+    /// <summary>The number under which Windows knows the account that works here. Null on another computer.</summary>
+    string? AccountId => null;
     HealthSnapshot Snapshot { get; }
 
     Task<HealthSnapshot> RefreshAsync(CancellationToken cancellation);

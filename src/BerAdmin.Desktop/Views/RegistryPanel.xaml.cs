@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
-using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -442,10 +441,13 @@ public partial class RegistryPanel : UserControl, IToolPanel
     private async Task GoTypedAsync(string typed)
     {
         // Windows shows the branch of the user who asks under a name of its own; the registry holds it below Users.
-        if (computer is { IsHere: true })
+        if (computer is { AccountId: { } user })
             foreach (var own in new[] { "HKCU", "HKEY_CURRENT_USER" })
                 if (typed.Equals(own, StringComparison.OrdinalIgnoreCase) || typed.StartsWith(own + "\\", StringComparison.OrdinalIgnoreCase))
-                { using var user = WindowsIdentity.GetCurrent(); typed = RegistryPath.Join(RegistryPath.Users, user.User!.Value) + typed[own.Length..]; break; }
+                {
+                    typed = RegistryPath.Join(RegistryPath.Users, user) + typed[own.Length..];
+                    break;
+                }
         if (RegistryPath.Parse(typed) is { } to) await GoAsync(to);
         else State.Text = App.Text("RegistryAddressInvalid");
     }
