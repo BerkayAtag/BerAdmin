@@ -9,6 +9,12 @@
                 <TextBlock Text="PowerShell"/>
               </StackPanel>
             </Button>
+            <Button x:Name="Script" ToolTip="{DynamicResource ScriptHelp}" AutomationProperties.Name="{DynamicResource Tool_PowerShellIse}" Click="ScriptClick" Margin="0,0,8,0" Padding="12,5">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse x:Name="ScriptLight" Style="{StaticResource Going}"/>
+                <TextBlock Text="ISE"/>
+              </StackPanel>
+            </Button>
             <Button x:Name="CommandPrompt" ToolTip="{DynamicResource ShellHelp}" AutomationProperties.Name="CMD" Click="ShellClick" Margin="0,0,8,0" Padding="12,5">
               <StackPanel Orientation="Horizontal">
                 <Ellipse x:Name="CommandPromptLight" Style="{StaticResource Going}"/>

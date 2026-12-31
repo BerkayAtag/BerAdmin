@@ -69,6 +69,18 @@ internal abstract class HereComputer : IConnectedComputer
         return RemoteScript.Read(last);
     }
 
+    /// <param name="line">Receives the lines of <see cref="UserScript.ToOutput"/>.</param>
+    private protected abstract Task ReadScriptAsync(string script, int columns, Action<string> line, CancellationToken cancellation);
+
+    public async Task<int> ScriptAsync(string script, int columns, Action<string> line, CancellationToken cancellation)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation, gone.Token);
+        var feed = new ScriptFeed(line);
+        try { await ReadScriptAsync(script, columns, one => feed.Take(one + "\n"), stop.Token); }
+        catch (OperationCanceledException) { throw new OperationCanceledException(cancellation); }
+        return feed.Exit ?? throw new RemoteFailure("ScriptBrokenOff");
+    }
+
     public string Share(string place) => place;
     public abstract Task<T> FilesAsync<T>(Func<IFiles, T> work, CancellationToken cancellation);
     public abstract Task<T> NativeAsync<T>(Func<INative, T> work, CancellationToken cancellation);
@@ -98,6 +110,8 @@ internal sealed class LocalComputer : HereComputer
     }
 
     private protected override Task ReadAsync(string body, bool unicode, bool system, Action<string> line, CancellationToken cancellation) => LocalScript.RunAsync(body, unicode, line, cancellation);
+    private protected override Task ReadScriptAsync(string script, int columns, Action<string> line, CancellationToken cancellation) =>
+        Unfinished.Run(async () => { await LocalScript.RunOwnAsync(script, columns, line, cancellation); return true; });
     public override Task<T> FilesAsync<T>(Func<IFiles, T> work, CancellationToken cancellation) => RemoteComputer.FilesAsync(() => new OwnFiles(), work, cancellation);
     public override Task<T> NativeAsync<T>(Func<INative, T> work, CancellationToken cancellation) => Native.RunAsync(null, () => work(new OwnNative(null)), cancellation);
     public override async Task<ITerminal> TerminalAsync(HandoffKind kind, int columns, int rows, CancellationToken cancellation) => await LocalShell.OpenAsync(kind, columns, rows, cancellation);
@@ -112,7 +126,19 @@ internal sealed class LocalComputer : HereComputer
 /// <summary>Runs a script on this computer, as the user of this program.</summary>
 internal static class LocalScript
 {
-    public static async Task RunAsync(string body, bool unicode, Action<string> line, CancellationToken cancellation)
+    public static Task RunAsync(string body, bool unicode, Action<string> line, CancellationToken cancellation) =>
+        // What a program prints is read in one encoding and handed on in another, so the pipe is written directly.
+        RunAsync(RemoteScript.Modules(body) + "$out = New-Object IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object Text.UTF8Encoding($false))); $out.AutoFlush = $true; " +
+            "& ([scriptblock]::Create($env:BERADMIN_BODY)) | ForEach-Object { $out.WriteLine([string]$_) }", start => start.Environment["BERADMIN_BODY"] = RemoteScript.ToOutput(body, unicode), line, cancellation);
+
+    /// <summary>Runs a script that the user has written.</summary>
+    public static async Task RunOwnAsync(string script, int columns, Action<string> line, CancellationToken cancellation)
+    {
+        using var handed = new HandedScript(script);
+        await RunAsync(UserScript.ToOutput(script, columns), handed.Name, line, cancellation);
+    }
+
+    private static async Task RunAsync(string command, Action<ProcessStartInfo> prepare, Action<string> line, CancellationToken cancellation)
     {
         var start = new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe"))
         {
@@ -121,11 +147,8 @@ internal static class LocalScript
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         start.Environment.Remove("PSModulePath");
-        start.Environment["BERADMIN_BODY"] = RemoteScript.ToOutput(body, unicode);
-        // What a program prints is read in one encoding and handed on in another, so the pipe is written directly.
-        foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-            RemoteScript.Modules(body) + "$out = New-Object IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object Text.UTF8Encoding($false))); $out.AutoFlush = $true; " +
-            "& ([scriptblock]::Create($env:BERADMIN_BODY)) | ForEach-Object { $out.WriteLine([string]$_) }" }) start.ArgumentList.Add(argument);
+        prepare(start);
+        foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command }) start.ArgumentList.Add(argument);
 
         Process process;
         try { process = Process.Start(start)!; }
@@ -145,6 +168,29 @@ internal static class LocalScript
                 try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
                 catch (Exception e) when (e is InvalidOperationException or Win32Exception) { /* It has just ended. */ }
             }
+    }
+}
+
+/// <summary>
+/// A script on its way to a PowerShell of this computer: in a file of whoever runs BerAdmin, in a folder that is closed to
+/// other users, for as long as that PowerShell needs it.
+/// </summary>
+internal sealed class HandedScript : IDisposable
+{
+    private readonly string path = Path.Combine(Path.GetTempPath(), "BerAdmin-" + Guid.NewGuid().ToString("N") + "-in.txt");
+
+    public HandedScript(string script)
+    {
+        try { using var file = new FileStream(path, FileMode.CreateNew); file.Write(Encoding.UTF8.GetBytes(script)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new RemoteFailure("NativeFailed", e.HResult & 0xffff, e.Message); }
+    }
+
+    /// <summary>Tells the program where it is.</summary>
+    public void Name(ProcessStartInfo start) => start.Environment["BERADMIN_SCRIPT"] = path;
+
+    public void Dispose()
+    {
+        try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Still held by a virus scan. */ }
     }
 }
 

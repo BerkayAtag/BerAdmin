@@ -37,6 +37,7 @@ public partial class SessionBar : UserControl
             light.Visibility = desk is not null && desk.Panes.Any(p => p.Own is null && p.IsLive && which(p)) ? Visibility.Visible : Visibility.Collapsed;
         Of(PowerShellLight, p => p is TerminalPane { Shell: HandoffKind.PowerShell });
         Of(CommandPromptLight, p => p is TerminalPane { Shell: HandoffKind.CommandPrompt });
+        Of(ScriptLight, p => p is ToolPane { Tool.Id: "PowerShellIse" });
         Of(FilesLight, p => p is ToolPane { Tool.Id: "Files" });
         Of(RdpLight, p => p is RemoteDesktopPane);
     }
@@ -50,6 +51,7 @@ public partial class SessionBar : UserControl
 
     private void ShellClick(object sender, RoutedEventArgs e) => desk?.OpenTerminal(Enum.Parse<HandoffKind>(((Button)sender).Name));
     private void DesktopClick(object sender, RoutedEventArgs e) => desk?.OpenDesktop();
+    private void ScriptClick(object sender, RoutedEventArgs e) => desk?.Open(Toolbox.TargetTool("PowerShellIse"));
     private void FilesClick(object sender, RoutedEventArgs e) => desk?.Open(Toolbox.TargetTool("Files"));
     private void CloseClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
 }

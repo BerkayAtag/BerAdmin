@@ -26,6 +26,8 @@ internal interface IHost
     /// <param name="line">Receives each line as soon as it is printed.</param>
     /// <param name="system">As the computer's own SYSTEM account.</param>
     void Run(string body, bool unicode, bool system, Action<string> line, CancellationToken cancellation);
+    /// <summary>Runs a script that the user has written. See <see cref="UserScript.ToOutput"/>.</summary>
+    void RunScript(string script, int columns, Action<string> line, CancellationToken cancellation);
     /// <summary>Opens one of Windows' own tools.</summary>
     void OpenTool(string id);
     void OpenShell(HandoffKind kind);
@@ -216,6 +218,9 @@ internal static class AccountHost
             if (system) SystemScript.Run(body, unicode, line, cancellation);
             else LocalScript.RunAsync(body, unicode, line, cancellation).GetAwaiter().GetResult();
         }
+
+        public void RunScript(string script, int columns, Action<string> line, CancellationToken cancellation) =>
+            LocalScript.RunOwnAsync(script, columns, line, cancellation).GetAwaiter().GetResult();
 
         public void OpenTool(string id) => CommandRunner.Open(Toolbox.Tools.First(t => t.Id == id));
         public void OpenShell(HandoffKind kind) => LocalShell.Open(kind);

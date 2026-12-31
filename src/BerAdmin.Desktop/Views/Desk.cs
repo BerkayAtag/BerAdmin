@@ -157,6 +157,6 @@ internal sealed class Desk(IConnectedComputer? target) : IDisposable
 
     /// <summary>Everything that is open, for all computers.</summary>
     internal static IReadOnlyList<Pane> Everything => all;
-    /// <summary>Sessions that are still open.</summary>
-    public static Pane[] Live => all.Where(p => p.IsSession && p.IsLive).ToArray();
+    /// <summary>Sessions that are still open, and scripts that are still running.</summary>
+    public static Pane[] Live => all.Where(p => p.AsksFirst && p.IsLive).ToArray();
 }

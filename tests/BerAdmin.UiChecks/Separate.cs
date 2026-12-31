@@ -66,6 +66,7 @@ internal static class Separate
             Acceptance.Line(check, computer, HandoffKind.PowerShell, "[Environment]::MachineName + '/' + [Environment]::UserName", target + "/remoteadmin", "PowerShell as the chosen account");
             Acceptance.Line(check, computer, HandoffKind.CommandPrompt, "echo %COMPUTERNAME%/%USERNAME%", target + "/remoteadmin", "CMD as the chosen account");
         }) == "connected");
+        check("scripts run as the chosen account", Try(target, Account("remoteadmin", password), computer => Scripts.Work(check, computer, target + "/remoteadmin")) == "connected");
         check("the new password of the other user counts", Try(target, Account("remoteuser", password)) == "SignInWrong" && Try(target, Account("remoteuser", NewPassword)) == "SignInDenied");
         check("the account changes settings", Try(target, Account("remoteadmin", password), computer => Changing(check, computer)) == "connected");
         check("the current user is still not let in", Try(target, null).StartsWith("SignIn"));

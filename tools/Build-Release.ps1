@@ -25,6 +25,8 @@ foreach ($pack in 'microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdes
     $to = New-Item -ItemType Directory (Join-Path $app "licenses/$($pack -replace '\.runtime\.win-x64$')") -Force
     $notices | Copy-Item -Destination $to
 }
+# So does the editor of the script page.
+Copy-Item (Join-Path $root 'installer/licenses/*') (Join-Path $app 'licenses') -Recurse
 
 & $iscc /Qp "/DAppVersion=$version" "/DSourceDir=$((Resolve-Path $app).Path)" "/DOutputDir=$((Resolve-Path $release).Path)" (Join-Path $root 'installer/BerAdmin.iss')
 if ($LASTEXITCODE) { throw 'Setup build failed.' }

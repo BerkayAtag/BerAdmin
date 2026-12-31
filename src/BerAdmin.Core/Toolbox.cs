@@ -108,7 +108,7 @@ public sealed record LocalTool(string Id, string Program, string? Argument = nul
 public sealed record ToolView(string Name, ToolPanel Panel = ToolPanel.List, string? List = null);
 
 /// <summary>What the app shows it with.</summary>
-public enum ToolPanel { List, Files, Resources, Events, Registry, Command }
+public enum ToolPanel { List, Files, Resources, Events, Registry, Script, Command }
 
 /// <summary>A tool that opens in a window of BerAdmin. Everything in it is read and done through the connection, as the chosen account.</summary>
 /// <param name="Views">With more than one, the window lists them on its left side. With none, only Windows' own window can do it.</param>
@@ -352,6 +352,7 @@ public static class Toolbox
         Tool("TaskManager", "Processes"),
         Tool("ResourceMonitor", ToolPanel.Resources),
         Tool("Files", ToolPanel.Files),
+        Tool("PowerShellIse", ToolPanel.Script),
         Tool("DeviceManager", "Devices"),
         Tool("DiskManagement", "Disks"),
         Tool("NetworkConnections", "Adapters"),

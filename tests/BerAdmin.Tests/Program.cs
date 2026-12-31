@@ -20,6 +20,7 @@ ResourceChecks.Run(Check);
 ActionChecks.Run(Check);
 RegistryChecks.Run(Check);
 TerminalChecks.Run(Check);
+ScriptChecks.Run(Check);
 SuppliedToolChecks.Run(Check);
 await ToolboxChecks.RunAsync(Check);
 Console.WriteLine($"{passed} checks passed.");

@@ -15,6 +15,8 @@
   <SolidColorBrush x:Key="Bad" Color="#C22A41"/>
   <SolidColorBrush x:Key="Series1" Color="#257DE0"/>
   <SolidColorBrush x:Key="Series2" Color="#F47230"/>
+  <!-- Commands in a script: Series1, but as readable as text has to be. -->
+  <SolidColorBrush x:Key="CodeCommand" Color="#1E6BC4"/>
   <SolidColorBrush x:Key="Console" Color="#161821"/>
   <SolidColorBrush x:Key="ConsoleText" Color="#E6E8EF"/>
   <!-- What the button for the other theme shows. -->

@@ -48,6 +48,12 @@ internal interface IConnectedComputer : IDisposable
     /// <summary>Runs a fixed script that goes on printing and hands over each line as soon as it has arrived.</summary>
     Task<RemoteAnswer> FollowAsync(string body, TimeSpan budget, IProgress<string> line, CancellationToken cancellation);
 
+    /// <summary>Runs a script that the user has written, as the account and for as long as it takes. See <see cref="UserScript"/>.</summary>
+    /// <param name="columns">How wide its tables get.</param>
+    /// <param name="line">Receives each line as soon as it has arrived, on any thread.</param>
+    /// <returns>The exit code.</returns>
+    Task<int> ScriptAsync(string script, int columns, Action<string> line, CancellationToken cancellation);
+
     /// <summary>The path under which this computer reaches a place on the target's drives. See <see cref="RemotePath"/>.</summary>
     string Share(string place);
 

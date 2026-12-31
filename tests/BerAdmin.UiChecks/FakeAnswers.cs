@@ -9,6 +9,56 @@ internal static class FakeAnswers
 {
     private const string Name = FakeComputer.Name;
 
+    /// <summary>A script as an administrator writes one. It is on the pictures.</summary>
+    internal const string Script = """"
+        # Durmuş hizmetleri bulur ve yeniden başlatır.
+        param([string]$Sunucu = $env:COMPUTERNAME)
+
+        $durmus = Get-Service | Where-Object { $_.StartType -eq 'Automatic' -and $_.Status -ne 'Running' }
+        $durmus | Format-Table Status, Name, DisplayName -AutoSize
+
+        foreach ($hizmet in $durmus) {
+            Write-Host "Başlatılıyor: $($hizmet.DisplayName)" -ForegroundColor Cyan
+            Start-Service $hizmet.Name
+        }
+
+        if ((Get-Service 'Spooler').Status -eq 'Running') {
+            Write-Host "$Sunucu yazdırmaya hazır." -ForegroundColor Green
+        } else {
+            Write-Warning 'Yazdırma biriktiricisi hâlâ çalışmıyor.'
+        }
+        """";
+
+    /// <summary>What a computer prints for a script, line by line, with the signs of <see cref="UserScript"/>.</summary>
+    internal static IEnumerable<string> Printed(string script)
+    {
+        static string Sign(char kind, string text) => "\u0001" + kind + text;
+        if (script.Contains("flood")) return Enumerable.Range(1, 60_000).Select(i => Sign(' ', "satır " + i));
+        if (script.Contains("Clear-Host")) return [Sign(' ', "önce"), Sign('C', ""), Sign(' ', "sonra")];
+        if (!script.Contains("Start-Service")) return [Sign(' ', "tek satır")];
+        return
+        [
+            Sign(' ', ""),
+            Sign(' ', " Status Name       DisplayName"),
+            Sign(' ', " ------ ----       -----------"),
+            Sign(' ', "Stopped edgeupdate Microsoft Edge Update Service (edgeupdate)"),
+            Sign(' ', "Stopped Spooler    Print Spooler"),
+            Sign(' ', ""),
+            Sign(' ', ""),
+            Sign('l', "Başlatılıyor: Microsoft Edge Update Service (edgeupdate)"),
+            Sign('!', "Start-Service : Service 'Microsoft Edge Update Service (edgeupdate)' cannot be started due to the following error: Cannot"),
+            Sign('.', "start service edgeupdate on computer '.'."),
+            Sign('.', "At line:9 char:5"),
+            Sign('.', "+     Start-Service $hizmet.Name"),
+            Sign('.', "+     ~~~~~~~~~~~~~~~~~~~~~~~~~~"),
+            Sign('.', "    + CategoryInfo          : OpenError: (System.ServiceProcess.ServiceController:ServiceController) [Start-Service]"),
+            Sign('.', "    + FullyQualifiedErrorId : CouldNotStartService,Microsoft.PowerShell.Commands.StartServiceCommand"),
+            Sign('l', "Başlatılıyor: Print Spooler"),
+            Sign('?', "Hizmet 'Print Spooler' başlatılıyor…"),
+            Sign('k', Name + " yazdırmaya hazır.")
+        ];
+    }
+
     /// <param name="blind">The account does not see whose processes are running.</param>
     internal static string Of(TargetList list, bool blind = false) => list.Id switch
     {

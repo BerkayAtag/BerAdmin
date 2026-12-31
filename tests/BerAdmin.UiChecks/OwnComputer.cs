@@ -82,6 +82,9 @@ internal static class OwnComputer
         {
             check("and says so", !computer.IsAdministrator && !computer.OffersSystem && Titles.Details(computer) == string.Format(App.Text("SessionHereLimited"), "remoteuser"));
             Acceptance.Line(check, computer, HandoffKind.CommandPrompt, "echo %COMPUTERNAME%/%USERNAME%", Machine + "/remoteuser", "CMD as an ordinary account");
+            // The rules forbid PowerShell to everybody who is no administrator, and that goes for this account too.
+            var (exit, _, failure) = Scripts.Run(computer, "'x'");
+            check($"a script says that this account may not start PowerShell: {failure}", exit is null && failure.Contains("powershell.exe") && failure.Contains(refused.ToString()));
         }) == "connected");
         check("nothing of these stays behind", Gone());
 
@@ -96,6 +99,7 @@ internal static class OwnComputer
             Acceptance.Line(check, computer, HandoffKind.CommandPrompt, "net session >nul 2>&1 && echo full-%ERRORLEVEL%", "full-0", "CMD with all rights");
             Windows(check, computer);
         }) == "connected");
+        check("scripts run as the account", Try("remoteadmin", password, computer => Scripts.Work(check, computer, Machine + "/remoteadmin")) == "connected");
         check("the account changes settings", Try("remoteadmin", password, computer => Separate.Changing(check, computer)) == "connected");
         check("nothing stays behind at the end", Gone() && Directory.GetFiles(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\Temp"), "BerAdmin-*").Length == 0);
         ThroughTheWindow(check, password);

@@ -419,6 +419,9 @@ internal static partial class Acceptance
                 check("SYSTEM of the target can be used", answer is { Exit: 0, Text: "S-1-5-18" });
             }
             GivenUp(computer);
+            // The target is this same machine, where Windows uses the sign-in that is there already. Test-SeparateAccount.ps1 looks at the account.
+            Scripts.Work(check, computer, Environment.MachineName + "/" + Environment.UserName);
+            Scripts.Endless(check, computer);
         }
         foreach (var (name, signedIn) in new[] { (target.Split('.')[0], false), (Dns.GetHostAddresses(target).Single().ToString(), true) })
             using (var computer = Connect(name, signedIn ? account : null))
@@ -734,6 +737,7 @@ internal static partial class Acceptance
                         check($"list {list.Id} over {port}", rows > 0 || rows == 0 && Program.MayBeEmpty(list));
                     }
                     check($"the resource monitor over {port}", Follows(computer));
+                    Scripts.Work(check, computer, Environment.MachineName + "/" + Environment.UserName);
                     foreach (var id in new[] { "IpConfig", "WhoAmI", "Users", "GpResult", "Klist" })
                     {
                         var answer = Wait(Run(computer, Toolbox.Command(id).TargetBody));

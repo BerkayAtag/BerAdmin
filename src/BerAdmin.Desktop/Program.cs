@@ -14,6 +14,8 @@ internal static class Program
         if (arguments is [AccountHost.Argument, ..]) return AccountHost.Run(arguments);
         var app = new App();
         app.InitializeComponent();
-        return app.Run();
+        var code = app.Run();
+        Unfinished.Wait();
+        return code;
     }
 }

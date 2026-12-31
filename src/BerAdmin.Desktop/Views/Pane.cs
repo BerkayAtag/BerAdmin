@@ -34,10 +34,14 @@ public abstract class Pane : UserControl
     internal PaneWindow? Own { get; set; }
     internal bool IsClosed { get; private set; }
 
-    /// <summary>Something goes on in it that ends with it, so going back only puts it out of sight.</summary>
+    /// <summary>Something goes on in it that ends with it.</summary>
     public virtual bool IsLive => false;
-    /// <summary>It holds a session in which somebody works, so closing it with BerAdmin asks first.</summary>
+    /// <summary>It holds a session in which somebody works, over a connection of its own.</summary>
     internal virtual bool IsSession => false;
+    /// <summary>What goes on in it is the user's own work, so nothing that ends it goes on without a question.</summary>
+    internal virtual bool AsksFirst => IsSession;
+    /// <summary>Going back only puts it out of sight.</summary>
+    internal virtual bool Keeps => IsLive;
     /// <summary>The size of a window for it, and the smallest one it can do with.</summary>
     internal virtual (Size Usual, Size Least) Room => (new(1080, 720), new(680, 420));
 

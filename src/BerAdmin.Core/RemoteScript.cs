@@ -13,7 +13,7 @@ public sealed record RemoteAnswer(string Text, int? Exit);
 /// </summary>
 public static partial class RemoteScript
 {
-    private const string End = "#BerAdmin-end ";
+    internal const string End = "#BerAdmin-end ";
 
     /// <summary>
     /// The answer goes to a file in the target's Windows\Temp: PsExec loses most of what a program prints when nobody but
@@ -32,7 +32,8 @@ public static partial class RemoteScript
     public static string Stop(string file) =>
         "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.Name -eq 'powershell.exe' -and $_.CommandLine -like '*" + file + "*' } | " +
         "ForEach-Object { & ([Environment]::SystemDirectory + '\\taskkill.exe') /PID $_.ProcessId /T /F }; " +
-        "Remove-Item ($env:SystemRoot + '\\Temp\\" + file + "') -ErrorAction SilentlyContinue";
+        // The star is for what else belongs to it; see UserScript.Input.
+        "Remove-Item ($env:SystemRoot + '\\Temp\\" + Path.GetFileNameWithoutExtension(file) + "*') -ErrorAction SilentlyContinue";
 
     /// <summary>For WinRM, which hands over what the command prints.</summary>
     public static string ToOutput(string body, bool unicode = false) =>
