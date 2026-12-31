@@ -70,27 +70,6 @@ jobs:
 
   # A real Windows Server and a real Windows 11 client, each acting as its own remote target. The repair commands make
   # this the long part, so it runs before merging and not once more on the same code afterwards.
-  # TEMPORARY: only what this branch is about, for a quick answer.
-  winrm-stop:
-    if: github.event_name == 'pull_request'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build
-        run: dotnet build tests/BerAdmin.UiChecks -c Release -warnaserror
-      - name: Prepare this machine as the target
-        shell: pwsh
-        run: tests/Initialize-AcceptanceTarget.ps1 -Name beradmin-target.lab.test
-      - name: Commands that are given up over WinRM
-        shell: pwsh
-        env:
-          BERADMIN_ONLY: winrm
-        run: dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- acceptance beradmin-target.lab.test "$env:RUNNER_TEMP/remoteadmin.txt"
-
   acceptance:
     if: github.event_name == 'pull_request'
     strategy:

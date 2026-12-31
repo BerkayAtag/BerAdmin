@@ -29,16 +29,6 @@ internal static partial class Acceptance
         check = report;
         // The step runs in PowerShell 7. Its module path would follow into every Windows PowerShell window opened from here.
         Environment.SetEnvironmentVariable("PSModulePath", null);
-        // TEMPORARY: only what this branch is about.
-        if (Environment.GetEnvironmentVariable("BERADMIN_ONLY") == "winrm")
-        {
-            new App().InitializeComponent();
-            App.SetLanguage(true);
-            using var computer = Connect(target, null, Path.Combine(Environment.SystemDirectory, "whoami.exe"));
-            check("the target is reached over WinRM", computer.Route == "WinRM");
-            GivenUp(computer);
-            return;
-        }
         ThroughTheWindow(target, File.ReadAllText(passwordFile).Trim());
         tool = Wait(PsExec.FindAsync()).Path ?? throw new InvalidOperationException("PsExec did not arrive.");
         Forged();
