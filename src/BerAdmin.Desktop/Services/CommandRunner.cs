@@ -42,14 +42,14 @@ public static class CommandRunner
         return start;
     }
 
-    public static async Task<CommandResult> RunAsync(CommandPlan plan, CancellationToken cancellation)
+    public static async Task<CommandResult> RunAsync(CommandPlan plan, CancellationToken cancellation, TimeSpan? within = null)
     {
         if (plan.Command.NeedsElevation) throw new InvalidOperationException("See ElevatedHost.");
         if (plan.Command.IsPortTest) return new(0, await PortTest.RunAsync(plan.Arguments, cancellation));
         var start = Start(plan);
         cancellation.ThrowIfCancellationRequested();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        budget.CancelAfter(Timeout);
+        budget.CancelAfter(within ?? Timeout);
         using var process = new Process { StartInfo = start };
         try { process.Start(); }
         catch (Win32Exception e) when (LocalPolicy.Refuses(e)) { throw LocalPolicy.Failure(e, start.FileName); }

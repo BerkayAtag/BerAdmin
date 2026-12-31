@@ -50,7 +50,7 @@
           <Button x:Name="Pause" Content="{DynamicResource ResourcesPause}" Click="PauseClick" MinWidth="110"/>
         </StackPanel>
         <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="{DynamicResource Tool_ResourceMonitor}" Style="{StaticResource CardTitle}" FontSize="18" Margin="0" TextWrapping="NoWrap"/>
+          <TextBlock x:Name="Heading" Text="{DynamicResource Tool_ResourceMonitor}" Style="{StaticResource CardTitle}" FontSize="18" Margin="0" TextWrapping="NoWrap"/>
           <TextBlock x:Name="State" Style="{StaticResource Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Off"/>
         </StackPanel>
       </DockPanel>

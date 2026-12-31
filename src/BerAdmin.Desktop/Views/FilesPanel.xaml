@@ -4,7 +4,7 @@
     <DockPanel>
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
         <StackPanel x:Name="Drives" DockPanel.Dock="Right" Orientation="Horizontal"/>
-        <TextBlock Text="{DynamicResource Tool_Files}" Style="{StaticResource CardTitle}" FontSize="18" Margin="0" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+        <TextBlock x:Name="Heading" Text="{DynamicResource Tool_Files}" Style="{StaticResource CardTitle}" FontSize="18" Margin="0" VerticalAlignment="Center" TextWrapping="NoWrap"/>
       </DockPanel>
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
         <Button x:Name="Up" DockPanel.Dock="Left" Click="UpClick" ToolTip="{DynamicResource FilesUp}" AutomationProperties.Name="{DynamicResource FilesUp}" Padding="11,7" Margin="0,0,8,0">

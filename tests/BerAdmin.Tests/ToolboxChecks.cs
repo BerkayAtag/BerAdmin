@@ -18,8 +18,12 @@ internal static class ToolboxChecks
         check("remote category always takes a target",
             Toolbox.Commands.Where(c => c.Category == CommandCategory.RemoteTarget).All(c => c.NeedsTarget));
         foreach (var id in new[] { "FlushDns", "GpUpdate", "KlistPurge", "WinsockReset", "SfcScan", "DismRestore", "DismCleanup",
-                                   "RestartSpooler", "RestartIntune", "SccmMachinePolicy" })
+                                   "RestartSpooler", "RestartIntune", "SccmMachinePolicy",
+                                   "ChkdskRepair", "ChkdskSurface", "ChkdskCancel", "PrintQueueClear", "UpdateReset", "TimeResync", "RegisterDns", "DefenderUpdate", "DefenderScan", "Restart", "RestartCancel" })
             check("asks before changing " + id, Toolbox.Command(id).ChangesSystem);
+
+        check("a command that changes something says so", Toolbox.Commands.Where(c => c.IsPowerShell && !c.ChangesSystem).All(c =>
+            !Regex.IsMatch(c.TargetBody, @"\b(Set|Remove|Rename|Clear|New|Stop|Start|Restart|Update|Invoke)-(?!Object\b)[A-Z]")));
 
         check("plan keeps fixed arguments", Toolbox.Command("IpConfig").Plan().Display == "ipconfig /all");
         var names = new FakeTransport { Answers = [IPAddress.Parse("10.4.5.6")] };

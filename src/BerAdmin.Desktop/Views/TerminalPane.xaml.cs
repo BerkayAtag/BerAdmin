@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using BerAdmin.Core;
 
@@ -12,9 +11,9 @@ namespace BerAdmin.Desktop.Views;
 
 /// <summary>
 /// PowerShell or CMD of the connected computer. What is typed goes to the target and is neither read nor kept by BerAdmin;
-/// the session log only says when the window was opened and how it ended.
+/// the session log only says when it was opened and how it ended.
 /// </summary>
-public partial class TerminalWindow : Window, ISession
+public partial class TerminalPane : Pane
 {
     private readonly IConnectedComputer computer;
     private readonly HandoffKind kind;
@@ -23,39 +22,46 @@ public partial class TerminalWindow : Window, ISession
     private readonly Launch launch;
     private readonly Button again;
     private ITerminal? terminal;
+    private bool live;
 
-    internal TerminalWindow(IConnectedComputer computer, HandoffKind kind)
+    internal TerminalPane(IConnectedComputer computer, HandoffKind kind)
     {
         (this.computer, this.kind) = (computer, kind);
         InitializeComponent();
-        Bar.Attach(computer);
+        Begin(Bar, computer, "Terminal_" + kind);
         launch = new(Bar.Note);
         again = Bar.Add("TerminalAgain", () => _ = StartAsync());
         Bar.Add("OpenNative", async () => await launch.RunAsync(computer, kind, Kind));
-        Title = Kind + " · " + Titles.Name(computer);
-        AutomationProperties.SetAutomationId(this, "Terminal_" + kind);
         DockPanel.SetDock(view.Bar, Dock.Right);
         view.Bar.Margin = new Thickness(6, 0, 0, 0);
         Frame.Children.Add(view.Bar);
         Frame.Children.Add(view);
         view.Typed += keys => terminal?.Send(keys);
         view.Sized += (columns, rows) => terminal?.Resize(columns, rows);
-        SourceInitialized += (_, _) => Ui.TitleBar(this);
         Loaded += (_, _) => { view.Focus(); if (Session is null) _ = StartAsync(); };
-        Activated += (_, _) => view.Focus();
-        Closed += (_, _) =>
-        {
-            gone.Cancel();
-            launch.Stop();
-            Bar.Detach();
-            terminal?.Dispose();
-            terminal = null;
-        };
     }
+
+    private protected override void Stop()
+    {
+        gone.Cancel();
+        launch.Stop();
+        terminal?.Dispose();
+        terminal = null;
+    }
+
+    private protected override string Named => Kind;
+    internal override (Size Usual, Size Least) Room => (new(1040, 640), new(420, 260));
+    internal override void Enter() => view.Focus();
 
     private string Kind => kind == HandoffKind.PowerShell ? "PowerShell" : "CMD";
     internal TerminalView View => view;
-    public bool IsLive => terminal is not null;
+    internal HandoffKind Shell => kind;
+    /// <summary>The session is open, or on its way.</summary>
+    public override bool IsLive => live;
+    private bool Live { set { live = value; Tell(); } }
+    internal override bool IsSession => true;
+    /// <summary>For checks: there is a shell that takes what is typed.</summary>
+    internal bool IsOpen => terminal is not null;
     /// <summary>For checks: ends with the session.</summary>
     internal Task? Session { get; private set; }
 
@@ -63,6 +69,7 @@ public partial class TerminalWindow : Window, ISession
 
     private async Task RunAsync()
     {
+        Live = true;
         again.Visibility = Visibility.Collapsed;
         view.Clear();
         view.Accepts = true;
@@ -108,6 +115,7 @@ public partial class TerminalWindow : Window, ISession
             Bar.Say(string.Format(App.Text("ShellRetry"), pause), "Warn");
             try { await Task.Delay(TimeSpan.FromSeconds(pause), gone.Token); } catch (OperationCanceledException) { return; }
         }
+        Live = false;
         Record(outcome);
         view.Accepts = false;
         view.InvalidateVisual();

@@ -3,10 +3,30 @@
       <DockPanel>
         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
           <StackPanel x:Name="Remote" Orientation="Horizontal">
-            <Button x:Name="PowerShell" Content="PowerShell" ToolTip="{DynamicResource ShellHelp}" Click="ShellClick" Margin="0,0,8,0" Padding="12,5"/>
-            <Button x:Name="CommandPrompt" Content="CMD" ToolTip="{DynamicResource ShellHelp}" Click="ShellClick" Margin="0,0,8,0" Padding="12,5"/>
-            <Button x:Name="Files" Content="{DynamicResource Tool_Files}" ToolTip="{DynamicResource Tool_Files_Desc}" Click="FilesClick" Margin="0,0,8,0" Padding="12,5"/>
-            <Button x:Name="Rdp" Content="{DynamicResource RdpClient}" ToolTip="{DynamicResource RdpHelp}" Click="DesktopClick" Margin="0,0,8,0" Padding="12,5"/>
+            <Button x:Name="PowerShell" ToolTip="{DynamicResource ShellHelp}" AutomationProperties.Name="PowerShell" Click="ShellClick" Margin="0,0,8,0" Padding="12,5">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse x:Name="PowerShellLight" Style="{StaticResource Going}"/>
+                <TextBlock Text="PowerShell"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="CommandPrompt" ToolTip="{DynamicResource ShellHelp}" AutomationProperties.Name="CMD" Click="ShellClick" Margin="0,0,8,0" Padding="12,5">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse x:Name="CommandPromptLight" Style="{StaticResource Going}"/>
+                <TextBlock Text="CMD"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="Files" ToolTip="{DynamicResource Tool_Files_Desc}" AutomationProperties.Name="{DynamicResource Tool_Files}" Click="FilesClick" Margin="0,0,8,0" Padding="12,5">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse x:Name="FilesLight" Style="{StaticResource Going}"/>
+                <TextBlock Text="{DynamicResource Tool_Files}"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="Rdp" ToolTip="{DynamicResource RdpHelp}" AutomationProperties.Name="{DynamicResource RdpClient}" Click="DesktopClick" Margin="0,0,8,0" Padding="12,5">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse x:Name="RdpLight" Style="{StaticResource Going}"/>
+                <TextBlock Text="{DynamicResource RdpClient}"/>
+              </StackPanel>
+            </Button>
           </StackPanel>
           <Button x:Name="Close" Click="CloseClick" Padding="12,5"/>
         </WrapPanel>

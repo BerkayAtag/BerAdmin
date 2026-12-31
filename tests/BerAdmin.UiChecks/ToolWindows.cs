@@ -1,9 +1,11 @@
-// The windows that BerAdmin opens for its tools: each on its own, several side by side, and what can be done in them.
+// What BerAdmin opens for its tools: in the main window with a way back, taken out into windows of their own, and what can
+// be done in them.
 using System.IO;
 using System.Net;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -18,33 +20,46 @@ internal static partial class Program
     /// <summary>Not every machine has a printer or somebody who uses its shares, and a virtual one may not know its memory.</summary>
     internal static bool MayBeEmpty(TargetList list) => list.Id is "Printers" or "ShareSessions" or "OpenFiles" or "Startup" or "Memory" or "Displays" or "Updates";
 
-    /// <summary>Presses the tile of a tool and hands over its window.</summary>
-    internal static ToolWindow Tool(MainWindow window, string id)
+    /// <summary>Presses the tile of a tool and hands over what opens.</summary>
+    internal static ToolPane Tool(MainWindow window, string id)
     {
         Press(Named(window.Tools.Tiles, "Open_" + id));
         var opened = window.Desk!.Tools.Single(t => t.Tool.Id == id);
-        // Its first part is asked for once the window is there.
+        // Its first part is asked for once it is there.
         Until(() => opened.IsLoaded && opened.Current is not null, 10);
         return opened;
     }
 
-    /// <summary>Presses a ready command and hands over its window.</summary>
-    internal static CommandWindow Command(MainWindow window, string id)
+    /// <summary>Presses a ready command and hands over what opens.</summary>
+    internal static CommandPane Command(MainWindow window, string id)
     {
         Press(Named(window.Commands.List, "Run_" + id));
-        return window.Desk!.Commands.Single(c => AutomationProperties.GetAutomationId(c) == "Command_" + id);
+        return window.Desk!.Commands.Single(c => c.Command.Id == id);
     }
 
-    /// <summary>Everything that has a tile opens in a window of its own, next to the others.</summary>
-    private static void ToolWindows(MainWindow window, FakeComputer computer)
+    /// <summary>Everything that has a tile opens in the main window, leads back to the tiles, and can be taken out.</summary>
+    private static void ToolPanes(MainWindow window, FakeComputer computer)
     {
         var desk = window.Desk!;
+        var windows = Application.Current.Windows.Count;
         foreach (var tool in Toolbox.TargetTools.Where(t => t.Views.Length > 0 && t.Command is null))
         {
+            // The ones before stay open in windows of their own.
+            var (around, others) = (Application.Current.Windows.Count, desk.Panes.Count);
             var opened = Tool(window, tool.Id);
             Wait(Went(opened.Ready));
-            Check("opens in its own window: " + tool.Id, opened is { IsVisible: true, Owner: null, ShowInTaskbar: true } && opened.Title == App.Text("Tool_" + tool.Id) + " · " + FakeComputer.Name &&
-                opened.Bar.Computer.Text == FakeComputer.Name && opened.Bar.Details.Text.Contains("Atölye yönetici") && window.Tools.IsVisible && window.IsVisible);
+            Pump(50);
+            Check("opens in the main window: " + tool.Id, opened is { IsVisible: true, Own: null, Where: PanePlace.Page } && window.Front == opened && Window.GetWindow(opened) == window && Application.Current.Windows.Count == around &&
+                !window.Tools.IsVisible && window.Session.IsVisible && window.NavTools.IsChecked == true);
+            Check("says what it is, with a way back and a way out: " + tool.Id, opened.Bar.Heading is { IsVisible: true } heading && heading.Text == App.Text("Tool_" + tool.Id) && opened.Bar.Back.IsVisible &&
+                opened.Bar.Move is { IsVisible: true } move && move.ActualWidth == move.ActualHeight && (string)move.ToolTip == App.Text("TakeOut") && !opened.Bar.Computer.IsVisible);
+            Check("says its name once: " + tool.Id, tool.Views.Length > 1 || Find<TextBlock>(opened).Count(t => t.IsVisible && t.Text == App.Text("Tool_" + tool.Id)) == 1);
+            Press(opened.Bar.Back);
+            Pump(50);
+            Check("going back leads to the tools: " + tool.Id, opened.IsClosed && window.Front is null && window.Tools.IsVisible && desk.Panes.Count == others);
+
+            opened = Tool(window, tool.Id);
+            Wait(Went(opened.Ready));
             Check("offers Windows' own window where there is one: " + tool.Id, opened.Native is not null == tool.Console is not null);
             Check("its parts are listed: " + tool.Id, opened.Side.IsVisible == tool.Views.Length > 1 && opened.Choices.Children.Count == (tool.Views.Length > 1 ? tool.Views.Length : 0));
             foreach (var view in tool.Views)
@@ -53,36 +68,68 @@ internal static partial class Program
                 if (opened.Current is not ListPanel panel) continue;
                 var list = TargetLists.Get(view.List!);
                 Check($"shows {view.List}: {tool.Id}", panel.IsVisible && computer.Bodies.Contains(list.Body) && panel.Grid.Columns.Count == list.Columns.Count(c => !c.Detail) &&
-                    panel.Grid.Items.Count >= 1 && panel.State.Text.StartsWith(FakeComputer.Name) && panel.Heading.Text == App.Text(view.Name));
+                    panel.Grid.Items.Count >= 1 && panel.State.Text.StartsWith(FakeComputer.Name) && panel.Heading.Text == App.Text(view.Name) && panel.Heading.IsVisible == tool.Views.Length > 1);
                 Sorted(panel);
             }
+            var asked = computer.Bodies.Count;
             if (tool.Views.Length > 1)
             {
-                var asked = computer.Bodies.Count;
                 Wait(Went(opened.Choose(tool.Views[0])));
                 Check("a part that was read stays as it was: " + tool.Id, computer.Bodies.Count == asked && opened.Current!.IsVisible);
             }
+
+            var shown = opened.Current;
+            Press(opened.Bar.Move);
+            Pump(300);
+            Check("can be taken out into a window of its own: " + tool.Id, opened is { IsVisible: true, Where: PanePlace.Window, Own: { IsVisible: true, Owner: null, ShowInTaskbar: true } own } && own.Title == App.Text("Tool_" + tool.Id) + " · " + FakeComputer.Name &&
+                opened.Bar.Computer is { IsVisible: true } name && name.Text == FakeComputer.Name && opened.Bar.Details.Text.Contains("Atölye yönetici") && !opened.Bar.Back.IsVisible && (string)opened.Bar.Move.ToolTip == App.Text("PutBack"));
+            Check("it is the same one there, and nothing is read again: " + tool.Id, opened.Current == shown && shown!.IsVisible && (shown is ResourcePanel || computer.Bodies.Count == asked));
+            Check("the tools are back in the main window: " + tool.Id, window.Front is null && window.Tools.IsVisible);
         }
         var all = Toolbox.TargetTools.Count(t => t.Views.Length > 0 && t.Command is null);
-        Check("all of them are open side by side", desk.Tools.Count == all && desk.Tools.All(t => t.IsVisible) && desk.Tools.Select(t => (t.Left, t.Top)).Distinct().Count() >= 8);
-        Check("a second press brings the same window", Tool(window, "Services") is var again && desk.Tools.Count == all && again.IsVisible);
+        Check("all of them are open side by side", desk.Tools.Count() == all && desk.Tools.All(t => t.Own is { IsVisible: true }) && desk.Tools.Select(t => (t.Own!.Left, t.Own.Top)).Distinct().Count() >= 8);
+        var again = desk.Tools.Single(t => t.Tool.Id == "Services");
+        Check("a press on its tile brings the same window", Tool(window, "Services") == again && desk.Tools.Count() == all && again.Own is { IsVisible: true } && window.Front is null);
+        var before = computer.Bodies.Count;
+        var (left, had) = (again.Own!, again.Current);
+        Press(again.Bar.Move);
+        Pump(100);
+        Check("it can be put back into the main window", again is { IsVisible: true, Own: null, IsClosed: false, Where: PanePlace.Page } && window.Front == again && !left.IsVisible && again.Current == had && computer.Bodies.Count == before && again.Bar.Back.IsVisible);
+        again = desk.Tools.Single(t => t.Tool.Id == "Firewall");
+        again.Own!.Close();
+        Pump(50);
+        Check("closing its window closes the tool", again.IsClosed && desk.Tools.All(t => t != again) && Tool(window, "Firewall") != again);
 
-        ListPanel Panel(string id) => (ListPanel)desk.Tools.Single(t => t.Tool.Id == id).Current!;
-        Action<string> Shots(string id) => name => Shot(desk.Tools.Single(t => t.Tool.Id == id), folder, name);
+        // From here on in the main window, where people see them.
+        ToolPane Pane(string id)
+        {
+            var pane = desk.Tools.Single(t => t.Tool.Id == id);
+            if (pane.Own is not null) desk.PutBack(pane); else desk.Open(pane.Tool);
+            Pump(50);
+            return pane;
+        }
+        ListPanel Panel(string id) => (ListPanel)Pane(id).Current!;
+        Action<string> Shots(string id) => name => Shot(Pane(id), folder, name);
         Applications(Panel("ProgramsAndFeatures"), Shots("ProgramsAndFeatures"));
         computer.SystemBodies.Clear();
         Processes(computer, Panel("TaskManager"), Shots("TaskManager"));
         Devices(Panel("DeviceManager"), Shots("DeviceManager"));
         Sheet(Panel("SystemProperties"));
-        var policies = desk.Tools.Single(t => t.Tool.Id == "GroupPolicy");
+        var policies = Pane("GroupPolicy");
         Policies(Panel("GroupPolicy"), Shots("GroupPolicy"));
         Wait(Went(policies.Choose(policies.Tool.Views[2])));
         PolicyObjects(Panel("GroupPolicy"), Shots("GroupPolicy"));
         Shots("ComputerManagement")("bilgisayar-yonetimi");
         Shots("SystemInformation")("sistem-bilgisi");
+        // The way back is the way that has led here.
+        var trail = new[] { "SystemInformation", "ComputerManagement", "GroupPolicy", "SystemProperties", "DeviceManager", "TaskManager", "ProgramsAndFeatures", "Firewall", "Services" };
+        var way = new List<string>();
+        for (; window.Front is ToolPane front && way.Count < 20; Press(front.Bar.Back)) way.Add(front.Tool.Id);
+        Check("going back leads through all of them: " + string.Join(" ", way), way.SequenceEqual(trail) && window.Tools.IsVisible);
 
         computer.Fail = new FormatException();
-        var firewall = Panel("Firewall");
+        var firewall = (ListPanel)Tool(window, "Firewall").Current!;
+        Until(() => firewall.Reload.IsEnabled, 5);
         Press(firewall.Reload);
         Pump(300);
         Check("an unreadable answer is said and can be asked for again", firewall.State.Text == App.Text("ListUnread") && firewall.Reload.IsEnabled);
@@ -90,7 +137,68 @@ internal static partial class Program
 
         foreach (var opened in desk.Tools.ToArray()) opened.Close();
         Pump(200);
-        Check("closed windows are forgotten", desk.Tools.Count == 0 && computer.Following == 0 && !computer.Disposed);
+        Check("closed windows are forgotten", desk.Panes.Count == 0 && computer.Following == 0 && !computer.Disposed && Application.Current.Windows.Count == windows);
+
+        var canceled = computer.Canceled;
+        computer.Hold = new();
+        var impatient = Tool(window, "Services");
+        Press(impatient.Bar.Back);
+        Pump(300);
+        Check("nobody has to wait for a list to go back", impatient.IsClosed && computer.Canceled == canceled + 1 && window.Tools.IsVisible);
+        computer.Hold = null;
+    }
+
+    /// <summary>A click with everything that belongs to it, as the mouse makes one.</summary>
+    private static void Click(ButtonBase button) => typeof(ButtonBase).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(button, null);
+
+    /// <summary>What stands over each page, and the ways back.</summary>
+    private static void Ways(MainWindow window, FakeComputer computer)
+    {
+        var (desk, session) = (window.Desk!, window.Session);
+        Click(window.NavTools);
+        var services = Tool(window, "Services");
+        Wait(Went(services.Ready));
+        Click(window.NavOverview);
+        Pump(50);
+        Check("another page is shown as it is", window.Overview.IsVisible && window.Front is null && !services.IsVisible && !services.IsClosed);
+        Click(window.NavTools);
+        Pump(50);
+        Check("a page is found again as it was left", window.Front == services && services.IsVisible && !window.Tools.IsVisible);
+        Press(session.Files);
+        var files = desk.Tools.Single(t => t.Tool.Id == "Files");
+        Check("a button of the bar opens over what is there", window.Front == files && files.IsVisible && !services.IsVisible);
+        Press(session.Files);
+        Check("and brings it back instead of opening it twice", window.Front == files && desk.Tools.Count() == 2);
+        window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, Key.BrowserBack) { RoutedEvent = Keyboard.KeyDownEvent });
+        Check("the key for back leads to what was there before", files.IsClosed && window.Front == services && services.IsVisible);
+        window.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.XButton1) { RoutedEvent = Mouse.PreviewMouseDownEvent });
+        Check("so does the mouse button for back", services.IsClosed && window.Front is null && window.Tools.IsVisible);
+        window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, Key.BrowserBack) { RoutedEvent = Keyboard.KeyDownEvent });
+        Check("nothing happens where there is no way back", window.Tools.IsVisible && window.NavTools.IsChecked == true);
+        Tool(window, "Services");
+        Press(session.Files);
+        Pump(50);
+        Click(window.NavTools);
+        Check("a click on the page that is shown leads back to its beginning", window.Front is null && window.Tools.IsVisible && desk.Panes.Count == 0);
+
+        // Something that goes on is not cut short by a look at something else.
+        window.Navigate(AppPage.Overview);
+        var shell = Terminal(window, session.PowerShell);
+        Until(() => shell.IsOpen, 5);
+        var (terminal, opened) = (computer.Terminals[^1], computer.Terminals.Count);
+        Press(shell.Bar.Back);
+        Pump(50);
+        Check("an open command line goes on out of sight, which a light on its button says", !shell.IsVisible && shell is { IsClosed: false, IsLive: true } && !terminal.Closed && window.Overview.IsVisible && session.PowerShellLight.IsVisible && !session.CommandPromptLight.IsVisible);
+        Shot(window, folder, "acik-oturum-isigi");
+        window.Navigate(AppPage.Tools);
+        Check("its button brings the same one back, over any page", Terminal(window, session.PowerShell) == shell && shell.IsVisible && computer.Terminals.Count == opened);
+        window.Navigate(AppPage.Overview);
+        Check("it stands in one place only", window.Front is null && window.Overview.IsVisible);
+        window.Navigate(AppPage.Tools);
+        Type(shell.View, "exit");
+        Until(() => shell.IsClosed, 5);
+        Pump(50);
+        Check("the light goes out with it", window.Front is null && window.Tools.IsVisible && !session.PowerShellLight.IsVisible);
     }
 
     /// <summary>Windows shows Remote Assistance in its own window only; and the way from each window to Windows' own.</summary>
@@ -228,7 +336,7 @@ internal static partial class Program
         var panel = (ListPanel)opened.Current!;
         Shot(opened, folder, "kullanicilar");
         ListRow Row(string name) => panel.Grid.Items.Cast<ListRow>().First(r => r[0] is string own && own == name);
-        var password = new ActionWindow(Act(TargetLists.Users, "UserPassword"), Row("kiosk"), "kiosk", FakeComputer.Name) { Owner = opened };
+        var password = new ActionWindow(Act(TargetLists.Users, "UserPassword"), Row("kiosk"), "kiosk", FakeComputer.Name) { Owner = Window.GetWindow(opened) };
         password.Show();
         password.First.Password = "Örnek-Şifre 3";
         password.Second.Password = "Örnek-Sifre 3";
@@ -248,13 +356,13 @@ internal static partial class Program
 
         Wait(Went(opened.Choose(opened.Tool.Views[1])));
         panel = (ListPanel)opened.Current!;
-        var add = new ActionWindow(Act(TargetLists.Groups, "GroupAdd"), Row("Administrators"), "Administrators", FakeComputer.Name) { Owner = opened };
+        var add = new ActionWindow(Act(TargetLists.Groups, "GroupAdd"), Row("Administrators"), "Administrators", FakeComputer.Name) { Owner = Window.GetWindow(opened) };
         add.Show();
         Check("a member is asked for", add.AccountInput.IsVisible && !add.Accept.IsEnabled);
         add.Account.Text = @" ATOLYE\zeynep.arslan ";
         Check("and taken without the spaces around it", add.Accept.IsEnabled && add.Entered == @"ATOLYE\zeynep.arslan");
         add.Close();
-        var remove = new ActionWindow(Act(TargetLists.Groups, "GroupRemove"), Row("Administrators"), "Administrators", FakeComputer.Name) { Owner = opened };
+        var remove = new ActionWindow(Act(TargetLists.Groups, "GroupRemove"), Row("Administrators"), "Administrators", FakeComputer.Name) { Owner = Window.GetWindow(opened) };
         remove.Show();
         Check("the members to remove are offered", remove.Choice.Items.Count == 3 && !remove.Accept.IsEnabled);
         remove.Choice.SelectedIndex = 2;
@@ -384,7 +492,7 @@ internal static partial class Program
             Check("the record names what was done with the registry", new[] { "RegistryEdit", "FilesRename", "RegistryRemoveValue", "RegistryNewKey", "RegistryExport", "RegistryRemoveKey" }
                 .All(k => App.Log.Entries.Any(e => e.Title == Titles.On(App.Text("Tool_Registry") + ": " + App.Text(k), computer))));
 
-            var number = new ValueWindow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Atolye", new("Kat", RegistryType.Number, [16, 0, 0, 0])) { Owner = opened };
+            var number = new ValueWindow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Atolye", new("Kat", RegistryType.Number, [16, 0, 0, 0])) { Owner = Window.GetWindow(opened) };
             number.Show();
             Check("a number is offered as people write it", number.Data.Text == "16" && number.Accept.IsEnabled);
             number.Data.Text = "on altı";
@@ -415,23 +523,23 @@ internal static partial class Program
     private static void Hit(TerminalView view, Key key) =>
         view.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(view)!, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
 
-    internal static TerminalWindow Terminal(MainWindow window, Button button)
+    /// <summary>Presses PowerShell or CMD and hands over what stands in front then.</summary>
+    internal static TerminalPane Terminal(MainWindow window, Button button)
     {
-        var before = Application.Current.Windows.OfType<TerminalWindow>().ToHashSet();
         Press(button);
-        return Application.Current.Windows.OfType<TerminalWindow>().Single(t => !before.Contains(t));
+        return (TerminalPane)window.Front!;
     }
 
     private static void Terminals(MainWindow window, FakeComputer computer)
     {
-        var session = window.Session;
+        var (desk, session) = (window.Desk!, window.Session);
         var shell = Terminal(window, session.PowerShell);
-        Until(() => shell.IsLive, 5);
+        Until(() => shell.IsOpen, 5);
         var terminal = computer.Terminals[^1];
         Pump(300);
-        Check("PowerShell opens in a window of the app", shell is { IsVisible: true, IsLive: true, Owner: null, ShowInTaskbar: true } && shell.Title == "PowerShell · " + FakeComputer.Name && computer.Opened.Count == 0 &&
-            shell.View.Screen.Text().EndsWith("[PC-0427]: PS C:\\>") && shell.Bar.Details.Text.Contains("Atölye yönetici"));
-        Check("the command line has the size of the window", (shell.View.Screen.Columns, shell.View.Screen.Rows) == terminal.Size && terminal.Size.Columns > 90 && terminal.Size.Rows > 25);
+        Check("PowerShell opens in the main window", shell is { IsVisible: true, IsLive: true, Own: null, Where: PanePlace.Page } && shell.Bar.Heading.Text == "PowerShell" && shell.Bar.Back.IsVisible && shell.Bar.Light.IsVisible && !window.Overview.IsVisible &&
+            computer.Opened.Count == 0 && shell.View.Screen.Text().EndsWith("[PC-0427]: PS C:\\>"));
+        Check("the command line has the size of its place", (shell.View.Screen.Columns, shell.View.Screen.Rows) == terminal.Size && terminal.Size == shell.View.Fits(shell.View.RenderSize) && terminal.Size.Columns > 70 && terminal.Size.Rows > 20);
         Type(shell.View, "Get-Service Spooler");
         Type(shell.View, "bozuk");
         Pump(300);
@@ -443,73 +551,135 @@ internal static partial class Program
         Check("text can be pasted", terminal.Typed.EndsWith("hostname\r") && shell.View.Screen.Text().Split(Environment.NewLine).Contains(FakeComputer.Name));
         shell.View.Paste("a\x1b[Ab");
         Check("nothing pasted can pass for a key", terminal.Typed.EndsWith("a[Ab"));
-        shell.Width -= 200;
+        // As narrow as it gets, for on a small screen the window is not much wider than that to begin with.
+        var (wide, width) = (terminal.Size.Columns, window.Width);
+        window.Width = window.MinWidth;
         Pump(300);
-        Check("a new size reaches the command line", (shell.View.Screen.Columns, shell.View.Screen.Rows) == terminal.Size && terminal.Size.Columns < 100);
+        Check("a new size reaches the command line", (shell.View.Screen.Columns, shell.View.Screen.Rows) == terminal.Size && terminal.Size == shell.View.Fits(shell.View.RenderSize) && terminal.Size.Columns < wide - 4);
+        window.Width = width;
+        Pump(300);
 
         var prompt = Terminal(window, session.CommandPrompt);
-        Until(() => prompt.IsLive, 5);
-        Check("CMD opens beside it", prompt is { IsVisible: true, IsLive: true } && prompt.Title.StartsWith("CMD") && shell.IsLive && computer.Terminals.Count == 2);
+        Until(() => prompt.IsOpen, 5);
+        Check("CMD opens over it, and both go on", prompt is { IsVisible: true, IsLive: true } && prompt.Bar.Heading.Text == "CMD" && shell is { IsVisible: false, IsLive: true } && computer.Terminals.Count == 2 && session.PowerShellLight.IsVisible && session.CommandPromptLight.IsVisible);
         terminal = computer.Terminals[^1];
         terminal.End(64);
         Until(() => !prompt.IsLive, 5);
         Pump(200);
-        Check("a session that breaks says why and can be opened again", prompt.IsVisible && prompt.Bar.Note.Text.Contains("64") && !prompt.View.Accepts && Find<Button>(prompt.Bar).Any(b => b.IsVisible && (string)b.Content == App.Text("TerminalAgain")));
+        Check("a session that breaks says why and can be opened again", prompt.IsVisible && prompt.Bar.Note.Text.Contains("64") && !prompt.View.Accepts && !session.CommandPromptLight.IsVisible && Find<Button>(prompt.Bar).Any(b => b.IsVisible && b.Content as string == App.Text("TerminalAgain")));
         Shot(prompt, folder, "cmd-kapandi");
-        Press(Find<Button>(prompt.Bar).First(b => (string)b.Content == App.Text("TerminalAgain")));
-        Until(() => prompt.IsLive, 5);
+        Press(Find<Button>(prompt.Bar).First(b => b.Content as string == App.Text("TerminalAgain")));
+        Until(() => prompt.IsOpen, 5);
         Check("opened again", prompt.IsLive && computer.Terminals.Count == 3);
         computer.Terminals[^1].End(1072);
         Until(() => computer.Terminals.Count == 4, 10);
         Check("what PsExec does to itself is tried once more by itself", computer.Terminals.Count == 4);
+        Until(() => prompt.IsOpen, 5);
         Type(prompt.View, "exit");
-        Until(() => !prompt.IsVisible, 5);
-        Check("exit closes the window", !prompt.IsVisible && App.Log.Entries[^1].Outcome == App.Text("TerminalEnded"));
+        Until(() => prompt.IsClosed, 5);
+        Pump(50);
+        Check("exit closes it and leads back", prompt.IsClosed && window.Front == shell && shell.IsVisible && App.Log.Entries[^1].Outcome == App.Text("TerminalEnded"));
         computer.Opened.Clear();
-        Press(Find<Button>(shell.Bar).First(b => (string)b.Content == App.Text("OpenNative")));
+        Press(Find<Button>(shell.Bar).First(b => b.Content as string == App.Text("OpenNative")));
         Pump(200);
         Check("Windows' own console is one press away", computer.Opened.SequenceEqual([HandoffKind.PowerShell]));
         computer.Opened.Clear();
 
+        // Taken out, the session is the same one, with all that it has shown.
+        (terminal, var text) = (computer.Terminals[0], shell.View.Screen.Text());
+        Press(shell.Bar.Move);
+        Pump(300);
+        Check("a command line can be taken out while it is open", shell is { IsVisible: true, IsLive: true, Where: PanePlace.Window, Own: { IsVisible: true, Owner: null, ShowInTaskbar: true } own } && own.Title == "PowerShell · " + FakeComputer.Name && shell.Bar.Details.Text.Contains("Atölye yönetici") &&
+            !terminal.Closed && computer.Terminals.Count == 4 && shell.View.Screen.Text().Contains("Print Spooler") && text.Contains("Print Spooler") && window.Front is null && window.Overview.IsVisible && !session.PowerShellLight.IsVisible);
+        Check("and takes the size of its window", (shell.View.Screen.Columns, shell.View.Screen.Rows) == terminal.Size);
+        Shot(shell, folder, "powershell-ayri-pencere");
+        shell.View.Paste("hostname\n");
+        Pump(200);
+        Check("typing goes on in it", terminal.Typed.EndsWith("hostname\r"));
+        var second = Terminal(window, session.PowerShell);
+        Until(() => second.IsOpen, 5);
+        Check("the button opens another one in the main window then", second != shell && second is { IsVisible: true, Own: null } && computer.Terminals.Count == 5 && Desk.Live.Length == 2);
+        Type(second.View, "exit");
+        Until(() => second.IsClosed, 5);
+
         computer.Fail = RemoteComputer.Failure(5, "", "");
         var refused = Terminal(window, session.PowerShell);
         Pump(300);
-        Check("a refusal is explained in the window", refused is { IsVisible: true, IsLive: false } && refused.Bar.Note.Text.Contains(App.Text("SignInDenied")));
+        Check("a refusal is explained in place", refused is { IsVisible: true, IsLive: false } && refused.Bar.Note.Text.Contains(App.Text("SignInDenied")));
         computer.Fail = null;
-        refused.Close();
+        Press(refused.Bar.Back);
+        Check("going back closes what does not run", refused.IsClosed && window.Front is null && window.Overview.IsVisible);
 
+        Press(shell.Bar.Move);
+        Pump(100);
+        Check("the command line can be put back", shell is { IsVisible: true, IsLive: true, Own: null } && window.Front == shell && !terminal.Closed && session.PowerShellLight.IsVisible);
         var question = "";
         window.Confirm = message => { question = message; return false; };
         window.Close();
         Pump(200);
         Check("BerAdmin does not close over an open command line without asking", window.IsVisible && question.Contains(shell.Title) && shell.IsLive);
+        question = "";
+        Press(session.Close);
+        Pump(200);
+        Check("it does not disconnect without asking either", question.Contains(shell.Title) && shell.IsLive && window.Desk == desk && !computer.Disposed);
         window.Confirm = _ => true;
-        terminal = computer.Terminals[0];
         shell.Close();
         Pump(200);
-        Check("closing the window ends the session", terminal.Closed && Desk.Live.Length == 0);
-        Desktops(window);
+        Check("closing it ends the session", terminal.Closed && Desk.Live.Length == 0 && window.Front is null && window.Overview.IsVisible);
     }
 
     /// <summary>Windows' Remote Desktop control inside the app. Nobody lets it in here, so it has to say so.</summary>
     private static void Desktops(MainWindow window)
     {
         // A name that nobody has, so that no question comes up before the answer does.
-        using var computer = new FakeComputer { Endpoint = new("yok.atolye.example", IPAddress.Loopback) };
-        using var desk = new Desk(computer);
-        var opened = desk.OpenDesktop()!;
-        Until(() => opened.Control is not null || !opened.IsVisible || opened.Said != App.Text("RdpOpening") && opened.Said.Length > 0, 10);
-        Pump(300);
-        Console.WriteLine($"  Remote Desktop: {opened.Said}; control {(opened.Control is { } control ? RemoteDesktopControl.Version() + ", speaks: " + control.Listens : "none")}");
-        Check("Remote Desktop opens in a window of the app", opened.IsVisible && opened.Title.StartsWith(App.Text("RdpClient")) && computer.SignIns == 1 && !opened.Said.StartsWith(App.Text("RdpNoControl").Split('(')[0]));
-        Until(() => !opened.IsLive, 60);
-        Console.WriteLine("  Remote Desktop ends: " + opened.Said);
-        Check("a connection that fails says why", !opened.IsLive && opened.IsVisible && opened.Said.StartsWith(App.Text("RdpClosed").Split('(')[0]) && opened.Said.Length > App.Text("RdpClosed").Length);
-        Shot(opened, folder, "uzak-masaustu-kapandi");
-        opened.Close();
+        using (var nobody = new FakeComputer { Endpoint = new("yok.atolye.example", IPAddress.Loopback) })
+        {
+            window.Open(nobody);
+            Press(window.Session.Rdp);
+            var opened = (RemoteDesktopPane)window.Front!;
+            Until(() => opened.Control is not null || opened.Said != App.Text("RdpOpening") && opened.Said.Length > 0, 10);
+            Pump(300);
+            Console.WriteLine($"  Remote Desktop: {opened.Said}; control {(opened.Control is { } control ? RemoteDesktopControl.Version() + ", speaks: " + control.Listens : "none")}");
+            Check("Remote Desktop opens in the main window", opened is { IsVisible: true, Own: null } && opened.Bar.Heading.Text == App.Text("RdpClient") && nobody.SignIns == 1 && !opened.Said.StartsWith(App.Text("RdpNoControl").Split('(')[0]));
+            Until(() => !opened.IsLive, 60);
+            Console.WriteLine("  Remote Desktop ends: " + opened.Said);
+            Check("a connection that fails says why", !opened.IsLive && opened.IsVisible && opened.Said.StartsWith(App.Text("RdpClosed").Split('(')[0]) && opened.Said.Length > App.Text("RdpClosed").Length);
+            Shot(opened, folder, "uzak-masaustu-kapandi");
+            Press(opened.Bar.Back);
+            Check("going back closes it", opened.IsClosed && window.Overview.IsVisible);
+            window.Leave();
+        }
+
+        // An address where nobody answers keeps it waiting, long enough to look at what a move does to it.
+        using var asked = new Acceptance.Questions();
+        using (var silent = new FakeComputer { Endpoint = new("10.255.255.1", IPAddress.Parse("10.255.255.1")) })
+        {
+            window.Open(silent);
+            Press(window.Session.Rdp);
+            var opened = (RemoteDesktopPane)window.Front!;
+            Until(() => opened.IsLive, 10);
+            Pump(500);
+            var (control, handle) = (opened.Control, opened.Control?.Handle ?? 0);
+            bool Same() => opened.IsLive && opened.Control == control && control is { IsDisposed: false } && control.Handle == handle && silent.SignIns == 1;
+            nint Around() => GetAncestor(handle, 2 /* GA_ROOT */);
+            Check("it is on its way in the main window", Same() && Around() == new System.Windows.Interop.WindowInteropHelper(window).Handle && window.Session.RdpLight.IsVisible);
+            Press(opened.Bar.Back);
+            Pump(300);
+            Check("going back lets it go on out of sight", Same() && !opened.IsVisible && window.Overview.IsVisible && window.Session.RdpLight.IsVisible);
+            Press(window.Session.Rdp);
+            Pump(300);
+            Check("the button brings it back", Same() && window.Front == opened && opened.IsVisible);
+            Press(opened.Bar.Move);
+            Pump(500);
+            Check("taken out, it is the same connection in another window", Same() && opened.Own is { IsVisible: true } own && Around() == new System.Windows.Interop.WindowInteropHelper(own).Handle && window.Front is null);
+            Press(opened.Bar.Move);
+            Pump(500);
+            Check("and so it is back in the main window", Same() && opened.Own is null && window.Front == opened && Around() == new System.Windows.Interop.WindowInteropHelper(window).Handle);
+            opened.Close();
+            window.Leave();
+        }
 
         // This computer, with an account that it does not know. What Windows asks on the way is answered with no.
-        using var asked = new Acceptance.Questions();
         using var here = new FakeComputer { Endpoint = new("127.0.0.1", IPAddress.Loopback) };
         using var other = new Desk(here);
         var refused = other.OpenDesktop()!;
@@ -519,4 +689,7 @@ internal static partial class Program
         Check("BerAdmin goes on after a question of Windows is answered with no", !refused.IsLive);
         refused.Close();
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetAncestor(nint window, uint which);
 }

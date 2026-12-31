@@ -1,7 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Forms.Integration;
 using System.Windows.Media;
@@ -12,46 +11,52 @@ using Microsoft.CSharp.RuntimeBinder;
 namespace BerAdmin.Desktop.Views;
 
 /// <summary>The desktop of the connected computer, signed in with the chosen account.</summary>
-public partial class RemoteDesktopWindow : Window, ISession, IRemoteDesktopEvents
+public partial class RemoteDesktopPane : Pane, IRemoteDesktopEvents
 {
     private readonly IConnectedComputer computer;
     private readonly Launch launch;
     private readonly Button again, full;
     private readonly DispatcherTimer resized, watch;
     private RemoteDesktopControl? control;
-    private bool closed;
+    private bool started, live;
 
-    internal RemoteDesktopWindow(IConnectedComputer computer)
+    internal RemoteDesktopPane(IConnectedComputer computer)
     {
         this.computer = computer;
         InitializeComponent();
-        Bar.Attach(computer);
+        Begin(Bar, computer, "RemoteDesktop");
         launch = new(Bar.Note);
         again = Bar.Add("TerminalAgain", Start);
         full = Bar.Add("RdpFullScreen", () => Try(client => client.FullScreen = true));
         Bar.Add("OpenNative", async () => await launch.RunAsync(computer, HandoffKind.Rdp, Kind));
-        AutomationProperties.SetAutomationId(this, "RemoteDesktop");
-        Title = Kind + " · " + Titles.Name(computer);
-        // The other computer's screen changes its size once the window has stopped changing.
+        // The other computer's screen changes its size once this one has stopped changing.
         resized = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => Fit(), Dispatcher) { IsEnabled = false };
         watch = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => Watch(), Dispatcher) { IsEnabled = false };
         Place.SizeChanged += (_, _) => { if (IsLive) { resized.Stop(); resized.Start(); } };
-        SourceInitialized += (_, _) => Ui.TitleBar(this);
-        ContentRendered += (_, _) => { if (control is null) Start(); };
-        Closed += (_, _) =>
+        // Also when it moves to another window, where the connection goes on.
+        Loaded += (_, _) =>
         {
-            closed = true;
-            launch.Stop();
-            Bar.Detach();
-            End();
+            if (started) return;
+            started = true;
+            Dispatcher.BeginInvoke(() => { if (!IsClosed) Start(); }, DispatcherPriority.Input);
         };
     }
 
+    private protected override void Stop()
+    {
+        launch.Stop();
+        End();
+    }
+
     private static string Kind => App.Text("RdpClient");
+    private protected override string Named => Kind;
+    internal override (Size Usual, Size Least) Room => (new(1320, 860), new(560, 400));
+    internal override bool IsSession => true;
     /// <summary>A connection is open or being opened.</summary>
-    public bool IsLive { get; private set; }
+    public override bool IsLive => live;
+    private bool Live { set { live = value; Tell(); } }
     internal RemoteDesktopControl? Control => control;
-    /// <summary>For checks: what the window said last.</summary>
+    /// <summary>For checks: what it said last.</summary>
     internal string Said { get; private set; } = "";
 
     private void Start()
@@ -89,7 +94,7 @@ public partial class RemoteDesktopWindow : Window, ISession, IRemoteDesktopEvent
                 settings.ClearTextPassword = secret;
             });
             client.Connect();
-            IsLive = true;
+            Live = true;
             if (!control.Listens) watch.Start();
         }
         catch (Exception e) when (e is COMException or InvalidOperationException or RuntimeBinderException or RemoteFailure or ArgumentException or TypeLoadException)
@@ -102,7 +107,7 @@ public partial class RemoteDesktopWindow : Window, ISession, IRemoteDesktopEvent
     {
         resized.Stop();
         watch.Stop();
-        IsLive = false;
+        Live = false;
         if (control is null) return;
         var old = control;
         control = null;
@@ -124,7 +129,7 @@ public partial class RemoteDesktopWindow : Window, ISession, IRemoteDesktopEvent
         catch (Exception e) when (e is COMException or RuntimeBinderException or InvalidOperationException) { }
     }
 
-    /// <summary>What the window has room for, in pixels and as Remote Desktop takes it: an even width, within its limits.</summary>
+    /// <summary>What there is room for, in pixels and as Remote Desktop takes it: an even width, within its limits.</summary>
     private (int Width, int Height) Pixels()
     {
         var scale = VisualTreeHelper.GetDpi(this);
@@ -152,7 +157,7 @@ public partial class RemoteDesktopWindow : Window, ISession, IRemoteDesktopEvent
     private void Ended(string why)
     {
         Record(why);
-        IsLive = false;
+        Live = false;
         watch.Stop();
         Place.Child = new TextBlock { Text = why, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(30), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("ConsoleText") };
         Said = why;
@@ -180,7 +185,7 @@ public partial class RemoteDesktopWindow : Window, ISession, IRemoteDesktopEvent
         Try(client => why = ((string)client.GetErrorDescription((uint)reason, (uint)(int)client.ExtendedDisconnectReason)).Trim());
         Dispatcher.BeginInvoke(() =>
         {
-            if (closed || !IsLive) return;
+            if (IsClosed || !IsLive) return;
             // 1 and 2: somebody signed out or closed the session on purpose.
             if (reason is 1 or 2) { Record(App.Text("RdpEnded")); Close(); return; }
             End();
@@ -190,7 +195,7 @@ public partial class RemoteDesktopWindow : Window, ISession, IRemoteDesktopEvent
 
     public void OnFatalError(int code) => Dispatcher.BeginInvoke(() =>
     {
-        if (closed || !IsLive) return;
+        if (IsClosed || !IsLive) return;
         End();
         Ended(string.Format(App.Text("RdpClosed"), code, ""));
     });

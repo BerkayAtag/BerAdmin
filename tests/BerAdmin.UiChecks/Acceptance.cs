@@ -137,18 +137,10 @@ internal static partial class Acceptance
             Program.Until(() => opened.Running.IsCompleted, 600);
             var (printed, outcome) = (opened.Output.Body.Text, opened.Output.State.Text);
             Console.WriteLine($"  on the target {command.Id}: {outcome}, {clock.Elapsed.TotalSeconds:N1} s: {Head(printed)}");
-            var works = outcome == App.Text("OutcomeDone") || command.Id switch
-            {
-                // An option of Windows Server that is not installed there.
-                "BitLockerStatus" => !File.Exists(Path.Combine(Environment.SystemDirectory, "manage-bde.exe")),
-                // The time service of a Windows 11 without a domain runs now and then only, and then the answer is that it does not.
-                "TimeSync" => printed.Contains("0x80070426") && Output("sc.exe", "query", "W32Time").Contains("STOPPED"),
-                "WhoAmI" => OwnGroupsUnread(printed),
-                _ => false
-            };
+            var works = outcome == App.Text("OutcomeDone") || Excused(command.Id, printed);
             check("ready command on the target " + command.Id, works && printed.Length > 40 + command.Id.Length &&
                 !new[] { "ParserError", "is not recognized as", "ParameterBindingException" }.Any(printed.Contains));
-            if (command.Id == "DismCheck") Console.WriteLine(printed);
+            Console.WriteLine(string.Join(Environment.NewLine, printed.Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0).Skip(1).Take(14).Select(l => "    | " + l)));
             opened.Close();
         }
         Program.Press(window.Session.Close);
@@ -171,6 +163,25 @@ internal static partial class Acceptance
         window.Close();
         SynchronizationContext.SetSynchronizationContext(null);
         check("no answer file stays on the target", AnswerFiles().Length == 0);
+    }
+
+    /// <summary>Answers that say something about this machine and nothing about the command.</summary>
+    internal static bool Excused(string command, string said)
+    {
+        bool Off(string service) => !Output("sc.exe", "query", service).Contains("RUNNING");
+        return command switch
+        {
+            // An option of Windows Server that is not installed there.
+            "BitLockerStatus" => !File.Exists(Path.Combine(Environment.SystemDirectory, "manage-bde.exe")),
+            // The time service of a Windows 11 without a domain runs now and then only, and then the answer is that it does not.
+            "TimeSync" => said.Contains("0x80070426") && Off("W32Time"),
+            // It may also know nobody to ask for the time.
+            "TimeResync" => said.Contains("0x80070426") && Off("W32Time") || said.Contains("no time data was available"),
+            // A machine without a wireless network has no service for it.
+            "Wifi" => Off("wlansvc"),
+            "WhoAmI" => OwnGroupsUnread(said),
+            _ => false
+        };
     }
 
     /// <summary>The target's drives in the app, over its administrative share and with the chosen account.</summary>
@@ -314,6 +325,8 @@ internal static partial class Acceptance
         // PsExec may still be running for a moment.
         check("the copies can be removed", Until(30, () => { try { Directory.Delete(work, true); return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }));
     }
+
+    private static void Shot(Pane pane, string name) => Shot(System.Windows.Window.GetWindow(pane)!, name);
 
     private static void Shot(System.Windows.Window window, string name)
     {
@@ -940,11 +953,11 @@ internal static partial class Acceptance
         {
             var result = Wait(Task.Run(() => CommandRunner.RunAsync(command.Plan(), CancellationToken.None)));
             Console.WriteLine($"  {command.Id}: exit {result.ExitCode}: {Head(result.Output)}");
-            check("changing command " + command.Id, result.ExitCode == 0);
+            check("changing command " + command.Id, result.ExitCode == 0 || Excused(command.Id, result.Output));
         }
 
         // The long repairs run once, on the target; here only the way to an administrator differs.
-        foreach (var command in Toolbox.Commands.Where(c => c.NeedsElevation && c.Id is not ("SfcScan" or "DismRestore" or "DismCleanup" or "WinsockReset")))
+        foreach (var command in Toolbox.Commands.Where(c => c.NeedsElevation && c.Id is not ("SfcScan" or "DismRestore" or "DismCleanup" or "DismScan" or "DismAnalyze" or "DefenderScan" or "WinsockReset")))
         {
             var clock = Stopwatch.StartNew();
             // These machines have no prompt for an administrator; everything else is the way that people take.
@@ -952,7 +965,7 @@ internal static partial class Acceptance
             Console.WriteLine($"  {command.Id}: exit {code}, {clock.Elapsed.TotalSeconds:N0} s: {Head(output)}");
             // No ConfigMgr or Intune client here: those two can only show that the failure is reported.
             if (command.Id is "SccmMachinePolicy" or "RestartIntune") check($"{command.Id} reports a missing client", code != 0);
-            else check("administrator command " + command.Id, code == 0);
+            else check("administrator command " + command.Id, code == 0 || Excused(command.Id, output));
         }
 
         using var computer = Connect(target, account);
@@ -973,7 +986,16 @@ internal static partial class Acceptance
             Console.WriteLine($"  on the target {command.Id}: exit {exit}, {clock.Elapsed.TotalSeconds:N0} s, {reports} looks in between");
             foreach (var line in text.Split('\n').Take(command.ShowsProgress ? 20 : 4)) Console.WriteLine("    | " + line.TrimEnd());
             if (command.Id is "SccmMachinePolicy" or "RestartIntune") check($"{command.Id} on the target reports a missing client", exit is > 0 && text.Length > 20);
-            else check("changing command on the target " + command.Id, exit == 0 && text.Length > 10 && text.Split('\n').Length < 40);
+            // Windows says nothing when it begins or stops counting down to a restart.
+            else check("changing command on the target " + command.Id, (exit == 0 || Excused(command.Id, text)) && (text.Length > 10 || command.Id is "Restart" or "RestartCancel") && text.Split('\n').Length < 40);
+            if (command.Category == CommandCategory.Disk)
+            {
+                var planned = Said("(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager').BootExecute -join ' / '");
+                Console.WriteLine("    before Windows starts: " + planned);
+                check("what Windows does before it starts, after " + command.Id, planned.Contains("autocheck autochk") && planned.Contains(@"\??\C:", StringComparison.OrdinalIgnoreCase) == (command.Id != "ChkdskCancel"));
+                var waits = Wait(Task.Run(() => computer.RunAsync(Toolbox.Command("PendingReboot"), TimeSpan.FromMinutes(2), null, CancellationToken.None)));
+                check("and what waits for a restart says so", waits.Text.Contains("Disk check") == (command.Id != "ChkdskCancel"));
+            }
         }
     }
 

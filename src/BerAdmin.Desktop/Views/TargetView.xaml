@@ -40,6 +40,7 @@
           <TextBlock Text="{DynamicResource Cat_RemoteTarget}" Style="{StaticResource CardTitle}" Margin="0,0,0,2"/>
           <TextBlock Text="{DynamicResource TestsHelp}" Style="{StaticResource Caption}" Margin="0,0,0,10"/>
           <WrapPanel x:Name="Tests"/>
+          <Grid x:Name="TestPlace" Height="260" Margin="0,6,0,0" Visibility="Collapsed"/>
         </StackPanel>
       </Border>
       <DockPanel Margin="4,0,0,0">

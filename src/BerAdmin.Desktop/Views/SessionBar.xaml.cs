@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,7 +7,7 @@ using BerAdmin.Core;
 
 namespace BerAdmin.Desktop.Views;
 
-/// <summary>Says which computer the pages below work on, and as whom. The windows an administrator needs most open here.</summary>
+/// <summary>Says which computer the pages below work on, and as whom. What an administrator needs most opens from here.</summary>
 public partial class SessionBar : UserControl
 {
     private Desk? desk;
@@ -22,9 +23,22 @@ public partial class SessionBar : UserControl
     internal void Attach(Desk next)
     {
         (desk, computer) = (next, next.Target);
+        next.Changed += Light;
+        Light();
         Remote.Visibility = computer is null ? Visibility.Collapsed : Visibility.Visible;
         Close.SetResourceReference(ContentControl.ContentProperty, computer is null ? "SessionLeave" : "SessionDisconnect");
         Render();
+    }
+
+    /// <summary>A light on the button of what goes on in the main window, also out of sight: a click brings it back.</summary>
+    private void Light()
+    {
+        void Of(UIElement light, Func<Pane, bool> which) =>
+            light.Visibility = desk is not null && desk.Panes.Any(p => p.Own is null && p.IsLive && which(p)) ? Visibility.Visible : Visibility.Collapsed;
+        Of(PowerShellLight, p => p is TerminalPane { Shell: HandoffKind.PowerShell });
+        Of(CommandPromptLight, p => p is TerminalPane { Shell: HandoffKind.CommandPrompt });
+        Of(FilesLight, p => p is ToolPane { Tool.Id: "Files" });
+        Of(RdpLight, p => p is RemoteDesktopPane);
     }
 
     private void Render()

@@ -1,0 +1,4 @@
+<Window x:Class="BerAdmin.Desktop.Views.PaneWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+  <Border x:Name="Place" Background="{DynamicResource Bg}" TextElement.Foreground="{DynamicResource Text}" Padding="16,14,16,16"/>
+</Window>

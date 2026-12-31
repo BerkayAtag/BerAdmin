@@ -22,6 +22,7 @@ public partial class ListPanel : UserControl, IToolPanel
     private string name = "";
     private Listing? listing;
     private CancellationTokenSource? active;
+    private bool acting;
     /// <summary>The buttons and menu entries that depend on the chosen row.</summary>
     private readonly List<(FrameworkElement Control, RowAction[] Actions)> choices = [];
 
@@ -54,6 +55,10 @@ public partial class ListPanel : UserControl, IToolPanel
         Render();
         return ReadAsync();
     }
+
+    /// <summary>Reading a list can be cut short, doing something should not be.</summary>
+    public bool Busy { get => acting; private set { acting = value; BusyChanged?.Invoke(); } }
+    public event Action? BusyChanged;
 
     public void Stop()
     {
@@ -286,6 +291,7 @@ public partial class ListPanel : UserControl, IToolPanel
         }
         using var run = new CancellationTokenSource();
         active = run;
+        Busy = true;
         Reload.IsEnabled = false;
         Choosable();
         State.Text = App.Text("OutcomeRunning");
@@ -307,6 +313,7 @@ public partial class ListPanel : UserControl, IToolPanel
         catch (Exception error) when (ConnectedComputerExtensions.IsExpected(error)) { problem = ConnectedComputerExtensions.Explain(error); }
         finally
         {
+            Busy = false;
             if (active == run)
             {
                 active = null;
@@ -332,6 +339,7 @@ public partial class ListPanel : UserControl, IToolPanel
         if (ids.Length == 0) return;
         using var run = new CancellationTokenSource();
         active = run;
+        Busy = true;
         Reload.IsEnabled = false;
         Choosable();
         State.Text = App.Text("OutcomeRunning");
@@ -344,6 +352,7 @@ public partial class ListPanel : UserControl, IToolPanel
         }
         finally
         {
+            Busy = false;
             if (active == run)
             {
                 active = null;

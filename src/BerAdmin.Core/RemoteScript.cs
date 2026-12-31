@@ -70,12 +70,13 @@ public static partial class RemoteScript
     {
         "New-Object" or "Sort-Object" or "Select-Object" or "Format-Table" or "Format-List" or "Out-String" or "Get-Date" or "Start-Sleep" or "Write-Output" or "Write-Host" or "ConvertTo-Json" => Utility,
         "Get-Process" or "Stop-Process" or "Get-Service" or "Start-Service" or "Stop-Service" or "Restart-Service" or "Set-Service" or "Get-WmiObject" or "Get-HotFix" or
-            "Get-ChildItem" or "Get-ItemProperty" or "Remove-Item" or "Test-Path" => Management,
+            "Get-ChildItem" or "Get-ItemProperty" or "Set-ItemProperty" or "Rename-Item" or "Remove-Item" or "Test-Path" or "Test-ComputerSecureChannel" => Management,
         "Get-CimInstance" or "Invoke-CimMethod" => Cim,
         "Get-WinEvent" => "Microsoft.PowerShell.Diagnostics",
-        "Get-Disk" or "Get-PhysicalDisk" or "Get-Partition" or "Get-Volume" => Storage,
+        "Get-Disk" or "Get-PhysicalDisk" or "Get-Partition" or "Get-Volume" or "Repair-Volume" or "Get-StorageReliabilityCounter" => Storage,
         "Get-NetAdapter" => "NetAdapter",
-        "Get-MpComputerStatus" => "Defender",
+        "Get-NetTCPConnection" => "NetTCPIP",
+        "Get-MpComputerStatus" or "Get-MpThreatDetection" or "Update-MpSignature" or "Start-MpScan" => "Defender",
         _ when command.EndsWith("-LocalUser") || command.Contains("-LocalGroup") => "Microsoft.PowerShell.LocalAccounts",
         _ when command.Contains("-Smb") => "SmbShare",
         _ when command.EndsWith("-PnpDevice") => "PnpDevice",

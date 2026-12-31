@@ -78,13 +78,13 @@ internal static class Separate
     {
         var answer = Task.Run(() => computer.RunAsync(command, TimeSpan.FromMinutes(4), null, CancellationToken.None)).GetAwaiter().GetResult();
         Console.WriteLine($"  {command.Id}: {answer.Exit}: {answer.Text.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim()}");
-        check("ready command " + command.Id, answer.Exit == 0);
+        check("ready command " + command.Id, answer.Exit == 0 || command.Id is "Wifi" or "TimeResync" && Acceptance.Excused(command.Id, answer.Text));
     }
 
     /// <summary>Without the repairs, which take long and work the same way, and without what this machine lacks a program for.</summary>
     private static void Changing(Action<string, bool> check, RemoteComputer computer)
     {
-        foreach (var command in Toolbox.Commands.Where(c => c.ChangesSystem && c.Id is not ("SfcScan" or "DismRestore" or "DismCleanup" or "WinsockReset" or "SccmMachinePolicy" or "RestartIntune")))
+        foreach (var command in Toolbox.Commands.Where(c => c.ChangesSystem && c.Id is not ("SfcScan" or "DismRestore" or "DismCleanup" or "DefenderScan" or "WinsockReset" or "SccmMachinePolicy" or "RestartIntune")))
             Command(check, computer, command);
     }
 
@@ -108,7 +108,7 @@ internal static class Separate
             Console.WriteLine($"  list {list.Id}: {read?.Rows.Length} rows, {clock.Elapsed.TotalSeconds:N1} s");
             check("list " + list.Id, read is not null && read.Machine.Equals(target, StringComparison.OrdinalIgnoreCase) && (read.Rows.Length > 0 || Program.MayBeEmpty(list)));
         }
-        foreach (var command in Toolbox.Commands.Where(c => !c.NeedsTarget && !c.ChangesSystem && c.Id is not ("BitLockerStatus" or "ChkdskScan")))
+        foreach (var command in Toolbox.Commands.Where(c => !c.NeedsTarget && !c.ChangesSystem && c.Id is not ("BitLockerStatus" or "ChkdskScan" or "ChkdskAll" or "DismScan" or "DismAnalyze")))
             Command(check, computer, command);
 
         var problems = Task.Run(() => computer.ReadAsync(TargetLists.Events("System", EventKind.All, 0), CancellationToken.None)).GetAwaiter().GetResult();

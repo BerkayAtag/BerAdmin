@@ -19,7 +19,7 @@ internal static class RemoteChecks
                 script.All(char.IsAscii) && script.Length < 7000);
         }
         // Without its module a command is found only after a search through all of them.
-        string[] always = ["Where-Object", "ForEach-Object"], words = ["Cleanup-Image", "Microsoft-Windows"];
+        string[] always = ["Where-Object", "ForEach-Object"], words = ["Cleanup-Image", "Microsoft-Windows", "Kernel-Power"];
         foreach (var (id, body) in bodies.Concat(TargetLists.All.SelectMany(l => RowActions.For(l).Where(a => a.Input != ActionInput.Password).Select(a => (a.Key, a.Script(new(l.Columns.Select(c => c.Number ? (object)1m : "1").ToArray()), "1"))))))
             check($"{id} names the modules of its commands", RemoteScript.Commands().Matches(body).Select(m => m.Value).Except(always).Except(words).Where(c => RemoteScript.ModuleOf(c) is null) is var unknown && !unknown.Any());
         check("the modules are named before anything else", RemoteScript.ToFile("Get-CimInstance x; Get-SmbShare; Get-CimInstance y", "f").StartsWith("Import-Module Microsoft.PowerShell.Utility, CimCmdlets, SmbShare -ErrorAction SilentlyContinue; $file") &&

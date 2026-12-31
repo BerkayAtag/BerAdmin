@@ -7,8 +7,13 @@ using BerAdmin.Core;
 
 namespace BerAdmin.Desktop.Views;
 
+/// <summary>The ready commands, and beside them what the last ones printed.</summary>
 public partial class CommandsView : UserControl
 {
+    private sealed record Choice(string Text, CommandPane Pane);
+
+    private CommandPane? front;
+    private bool listing;
     private CommandCategory? category;
     private Scenario? scenario;
     private Desk? desk;
@@ -27,9 +32,55 @@ public partial class CommandsView : UserControl
     internal void Attach(Desk next)
     {
         (desk, computer) = (next, next.Target);
+        next.Changed += Label;
         ((RadioButton)Categories.Children[0]).IsChecked = true;
         Search.Text = "";
         Render();
+    }
+
+    /// <summary>The panes beside the commands, the last one that was started first.</summary>
+    internal CommandPane[] Beside => Place.Children.OfType<CommandPane>().Reverse().ToArray();
+    internal CommandPane? Front => front;
+
+    /// <summary>Shows what a command prints. What the others have printed can still be chosen.</summary>
+    internal void Put(CommandPane pane)
+    {
+        Place.Children.Remove(pane);
+        Place.Children.Add(pane);
+        pane.Stand(PanePlace.Beside);
+        Choose(pane);
+    }
+
+    internal void Take(CommandPane pane)
+    {
+        if (!Place.Children.Contains(pane)) return;
+        Place.Children.Remove(pane);
+        pane.Visibility = Visibility.Visible;
+        Choose(front == pane ? Beside.FirstOrDefault() : front);
+    }
+
+    private void Choose(CommandPane? pane)
+    {
+        front = pane;
+        foreach (var one in Beside) one.Visibility = one == pane ? Visibility.Visible : Visibility.Collapsed;
+        Idle.Visibility = pane is null ? Visibility.Visible : Visibility.Collapsed;
+        Label();
+    }
+
+    /// <summary>Names the outputs that can be chosen, and says which commands are still running.</summary>
+    private void Label()
+    {
+        var choices = Beside.Select(p => new Choice(p.IsLive ? p.Caption + " · " + App.Text("OutcomeRunning") : p.Caption, p)).ToArray();
+        listing = true;
+        Runs.ItemsSource = choices;
+        Runs.SelectedItem = choices.FirstOrDefault(c => c.Pane == front);
+        Runs.Visibility = choices.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+        listing = false;
+    }
+
+    private void RunChosen(object sender, SelectionChangedEventArgs e)
+    {
+        if (!listing && Runs.SelectedItem is Choice choice) Choose(choice.Pane);
     }
 
     private CommandPlan Plan(ReadyCommand command) => computer is null ? command.Plan() : command.TargetPlan();
