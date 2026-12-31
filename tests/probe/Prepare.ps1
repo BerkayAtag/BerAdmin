@@ -26,4 +26,16 @@ if (-not $run.WaitForExit(600000)) { 'too long'; $run.Kill() }
 Get-Content C:\probe\out\probe.txt
 '--- errors'
 Get-Content C:\probe\out\errors.txt
-Get-ChildItem C:\probe\out -Filter who-*.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_ }
+Get-ChildItem C:\probe\out -Filter who-*.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_ | Select-String 'boss|plain|Label|S-1-5-32-544|SeDebug|SeImpersonate' }
+'without LocalAccountTokenFilterPolicy'
+Remove-ItemProperty $system -Name LocalAccountTokenFilterPolicy
+Set-Content C:\probe\Second.ps1 @'
+New-Item -ItemType Directory C:\probe\tmp -Force | Out-Null; $env:TEMP = $env:TMP = 'C:\probe\tmp'
+. C:\probe\Native.ps1
+$p = $env:COMPUTERNAME; $pw = Get-Content C:\probe\password.txt
+"explicit: " + [W]::As($p, $p, 'boss', $pw, "$p\boss", $pw)
+"netonly: " + [W]::As($p, $p, 'boss', $pw, $null, $null)
+'@
+$run = Start-Process "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File C:\probe\Second.ps1' -Credential $plain -WorkingDirectory C:\probe -RedirectStandardOutput C:\probe\out\second.txt -RedirectStandardError C:\probe\out\errors2.txt -PassThru -WindowStyle Hidden
+$run.WaitForExit(120000) | Out-Null
+Get-Content C:\probe\out\second.txt, C:\probe\out\errors2.txt

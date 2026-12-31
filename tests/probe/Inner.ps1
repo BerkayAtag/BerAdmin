@@ -1,3 +1,4 @@
+$env:TEMP = $env:TMP = 'C:\probe\tmp'
 . C:\probe\Native.ps1
 $p = $env:COMPUTERNAME; $pw = Get-Content C:\probe\password.txt
 & {
