@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace BerAdmin.Core;
@@ -20,6 +21,8 @@ public static class UserScript
     /// <summary>What it writes, the first line of an error, its further lines, a warning, "clear the output", and "the rest is left out".</summary>
     public const char Plain = ' ', Error = '!', More = '.', Warning = '?', Clear = 'C', Cut = 'L';
     internal const char Sign = '\u0001';
+    /// <summary>Begins the line that names the program in which the script runs.</summary>
+    internal const char Runner = 'H';
     /// <summary>An endless loop must not fill the target's disk.</summary>
     private const int MostOnDisk = 50 << 20;
     /// <summary>What a script writes to the console itself is not counted there. Beyond this BerAdmin ends the script.</summary>
@@ -31,14 +34,14 @@ public static class UserScript
     /// <summary>For a target through PsExec. The script lies in its Windows\Temp, where the answer goes as well.</summary>
     /// <param name="script">Only looked through for the modules that it needs.</param>
     public static string ToFile(string script, string answer, int columns) =>
-        RemoteScript.Modules(script) + "$BerFile = New-Object IO.FileStream(($env:SystemRoot + '\\Temp\\" + answer + "'), 'Open', 'Write', 'ReadWrite, Delete'); if (-not $BerFile) { exit 1 }; " +
+        Modules(script) + "$BerFile = New-Object IO.FileStream(($env:SystemRoot + '\\Temp\\" + answer + "'), 'Open', 'Write', 'ReadWrite, Delete'); if (-not $BerFile) { exit 1 }; " +
         "$BerOut = New-Object IO.StreamWriter($BerFile, (New-Object Text.UTF8Encoding($false))); " + Direct +
         "function BerSay($line) { if ($BerFile.Length -lt " + MostOnDisk + ") { $BerOut.WriteLine($line) } elseif (-not $Ber.Cut) { $Ber.Cut = $true; $BerOut.WriteLine($Ber.Sign + '" + Cut + "') } }; " +
         Take("$env:SystemRoot + '\\Temp\\" + Input(answer) + "'") + Run(columns) + "; $BerOut.WriteLine(" + End + ")";
 
     /// <summary>For this computer: the script lies in the file that BERADMIN_SCRIPT names, and the answer goes to standard output.</summary>
     public static string ToOutput(string script, int columns) =>
-        RemoteScript.Modules(script) + "$BerOut = New-Object IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object Text.UTF8Encoding($false))); " + Direct +
+        Modules(script) + "$BerOut = New-Object IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object Text.UTF8Encoding($false))); " + Direct +
         "function BerSay($line) { $BerOut.WriteLine($line) }; " + Take("$env:BERADMIN_SCRIPT") + Run(columns) + "; BerSay (" + End + ")";
 
     /// <summary>
@@ -46,7 +49,23 @@ public static class UserScript
     /// its end, so each line goes to the window that WinRM has at this end.
     /// </summary>
     public static string ToHost(string script, int columns) =>
-        RemoteScript.Modules(script) + "function BerSay($line) { $Host.UI.WriteLine($line) }; $BerText = [string]$args[0]; " + Run(columns) + "; BerSay (" + End + ")";
+        "$BerHost = [Diagnostics.Process]::GetCurrentProcess(); function BerSay($line) { $Host.UI.WriteLine($line) }; BerSay ([string][char]1 + '" + Runner + "' + $BerHost.Id + ' ' + $BerHost.StartTime.Ticks); " +
+        Modules(script) + "$BerText = [string]$args[0]; " + Run(columns) + "; BerSay (" + End + ")";
+
+    /// <summary>
+    /// Ends a script that runs through WinRM, with everything it started: it would otherwise go on although nobody listens
+    /// any more. Every connection has a program of its own there, so nothing else ends with it.
+    /// </summary>
+    /// <param name="runner">What <see cref="ScriptFeed.Runner"/> says.</param>
+    public static string Stop((int Id, long Began) runner) =>
+        "$there = [Diagnostics.Process]::GetProcessById(" + runner.Id + "); if ($there.ProcessName -eq 'wsmprovhost' -and $there.Id -ne $PID -and $there.StartTime.Ticks -eq " + runner.Began + ") { " +
+        "& ([Environment]::SystemDirectory + '\\taskkill.exe') /PID $there.Id /T /F | Out-Null }";
+
+    /// <summary>
+    /// The module with the commands for files, programs and services is always there, because a script can name them in many
+    /// ways: dir, ls, get-item.
+    /// </summary>
+    private static string Modules(string script) => RemoteScript.Modules("Get-Process; " + script);
 
     /// <summary>What a script writes to the console itself arrives as well, without a sign.</summary>
     private const string Direct = "$BerOut.AutoFlush = $true; [Console]::SetOut($BerOut); ";
@@ -104,6 +123,10 @@ public sealed class ScriptFeed(Action<string> line)
     /// <summary>The exit code, once the script has ended by itself.</summary>
     public int? Exit { get; private set; }
 
+    /// <summary>The program at the other end of WinRM that runs the script, as soon as it has said so.</summary>
+    public Task<(int Id, long Began)> Runner => runner.Task;
+    private readonly TaskCompletionSource<(int, long)> runner = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     /// <summary>What a script has written to the console itself may not have ended its line, so the next one stands right behind it.</summary>
     private static string[] Apart(string one) => one.IndexOf(UserScript.Sign) is > 0 and var at ? [one[..at], one[at..]] : [one];
 
@@ -115,6 +138,11 @@ public sealed class ScriptFeed(Action<string> line)
         rest = lines[^1];
         foreach (var one in lines[..^1].Select(l => l.TrimEnd('\r').Replace("\0", "")).SelectMany(Apart))
             if (one.StartsWith(end, StringComparison.Ordinal)) { Exit = RemoteScript.Read(one[1..]).Exit; return; }
+            else if (one is [UserScript.Sign, UserScript.Runner, .. var name])
+            {
+                if (name.Split(' ') is [var id, var began] && int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number) &&
+                    long.TryParse(began, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)) runner.TrySetResult((number, ticks));
+            }
             else line(one);
     }
 }

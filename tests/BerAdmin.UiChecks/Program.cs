@@ -242,6 +242,7 @@ internal static partial class Program
             Check("list of this computer " + list.Id, read is not null && read.Machine == Environment.MachineName && (read.Rows.Length > 0 || MayBeEmpty(list) || list.Id.StartsWith("Policy") || list.Id.EndsWith("Policies")));
         }
         global::Scripts.Work(Check, here, Environment.MachineName + "/" + Environment.UserName);
+        global::Scripts.Leaving(Check, here);
     }
 
     /// <summary>The window in which something stands, whole.</summary>

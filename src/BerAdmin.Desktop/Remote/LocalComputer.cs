@@ -110,7 +110,8 @@ internal sealed class LocalComputer : HereComputer
     }
 
     private protected override Task ReadAsync(string body, bool unicode, bool system, Action<string> line, CancellationToken cancellation) => LocalScript.RunAsync(body, unicode, line, cancellation);
-    private protected override Task ReadScriptAsync(string script, int columns, Action<string> line, CancellationToken cancellation) => LocalScript.RunOwnAsync(script, columns, line, cancellation);
+    private protected override Task ReadScriptAsync(string script, int columns, Action<string> line, CancellationToken cancellation) =>
+        Unfinished.Run(async () => { await LocalScript.RunOwnAsync(script, columns, line, cancellation); return true; });
     public override Task<T> FilesAsync<T>(Func<IFiles, T> work, CancellationToken cancellation) => RemoteComputer.FilesAsync(() => new OwnFiles(), work, cancellation);
     public override Task<T> NativeAsync<T>(Func<INative, T> work, CancellationToken cancellation) => Native.RunAsync(null, () => work(new OwnNative(null)), cancellation);
     public override async Task<ITerminal> TerminalAsync(HandoffKind kind, int columns, int rows, CancellationToken cancellation) => await LocalShell.OpenAsync(kind, columns, rows, cancellation);

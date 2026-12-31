@@ -13,9 +13,10 @@ internal static class ScriptChecks
         {
             check($"what runs a script through {name} fits into one quoted argument ({line.Length})", !line.Contains('"') && !line.Contains('\n') && !line.Contains('\r') && line.All(char.IsAscii) && line.Length < 7000);
             check($"the script itself is not in the command line of {name}", !line.Contains("Running") && !line.Contains("Get-Service"));
-            check($"{name} knows the modules of the script", line.StartsWith("Import-Module ") && line[..line.IndexOf(';')].Contains("SmbShare"));
+            check($"{name} knows the modules of the script", line.Split("; ").FirstOrDefault(l => l.StartsWith("Import-Module ")) is { } modules && modules.Contains("SmbShare") && modules.Contains("Microsoft.PowerShell.Management"));
             check($"{name} says how the script ended", line.EndsWith("($Ber.Sign + '#BerAdmin-end ' + [int]$LASTEXITCODE)"));
         }
+        check("through WinRM a script says where it runs before anything else", UserScript.ToHost(typed, 200) is var host && host.IndexOf("$BerHost.Id") is > 0 and var says && says < host.IndexOf("Import-Module"));
         var there = UserScript.ToFile(typed, answer, 120);
         check("the script lies beside its answer", UserScript.Input(answer) == "BerAdmin-0123456789abcdef0123456789abcdef-in.txt" && there.Contains(@"\Temp\" + UserScript.Input(answer)));
         check("the script is off the disk before it runs", there.IndexOf("[IO.File]::Delete(") is > 0 and var gone && gone < there.IndexOf("[scriptblock]::Create("));
@@ -42,6 +43,14 @@ internal static class ScriptChecks
         var direct = new ScriptFeed(heard.Add);
         direct.Take("50 %\u0001 next\r\n#BerAdmin-end 9\r\nhello\u0001#BerAdmin-end 4\r\n");
         check("a console line that was left open takes neither the next line nor the end with it", heard.SequenceEqual(["50 %", "\u0001 next", "#BerAdmin-end 9", "hello"]) && direct.Exit == 4);
+
+        heard.Clear();
+        var remote = new ScriptFeed(heard.Add);
+        remote.Take("\u0001Hnobody\r\n\u0001H1; exit 2\r\n");
+        var named = remote.Runner.IsCompleted;
+        remote.Take("\u0001H4711 639030240000000000\r\n\u0001 one\r\n\u0001H1 2\r\n");
+        check("a script says once in which program it runs, and nobody sees that", !named && heard.SequenceEqual(["\u0001 one"]) && remote.Runner is { IsCompletedSuccessfully: true, Result: (4711, 639030240000000000) });
+        check("what ends it fits into a command line", UserScript.Stop(remote.Runner.Result) is var stop && !stop.Contains('"') && stop.Contains("GetProcessById(4711)") && stop.Contains("-eq 639030240000000000)"));
 
         // ----- A part of a script.
         check("a part keeps its place", UserScript.Part("Get-Date", 3, 5) == "\n\n    Get-Date" && UserScript.Part("x", 1, 1) == "x");

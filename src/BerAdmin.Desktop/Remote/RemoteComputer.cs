@@ -151,7 +151,8 @@ internal sealed class RemoteComputer : IConnectedComputer
 
     public async Task<int> ScriptAsync(string script, int columns, Action<string> line, CancellationToken cancellation)
     {
-        var feed = new ScriptFeed(line);
+        // One that was given up may still say something until it has ended.
+        var feed = new ScriptFeed(one => { if (!cancellation.IsCancellationRequested) line(one); });
         await SendAsync(new(file => UserScript.ToFile(script, file, columns), () => UserScript.ToHost(script, columns)) { Script = script, Feed = feed }, feed.Take, Timeout.InfiniteTimeSpan, cancellation);
         return feed.Exit!.Value;
     }
@@ -180,7 +181,8 @@ internal sealed class RemoteComputer : IConnectedComputer
         try
         {
             await TargetResolver.VerifyAsync(Endpoint, limit.Token);
-            return await Task.Run(() => psExec is not null ? OverPsExecAsync(order, feed, limit.Token) : OverWinRmAsync(order, feed, limit.Token), limit.Token);
+            Task<RemoteAnswer> Go() => psExec is not null ? OverPsExecAsync(order, feed, limit.Token) : OverWinRmAsync(order, feed, limit.Token);
+            return await (order.Script is null ? Task.Run(Go, limit.Token) : Unfinished.Run(Go));
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException(); }
     }
@@ -357,6 +359,56 @@ internal sealed class RemoteComputer : IConnectedComputer
     private async Task<RemoteAnswer> OverWinRmAsync(Order order, Action<string>? feed, CancellationToken cancellation)
     {
         using var script = order.Script is { } own ? new HandedScript(own) : null;
+        // A script still has to say where it runs when nobody wants to hear the rest any more.
+        var listening = script is null ? cancellation : CancellationToken.None;
+        var process = Start(WinRmStart(order.ToOutput(), script));
+        try
+        {
+            process.StandardInput.Close();
+            var errors = process.StandardError.ReadToEndAsync(listening);
+            var raw = new StringBuilder();
+            async Task ListenAsync()
+            {
+                while (await process.StandardOutput.ReadLineAsync(listening) is { } line)
+                {
+                    if (order.Feed is null) raw.Append(line).Append('\n');
+                    feed?.Invoke(line + "\n");
+                }
+            }
+            await ListenAsync().WaitAsync(cancellation);
+            await process.WaitForExitAsync(cancellation);
+            var answer = order.Feed is { } whole ? new("", whole.Exit) : RemoteScript.Read(raw.ToString(), order.Progress);
+            return answer.Exit is not null ? answer : throw new RemoteFailure("WinRmFailed", process.ExitCode, (await errors).ReplaceLineEndings(" ").Trim());
+        }
+        finally
+        {
+            if (order.Feed is { Exit: null } cut && !process.HasExited) _ = Unfinished.Run(() => AbandonAsync(process, cut));
+            else using (process) Kill(process);
+        }
+    }
+
+    /// <summary>Ends a script that was given up. WinRM lets it go on, whether anybody listens or not.</summary>
+    /// <param name="process">The one that listens.</param>
+    private async Task<bool> AbandonAsync(Process process, ScriptFeed feed)
+    {
+        using (process)
+        {
+            // Until then it is still on its way, and would begin after all.
+            await Task.WhenAny(feed.Runner, process.WaitForExitAsync(), Task.Delay(TimeSpan.FromSeconds(30)));
+            Kill(process);
+        }
+        if (!feed.Runner.IsCompletedSuccessfully) return false;
+        try
+        {
+            using var stop = Start(WinRmStart(UserScript.Stop(await feed.Runner), null));
+            stop.StandardInput.Close();
+            return true;
+        }
+        catch (RemoteFailure) { return false; /* PowerShell was forbidden meanwhile. */ }
+    }
+
+    private ProcessStartInfo WinRmStart(string body, HandedScript? script)
+    {
         var start = new ProcessStartInfo(CommandRunner.ProgramPath("powershell.exe"))
         {
             CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory,
@@ -365,7 +417,7 @@ internal sealed class RemoteComputer : IConnectedComputer
         };
         start.Environment.Remove("PSModulePath");
         start.Environment["BERADMIN_TARGET"] = Endpoint.Fqdn;
-        start.Environment["BERADMIN_BODY"] = order.ToOutput();
+        start.Environment["BERADMIN_BODY"] = body;
         script?.Name(start);
         foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
             "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ProgressPreference = 'SilentlyContinue'; try { " +
@@ -373,23 +425,7 @@ internal sealed class RemoteComputer : IConnectedComputer
             " -SessionOption (New-PSSessionOption -OpenTimeout 20000) -ScriptBlock ([scriptblock]::Create($env:BERADMIN_BODY))" + (script is null ? "" : " -ArgumentList ([IO.File]::ReadAllText($env:BERADMIN_SCRIPT))") + " -ErrorAction Stop } " +
             "catch { [Console]::Error.WriteLine($_.Exception.Message); exit $(if ($_.Exception.ErrorCode) { 5 } else { 7 }) }" })
             start.ArgumentList.Add(argument);
-
-        using var process = Start(start);
-        process.StandardInput.Close();
-        try
-        {
-            var errors = process.StandardError.ReadToEndAsync(cancellation);
-            var raw = new StringBuilder();
-            while (await process.StandardOutput.ReadLineAsync(cancellation) is { } line)
-            {
-                if (order.Feed is null) raw.Append(line).Append('\n');
-                feed?.Invoke(line + "\n");
-            }
-            await process.WaitForExitAsync(cancellation);
-            var answer = order.Feed is { } whole ? new("", whole.Exit) : RemoteScript.Read(raw.ToString(), order.Progress);
-            return answer.Exit is not null ? answer : throw new RemoteFailure("WinRmFailed", process.ExitCode, (await errors).ReplaceLineEndings(" ").Trim());
-        }
-        finally { Kill(process); }
+        return start;
     }
 
     private Process Start(ProcessStartInfo start)

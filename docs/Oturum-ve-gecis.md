@@ -213,6 +213,7 @@ Hedefin ekranı BerAdmin'in içinde, seçtiğiniz hesapla açılır. Görüntüy
 - **Soru soramaz.** `Read-Host`, `Get-Credential` ve onay soruları hata verir; değerleri betiğin başında değişken olarak yazın, onaylar için `-Confirm:$false` kullanın. Soru soran işler için **PowerShell** ekranını açın.
 - Süre sınırı yoktur. **Geri** ile çıkınca betik arkada sürer, **ISE** düğmesinin yanında yeşil ışık yanar.
 - Çıktının son 20.000 satırı ekranda kalır. PsExec yolunda 50 MB'tan uzun çıktının gerisi alınmaz, betik çalışmayı sürdürür. `[Console]::WriteLine` ile 64 MB'tan fazla yazan betik ise durdurulur, yoksa hedefin diskini doldururdu.
+- WinRM yolunda `[Console]::WriteLine` ile yazılanlar görünmez, çünkü orada bir konsol yoktur. `Write-Host` ve düz çıktı her yolda görünür.
 - Betikten başka bir bilgisayarın paylaşımına ulaşamazsınız: kimliğiniz ikinci bir bilgisayara taşınmaz. Gereken dosyaları önce **Dosyalar** ile gönderin.
 - **Metin siz silene kadar kalır.** Ekranı kapatıp açsanız veya başka bir bilgisayara bağlansanız da aynı betik oradadır; böylece onu sırayla birkaç bilgisayarda çalıştırabilirsiniz. Kendiliğinden diske yazılmaz. BerAdmin'i kapatırken kaydedilmemiş betik varsa sorulur.
 - Açtığınız dosya aynı kodlamayla geri yazılır. Türkçe harf içeren yeni dosya, Windows PowerShell'in doğru okuması için UTF-8 (BOM) olarak kaydedilir.

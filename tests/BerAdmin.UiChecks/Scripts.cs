@@ -334,17 +334,42 @@ internal static class Scripts
         check($"an error of a part names the line of the whole over {way}: {string.Join(" / ", heard.Select(h => h.Line.Text).Where(t => t.Contains(':')).Take(2))}", exit == 0 && heard.Any(h => h.Line.Text.Contains(":40 ") && h.Line.Text.TrimEnd().EndsWith(":5")));
 
         // The question itself must not count as an answer to it.
-        const string left = "@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*127.0.0.8*' -and $_.Name -eq 'PING.EXE' }).Count";
+        string Left(string address) => Separate.Ask(computer, $"@(Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like '*{address}*' -and $_.Name -eq 'PING.EXE' }}).Count").Text;
         using var stop = new CancellationTokenSource();
         var clock = new Stopwatch();
         var pings = "";
         var run = Task.Run(() => Run(computer, "'started'\r\n& \"$env:SystemRoot\\System32\\PING.EXE\" -n 600 127.0.0.8", stop.Token, line => { if (line.Contains("127.0.0.8")) Volatile.Write(ref pings, line); }));
-        var runs = Acceptance.Until(60, () => Volatile.Read(ref pings).Length > 0 || run.IsCompleted) && Separate.Ask(computer, left).Text == "1";
+        var runs = Acceptance.Until(60, () => Volatile.Read(ref pings).Length > 0 || run.IsCompleted) && Left("127.0.0.8") == "1";
         clock.Start();
         stop.Cancel();
         var end = run.GetAwaiter().GetResult();
         Console.WriteLine($"  stopped over {way} after {clock.Elapsed.TotalSeconds:N1} s: {pings} {end.Failure}");
         check($"a script can be stopped over {way}", runs && end.Failure == "canceled" && clock.Elapsed.TotalSeconds < 15);
-        check($"and what it has started ends there over {way}", Acceptance.Until(60, () => Separate.Ask(computer, left).Text == "0"));
+        check($"and what it has started ends there over {way}", Acceptance.Until(60, () => Left("127.0.0.8") == "0"));
+
+        // Given up while it may still be on its way: then it must not begin after all, or not go on.
+        var ends = new List<string>();
+        foreach (var wait in new[] { 100, 900, 1700 })
+        {
+            using var early = new CancellationTokenSource(wait);
+            ends.Add(Run(computer, "& \"$env:SystemRoot\\System32\\PING.EXE\" -n 600 127.0.0.9", early.Token).Failure);
+        }
+        Thread.Sleep(12_000);
+        check($"a script that was given up at once does not go on over {way}", ends.All(e => e == "canceled") && Acceptance.Until(60, () => Left("127.0.0.9") == "0"));
+    }
+
+    /// <summary>The window has gone and with it everybody who could hear of the end.</summary>
+    internal static void Leaving(Action<string, bool> check, IConnectedComputer computer)
+    {
+        using var last = new CancellationTokenSource();
+        var begun = false;
+        var run = computer.ScriptAsync("& \"$env:SystemRoot\\System32\\PING.EXE\" -n 600 127.0.0.10", 120, line => { if (line.Contains("127.0.0.10")) Volatile.Write(ref begun, true); }, last.Token);
+        Program.Until(() => Volatile.Read(ref begun) || run.IsCompleted, 60);
+        var all = Process.GetProcessesByName("PING").Length;
+        last.Cancel();
+        Unfinished.Wait();
+        var left = Process.GetProcessesByName("PING").Length;
+        Program.Until(() => run.IsCompleted, 10);
+        check($"BerAdmin ends its scripts before it is gone ({all}, {left})", begun && all > 0 && left == all - 1 && run.IsCanceled);
     }
 }
