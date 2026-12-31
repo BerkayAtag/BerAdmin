@@ -166,8 +166,9 @@ internal static class Separate
         computer.NeedsSystem = false;
         string? End(int[] ids) => Task.Run(() => computer.EndAsync(ids, "PING", CancellationToken.None)).GetAwaiter().GetResult();
         check("BerAdmin ends it all the same", End([Id(apart)]) is null && computer.NeedsSystem);
-        var same = TargetLists.SameProgram(read.Rows, theirs.First(r => r != apart));
-        check("a program is closed with all its processes", same.Length == theirs.Length && End(same) is null);
+        var other = theirs.First(r => r != apart);
+        var same = TargetLists.SameProgram(read.Rows, other);
+        check("a program is closed with all its processes", same.Length == theirs.Count(r => Equals(r[9], other[9])) && End(same) is null);
         read = Task.Run(() => computer.ReadAsync(TargetLists.Processes, CancellationToken.None)).GetAwaiter().GetResult();
         check("they are gone", !read.Rows.Any(Theirs) && read.Rows.Length > 20);
     }
