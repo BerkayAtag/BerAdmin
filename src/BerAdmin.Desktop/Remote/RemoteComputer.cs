@@ -163,10 +163,10 @@ internal sealed class RemoteComputer : IConnectedComputer
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException(); }
     }
 
-    public async Task<T> NativeAsync<T>(Func<string?, T> work, CancellationToken cancellation)
+    public async Task<T> NativeAsync<T>(Func<INative, T> work, CancellationToken cancellation)
     {
         await TargetResolver.VerifyAsync(Endpoint, cancellation);
-        return await Native.RunAsync(token, () => work(Endpoint.Fqdn), cancellation);
+        return await Native.RunAsync(token, () => work(new OwnNative(Endpoint.Fqdn)), cancellation);
     }
 
     public async Task<ITerminal> TerminalAsync(HandoffKind kind, int columns, int rows, CancellationToken cancellation)
@@ -199,8 +199,8 @@ internal sealed class RemoteComputer : IConnectedComputer
             var (answer, failure, begun) = await OnceOverPsExecAsync(body, unicode, progress, system, feed, cancellation);
             if (failure is null) return answer;
             // A command that has begun is never run twice.
-            var pause = RemoteShell.Pause(failure.Code);
-            if (begun || pause == 0 || tries == (pause > 5 ? 2 : 5)) throw failure;
+            var pause = RemoteShell.Pause(failure.Code, tries);
+            if (begun || pause == 0) throw failure;
             await Task.Delay(TimeSpan.FromSeconds(pause) + TimeSpan.FromMilliseconds(Random.Shared.Next(700)), cancellation);
         }
     }
@@ -280,7 +280,7 @@ internal sealed class RemoteComputer : IConnectedComputer
     }
 
     /// <summary>Reads a file that is still growing, each time only what has been added.</summary>
-    private sealed class Tail(string path)
+    internal sealed class Tail(string path)
     {
         // A letter can be cut in two between one look and the next; the decoder keeps the first half.
         private readonly Decoder decoder = Encoding.UTF8.GetDecoder();
@@ -379,11 +379,16 @@ internal sealed class RemoteComputer : IConnectedComputer
 
     public string Share(string place) => RemotePath.Share(Endpoint.Fqdn, place);
 
-    public async Task<T> FilesAsync<T>(Func<Action<Action>, T> work, CancellationToken cancellation)
+    public async Task<T> FilesAsync<T>(Func<IFiles, T> work, CancellationToken cancellation)
     {
         await TargetResolver.VerifyAsync(Endpoint, cancellation);
-        Action<Action> asAccount = token is null ? one => one() : one => WindowsIdentity.RunImpersonated(token, one);
-        var running = Task.Run(() => work(asAccount), CancellationToken.None);
+        return await FilesAsync(() => new OwnFiles(token is null ? null : one => WindowsIdentity.RunImpersonated(token, one)), work, cancellation);
+    }
+
+    /// <summary>Works with files on another thread and says what Windows' errors mean.</summary>
+    internal static async Task<T> FilesAsync<T>(Func<IFiles> open, Func<IFiles, T> work, CancellationToken cancellation)
+    {
+        var running = Task.Run(() => { using var files = open(); return work(files); }, CancellationToken.None);
         try { return await running.WaitAsync(cancellation); }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -391,7 +396,7 @@ internal sealed class RemoteComputer : IConnectedComputer
             await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(3), CancellationToken.None));
             throw;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception e) when (e is IOException and not WireEndedException or UnauthorizedAccessException or NotSupportedException)
         {
             throw FileFailure(e is UnauthorizedAccessException ? 5 : e.HResult & 0xffff, e.Message);
         }

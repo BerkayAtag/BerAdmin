@@ -18,7 +18,7 @@ public partial class CommandPane : Pane
         (this.command, this.computer) = (command, computer);
         InitializeComponent();
         Begin(Bar, computer, "Command_" + command.Id);
-        if (own is not null) Bar.Add("OpenNative", () => ToolPane.LaunchHere(own, App.Text("Tool_" + own.Id), text => Bar.Say(text)));
+        if (own is not null) Bar.Add("OpenNative", async () => await ToolPane.LaunchHereAsync(computer, own, text => Bar.Say(text)));
         Output.TakeOut.Click += (_, _) => Move();
         Output.RunningChanged += Tell;
     }
@@ -45,5 +45,5 @@ public partial class CommandPane : Pane
     internal Task Running { get; private set; } = Task.CompletedTask;
 
     /// <summary>Whether it may run was asked before. See <see cref="OutputPanel.Allowed"/>.</summary>
-    internal void Run(CommandPlan plan) => Running = Output.RunAsync(this.plan = plan, computer.IsHere ? null : computer);
+    internal void Run(CommandPlan plan) => Running = Output.RunAsync(this.plan = plan, computer is LocalComputer ? null : computer);
 }

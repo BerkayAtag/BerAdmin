@@ -19,16 +19,16 @@ public partial class ToolsView : UserControl
         launch = new(Note);
     }
 
-    /// <summary>What is offered: everything for a target, and for this computer what Windows itself has a tool for.</summary>
-    internal static TargetTool[] Offered(bool here) => Toolbox.TargetTools.Where(t => !here || Toolbox.Tools.Any(own => own.Id == t.Id)).ToArray();
+    /// <summary>What is offered: everything, but nobody assists themselves from afar.</summary>
+    internal static TargetTool[] Offered(bool here) => Toolbox.TargetTools.Where(t => !here || t.Views.Length > 0).ToArray();
 
     internal void Attach(Desk next)
     {
         desk = next;
         Note.Visibility = Visibility.Collapsed;
-        Help.SetResourceReference(TextBlock.TextProperty, next.Target is null ? "ToolsHelp" : "ToolsHelpRemote");
+        Help.SetResourceReference(TextBlock.TextProperty, next.Computer.IsHere ? "ToolsHelp" : "ToolsHelpRemote");
         Tiles.Children.Clear();
-        foreach (var tool in Offered(next.Target is null)) Tiles.Children.Add(Tile(tool.Id, () => Open(tool)));
+        foreach (var tool in Offered(next.Computer.IsHere)) Tiles.Children.Add(Tile(tool.Id, () => Open(tool)));
     }
 
     public void Stop() => launch.Stop();
@@ -53,7 +53,7 @@ public partial class ToolsView : UserControl
     private async void Open(TargetTool tool)
     {
         if (desk is null) return;
-        if (tool.Command is { } command) desk.Run(Toolbox.Command(command), desk.Target is null ? Toolbox.Tools.FirstOrDefault(t => t.Id == tool.Id) : null);
+        if (tool.Command is { } command) desk.Run(Toolbox.Command(command), desk.Computer.IsHere ? Toolbox.Tools.FirstOrDefault(t => t.Id == tool.Id) : null);
         else if (tool.Views.Length > 0) desk.Open(tool);
         // Windows does not let this one into another program's window.
         else if (desk.Target is { } target) await launch.RunAsync(target, tool.Console!.Value, App.Text("Tool_" + tool.Id));

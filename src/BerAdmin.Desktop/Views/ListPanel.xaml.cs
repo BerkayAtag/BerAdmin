@@ -301,7 +301,7 @@ public partial class ListPanel : UserControl, IToolPanel
             if (action.Input == ActionInput.Password)
             {
                 var user = Text(of.Columns.First(c => c.Key == "ItemName"), row[Array.FindIndex(of.Columns, c => c.Key == "ItemName")]);
-                await from.NativeAsync(server => { Native.SetPassword(server, user, entered); return true; }, run.Token);
+                await from.NativeAsync(there => { there.SetPassword(user, entered); return true; }, run.Token);
             }
             else
             {

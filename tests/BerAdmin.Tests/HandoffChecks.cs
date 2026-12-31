@@ -36,7 +36,8 @@ internal static class HandoffChecks
         check("PowerShell's own session names its target and quotes its text", session.Contains("'PowerShell · pc-07'") && session.Contains("'Enter''a ''bas'' !'") && session.Contains("New-PSSession -ComputerName 'pc-07' -UseSSL:$true;") &&
             RemoteShell.Session("pc-07", false, "").Contains("-UseSSL:$false;") && !session.Contains('"'));
         check("it never leaves a local prompt", session.IndexOf("function prompt { if", StringComparison.Ordinal) is > 0 and var guard && guard < session.IndexOf("New-PSSession", StringComparison.Ordinal) && session.Contains("[Environment]::Exit(0) }"));
-        check("only what passes by itself is tried again", RemoteShell.Pause(13) == 15 && RemoteShell.Pause(6) == 3 && RemoteShell.Pause(1072) == 3 && new[] { 0, 1, 5, 53, 1326 }.All(code => RemoteShell.Pause(code) == 0));
+        check("only what passes by itself is tried again", RemoteShell.Pause(13, 1) == 15 && RemoteShell.Pause(6, 1) == 3 && RemoteShell.Pause(1072, 1) == 3 && new[] { 0, 1, 5, 53, 1326 }.All(code => RemoteShell.Pause(code, 1) == 0));
+        check("and not for ever", RemoteShell.Pause(13, 2) == 15 && RemoteShell.Pause(13, 3) == 0 && RemoteShell.Pause(1072, 4) == 3 && RemoteShell.Pause(1072, 5) == 0);
         check("Registry Editor tries the short name, the full name and the address", await RemoteRegistry.NamesAsync(Selected, default, new FakeDns()) is ["qa", "qa.example.test", "10.5.2.8"] &&
             await RemoteRegistry.NamesAsync(new("pc-07", IPAddress.Parse("10.5.2.8")), default, new FakeDns()) is ["pc-07", "10.5.2.8"] && await RemoteRegistry.NamesAsync(new("10.5.2.8", IPAddress.Parse("10.5.2.8")), default, new FakeDns()) is ["10.5.2.8"]);
         var twins = new FakeDns { Short = "10.9.9.9" };

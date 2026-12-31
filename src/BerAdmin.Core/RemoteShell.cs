@@ -50,9 +50,10 @@ public static class RemoteShell
 
     /// <summary>
     /// PsExec can get in its own way for a moment: 13 when the same computer was reached under another of its names within
-    /// the last ten seconds, 6 and 1072 when its service there is just being removed after the use before. A second try
-    /// after this pause gets through.
+    /// the last ten seconds, seldom twenty, 6 and 1072 when its service there is just being removed after the use before.
+    /// Another try after this pause gets through.
     /// </summary>
+    /// <param name="tries">How many have ended like this.</param>
     /// <returns>Seconds; 0 when another try would end the same.</returns>
-    public static int Pause(int code) => code switch { 13 => 15, 6 or 1072 => 3, _ => 0 };
+    public static int Pause(int code, int tries) => code switch { 13 when tries < 3 => 15, 6 or 1072 when tries < 5 => 3, _ => 0 };
 }

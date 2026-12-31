@@ -82,6 +82,6 @@ Kurulum istemiyorsanız [taşınabilir paketi](https://github.com/BerkayAtag/Ber
 
 <div align="center">
 
-BerAdmin 1.6.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
+BerAdmin 1.7.0 · Berkay Atağ · [MIT lisansı](../LICENSE) · [Proje sayfasına dön](../README.md)
 
 </div>

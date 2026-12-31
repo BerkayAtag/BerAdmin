@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using BerAdmin.Core;
 using Microsoft.Win32.SafeHandles;
 
@@ -47,6 +48,28 @@ internal sealed class NetworkSignIn(string? domain, string user, Func<string> pa
         start.Environment["TEMP"] = start.Environment["TMP"] = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
     }
 
+    /// <summary>Signs a program in as the account on this computer, with the account's own folders and settings around it.</summary>
+    public void ApplyAlone(ProcessStartInfo start)
+    {
+        Apply(start);
+        start.UseCredentialsForNetworkingOnly = false;
+        start.LoadUserProfile = true;
+    }
+
+    /// <summary>Signs the account in on this computer to see who it is and what it may do.</summary>
+    /// <returns>Limited: an administrator who has all rights only after Windows' own prompt.</returns>
+    /// <exception cref="Win32Exception">Windows does not take the account here.</exception>
+    public (SecurityIdentifier Id, bool Limited) Identify()
+    {
+        if (!LogonUser(user, domain, password(), Interactive, 0, out var token)) throw new Win32Exception();
+        using (token)
+        {
+            using var identity = new WindowsIdentity(token.DangerousGetHandle());
+            if (!GetTokenInformation(token, 18 /* the kind of elevation */, out var kind, sizeof(int), out _)) throw new Win32Exception();
+            return (identity.User!, kind == 3);
+        }
+    }
+
     /// <summary>For files that this process opens itself.</summary>
     public SafeAccessTokenHandle Token() =>
         LogonUser(user, domain, password(), NewCredentials, WinNt50, out var token) ? token : throw new Win32Exception();
@@ -75,10 +98,12 @@ internal sealed class NetworkSignIn(string? domain, string user, Func<string> pa
         };
     }
 
-    private const int NewCredentials = 9, WinNt50 = 3;
+    private const int Interactive = 2, NewCredentials = 9, WinNt50 = 3;
 
     [DllImport("advapi32.dll", EntryPoint = "LogonUserW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool LogonUser(string user, string? domain, string password, int type, int provider, out SafeAccessTokenHandle token);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetTokenInformation(SafeAccessTokenHandle token, int what, out int value, int size, out int needed);
 }
 
 /// <summary>What a company forbids on this computer.</summary>

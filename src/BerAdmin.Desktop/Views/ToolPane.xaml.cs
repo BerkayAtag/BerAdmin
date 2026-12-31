@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -137,16 +138,18 @@ public partial class ToolPane : Pane
     internal async Task OpenNativeAsync()
     {
         var name = App.Text("Tool_" + tool.Id);
-        if (!computer.IsHere) { await launch.RunAsync(computer, tool.Console!.Value, name); return; }
-        LaunchHere(Toolbox.Tools.First(t => t.Id == tool.Id), name, text => Bar.Say(text));
+        if (computer.IsHere) await LaunchHereAsync(computer, Toolbox.Tools.First(t => t.Id == tool.Id), text => Bar.Say(text));
+        else await launch.RunAsync(computer, tool.Console!.Value, name);
     }
 
-    internal static void LaunchHere(LocalTool own, string name, Action<string> say)
+    /// <param name="here">This computer, as somebody.</param>
+    internal static async Task LaunchHereAsync(IConnectedComputer here, LocalTool own, Action<string> say)
     {
+        var name = App.Text("Tool_" + own.Id);
         string outcome;
         try
         {
-            CommandRunner.Open(own);
+            await here.OpenAsync(own, CancellationToken.None);
             outcome = App.Text("ClientStarted");
         }
         catch (Win32Exception e)
@@ -154,7 +157,8 @@ public partial class ToolPane : Pane
             // Some editions do not include every console (for example Group Policy on Home).
             outcome = e.NativeErrorCode == 1223 ? App.Text("OutcomeCanceled") : LocalPolicy.Refuses(e) ? LocalPolicy.Failure(e, own.Program).Text : App.Text("ClientFailed");
         }
+        catch (Exception e) when (ConnectedComputerExtensions.IsExpected(e)) { outcome = ConnectedComputerExtensions.Explain(e); }
         say(name + ": " + outcome);
-        App.Log.Add(new(DateTimeOffset.Now, name, own.Argument ?? own.Program, outcome, ""));
+        App.Log.Add(new(DateTimeOffset.Now, Titles.On(name, here is LocalComputer ? null : here), own.Argument ?? own.Program, outcome, ""));
     }
 }

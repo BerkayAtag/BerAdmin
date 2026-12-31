@@ -2,7 +2,7 @@
   <Border Style="{StaticResource Panel}" Padding="16,10" Margin="0,0,10,16">
       <DockPanel>
         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-          <StackPanel x:Name="Remote" Orientation="Horizontal">
+          <StackPanel Orientation="Horizontal">
             <Button x:Name="PowerShell" ToolTip="{DynamicResource ShellHelp}" AutomationProperties.Name="PowerShell" Click="ShellClick" Margin="0,0,8,0" Padding="12,5">
               <StackPanel Orientation="Horizontal">
                 <Ellipse x:Name="PowerShellLight" Style="{StaticResource Going}"/>

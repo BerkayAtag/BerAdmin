@@ -118,6 +118,31 @@ jobs:
         shell: pwsh
         run: tests/Test-SeparateAccount.ps1
 
+  # The computer in front of the user, with an account that is not theirs: an ordinary user without PowerShell works as an
+  # administrator here.
+  this-computer:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Work on this computer with another account
+        shell: pwsh
+        run: tests/Test-ThisComputer.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: this-computer-${{ matrix.os }}
+          path: C:\work\shots
+          if-no-files-found: ignore
+
   # Merging a new version number into main publishes it. A version that is already out is left alone.
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
