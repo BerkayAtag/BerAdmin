@@ -57,7 +57,7 @@ Bağlıyken üstteki çubuk ve ayrılan her pencere bilgisayarı, adresini, hesa
 
 ## Komutlar ve listeler
 
-Hazır komutlar ve listeler PsExec ile hedefte, seçtiğiniz hesabın yetkisiyle çalışır. Çıktı, komut listesinin yanında görünür. Başka bir komut başlatmak öncekini durdurmaz; birden fazla çıktı varsa üstlerindeki kutudan seçersiniz. Sayfadan çıkınca da çalışan komut sürer. BerAdmin önce hedefin `Windows\Temp` klasöründe bir dosya açar, komut çıktısını oraya yazar, BerAdmin çalışırken okuyup gösterir ve sonunda siler. **Durdur** düğmesi, hedefteki komutu ve başlattıklarını da sonlandırır.
+Hazır komutlar ve listeler PsExec ile hedefte, seçtiğiniz hesabın yetkisiyle çalışır. Çıktı, komut listesinin yanında görünür. Başka bir komut başlatmak öncekini durdurmaz; birden fazla çıktı varsa üstlerindeki kutudan seçersiniz. Sayfadan çıkınca da çalışan komut sürer. BerAdmin önce hedefin `Windows\Temp` klasöründe bir dosya açar, komut çıktısını oraya yazar, BerAdmin çalışırken okuyup gösterir ve sonunda siler. **Durdur** düğmesi, PsExec yolunda da WinRM yolunda da hedefteki komutu ve başlattıklarını sonlandırır.
 
 - Bazı komutlar uzakta bilgisayarın kendisi için çalışır, çünkü orada sizin oturumunuz yoktur: `gpresult` ve `gpupdate` bilgisayar ilkesini, `klist` bilgisayarın kendi biletlerini kullanır. Bu biletler hedefin SYSTEM hesabına aittir; yönetici hesabınız onlara erişemiyorsa komut PsExec ile SYSTEM olarak yinelenir.
 - Aynı bilgisayara birkaç saniye içinde iki farklı adla (örneğin önce adı, sonra IP'siyle) bağlanırsanız PsExec ilk denemede "The data is invalid" der. BerAdmin 15 saniye arayla kendiliğinden iki kez daha dener.

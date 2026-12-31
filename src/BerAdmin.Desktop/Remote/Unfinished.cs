@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace BerAdmin.Desktop;
 
 /// <summary>
-/// The scripts of the user that are still at work. To end one takes a moment, and BerAdmin waits for that before it is gone
-/// itself. Otherwise the script would go on, here or on the other computer.
+/// Commands and scripts that are still at work. To end one takes a moment, and BerAdmin waits for that before it is gone
+/// itself. Otherwise it would go on, here or on the other computer.
 /// </summary>
 internal static class Unfinished
 {
@@ -24,7 +26,12 @@ internal static class Unfinished
     /// <summary>For the end of BerAdmin, when everything has been given up.</summary>
     public static void Wait()
     {
-        try { Task.WaitAll([.. tasks.Keys], TimeSpan.FromSeconds(10)); }
-        catch (AggregateException) { /* Whoever asked for it has heard of it. */ }
+        var clock = Stopwatch.StartNew();
+        // One that was given up may begin another that ends it on the target.
+        while (tasks.Keys.Where(t => !t.IsCompleted).ToArray() is { Length: > 0 } left && TimeSpan.FromSeconds(10) - clock.Elapsed is { Ticks: > 0 } rest)
+        {
+            try { Task.WaitAll(left, rest); }
+            catch (AggregateException) { /* Whoever asked for it has heard of it. */ }
+        }
     }
 }
