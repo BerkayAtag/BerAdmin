@@ -4,7 +4,7 @@
 
 ### [⬇ BerAdmin'i indir (Windows 11, x64)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe)
 
-[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.6.0.md)
+[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.7.0.md)
 
 ![Uzak bilgisayar](docs/images/uzak-bilgisayar.png)
 
@@ -28,7 +28,9 @@
 4. O bilgisayarın sayfaları açılır: **Genel bakış**, **Windows araçları**, **Hazır komutlar**; üstteki çubukta **PowerShell**, **CMD**, **Dosyalar** ve **Uzak Masaüstü**. Hepsi uzak bilgisayarda, seçtiğiniz hesapla çalışır.
 5. Her şey aynı pencerede açılır, **Geri** düğmesi önceki sayfaya döndürür. Açılan ekranın sağ üstündeki kare simge (**Ayrı pencereye al**) onu kendi penceresine taşır; böylece birkaçını yan yana kullanabilirsiniz.
 
-Hesap seçmezseniz BerAdmin, onu açan Windows hesabının yetkilerini kullanır. Kendi bilgisayarınız için aynı sayfadaki **Bu bilgisayarda çalış** düğmesini kullanın.
+Önünüzdeki bilgisayar için hesabı seçip aynı sayfadaki **Bu bilgisayarda çalış** düğmesine basın. PowerShell, CMD, Dosyalar ve bütün araçlar bu bilgisayarda da seçtiğiniz hesapla çalışır. Yönetici hesabında Windows bir kez izin penceresi açar; **Evet**'i seçin. PsExec gerekmez. [Ayrıntılar](docs/Oturum-ve-gecis.md#bu-bilgisayarda-çalışma)
+
+Hesap seçmezseniz BerAdmin, onu açan Windows hesabının yetkilerini kullanır.
 
 Hedef, bulunduğunuz yerel ağda veya VPN üzerinden erişilen bir özel ağda olmalıdır. İnternetteki genel IP adresleri kabul edilmez.
 
@@ -98,13 +100,14 @@ Dil ve açık/koyu tema, kenar çubuğunun altındaki iki düğmeyle değişir.
 - **Dosyalarda silme ve üzerine yazma sorulur.** `Windows`, `Program Files`, `Users` gibi klasörlerin kendisi silinmez ve yeniden adlandırılmaz. Bir belgeyi açınca salt okunur bir kopyası açılır; programlar çalıştırılmaz.
 - **Hedefte dosya bırakmaz.** Yanıt için `Windows\Temp` klasörüne yazılan dosya okunduktan sonra silinir. Durdurduğunuz komut hedefte de sonlandırılır.
 - **Uzak Kayıt Defteri hizmeti istenince başlar.** Kayıt Defteri'ni açtığınızda hedefte bu Windows hizmeti (Remote Registry) başlatılır; başlangıç türü eskisi gibi kalır. Hizmet, Windows onu durdurana veya hedef yeniden başlatılana kadar çalışır.
-- **İşlemlerde gerekirse hedefin SYSTEM hesabı kullanılır.** Seçtiğiniz yönetici hesabının başka kullanıcıların işlemlerine erişme hakkı kaldırılmışsa BerAdmin işlem listesini okumak ve seçtiğiniz işlemi sonlandırmak için PsExec'in `-s` seçeneğini kullanır ve bunu sayfada yazar. Bilgisayarın kendi Kerberos biletlerini gösteren ve temizleyen iki hazır komut da hesap yetmezse aynı yolu kullanır. Başka hiçbir işlev SYSTEM ile çalışmaz.
+- **İşlemlerde gerekirse hedefin SYSTEM hesabı kullanılır.** Seçtiğiniz yönetici hesabının başka kullanıcıların işlemlerine erişme hakkı kaldırılmışsa BerAdmin işlem listesini okumak ve seçtiğiniz işlemi sonlandırmak için PsExec'in `-s` seçeneğini kullanır ve bunu sayfada yazar. Bilgisayarın kendi Kerberos biletlerini gösteren ve temizleyen iki hazır komut da hesap yetmezse aynı yolu kullanır. Bu bilgisayarda aynı iş, Windows'un görev zamanlayıcısında bir kez çalışıp silinen bir görevle yapılır. Başka hiçbir işlev SYSTEM ile çalışmaz.
+- **Bu bilgisayarda da yetkiyi Windows verir.** Seçtiğiniz hesabın yönetici yetkisi yalnız Windows'un kendi izin penceresinden (UAC) alınır; pencere atlanmaz. O hesapla çalışan gizli parça yalnız sizin açtığınız BerAdmin'le konuşur ve onunla birlikte kapanır.
 - **Kurumun kuralları aşılmaz.** Güvenlik duvarı kuralı açılmaz, ilke veya antivirüs atlatılmaz. Bir Windows aracı bu bilgisayarda size yasaksa seçtiğiniz hesapla açılması denenir; ilke o hesaba da izin vermiyorsa açılmaz ve nedeni yazar.
 - **Oturum kaydı yalnız bellekte tutulur.** Siz kaydetmedikçe diske yazılmaz. Rapor komut çıktılarını içerir; paylaşmadan önce gözden geçirin.
 
 ## Bu sürümün sınırları
 
-Aynı anda tek hedefe bağlanır; ayrı pencereye aldığınız PowerShell, CMD ve Uzak Masaüstü siz kapatana kadar eski hedefte açık kalır. BerAdmin destek işlerinde en çok gerekenleri yapar, Windows'un konsollarının yaptığı her şeyi değil: program kaldırmaz, kullanıcı oluşturmaz veya silmez, disk bölümlemez, GPO düzenlemez. Windows'un başka bilgisayara bağlanabilen bir konsolu varsa araçta **Windows'un kendi penceresinde aç** düğmesi bulunur. Uzaktan Yardım yalnız Windows'un kendi penceresinde açılır. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.6.0.md) yazar.
+Aynı anda tek hedefe bağlanır; ayrı pencereye aldığınız PowerShell, CMD ve Uzak Masaüstü siz kapatana kadar eski hedefte açık kalır. BerAdmin destek işlerinde en çok gerekenleri yapar, Windows'un konsollarının yaptığı her şeyi değil: program kaldırmaz, kullanıcı oluşturmaz veya silmez, disk bölümlemez, GPO düzenlemez. Windows'un başka bilgisayara bağlanabilen bir konsolu varsa araçta **Windows'un kendi penceresinde aç** düğmesi bulunur. Uzaktan Yardım yalnız Windows'un kendi penceresinde açılır. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.7.0.md) yazar.
 
 ## Geliştirme
 

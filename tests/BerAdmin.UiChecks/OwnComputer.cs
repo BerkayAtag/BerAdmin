@@ -17,7 +17,7 @@ internal static class OwnComputer
     private const string Closed = @"C:\beradmin-closed";
     private static string Machine => Environment.MachineName;
 
-    /// <param name="what">"all", or "start" for nothing but the way to the account.</param>
+    /// <param name="what">"all"; "start" for nothing but the way to the account; "prompt" for a Windows that really asks.</param>
     internal static void Run(Action<string, bool> check, string what, string passwordFile)
     {
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") throw new InvalidOperationException("Disposable CI machines only.");
@@ -43,7 +43,7 @@ internal static class OwnComputer
             var outcome = "connected";
             try
             {
-                using var computer = Task.Run(() => AccountComputer.ConnectAsync(Separate.Account(user, secret), a => System.Text.Encoding.UTF8.GetString(a.Secret), IntPtr.Zero, steps.Add, CancellationToken.None)).GetAwaiter().GetResult();
+                using var computer = Task.Run(() => AccountComputer.ConnectAsync(Separate.Account(user, secret), a => System.Text.Encoding.UTF8.GetString(a.Secret), IntPtr.Zero, s => steps.Add($"{s} {clock.Elapsed.TotalSeconds:N1}"), CancellationToken.None)).GetAwaiter().GetResult();
                 Console.WriteLine($"  open after {clock.Elapsed.TotalSeconds:N1} s: {computer.Snapshot.ComputerName}: {computer.Snapshot.Windows}, administrator: {computer.IsAdministrator}");
                 use?.Invoke(computer);
             }
@@ -57,6 +57,11 @@ internal static class OwnComputer
         }
         bool Gone() => Acceptance.Until(20, () => Acceptance.Ids("BerAdmin.Desktop").Count == 0);
 
+        if (what == "prompt")
+        {
+            Prompt(check, password);
+            return;
+        }
         check("the account works on this computer", Try("remoteadmin", password, computer =>
         {
             check("with all its rights", computer.IsAdministrator && computer.OffersSystem);
@@ -96,6 +101,41 @@ internal static class OwnComputer
         app.Shutdown();
     }
 
+    /// <summary>Windows asks, and nobody says yes. The prompt has a desktop of its own, which no program reaches.</summary>
+    private static void Prompt(Action<string, bool> check, string password)
+    {
+        async Task<string> Ask(CancellationToken cancellation, Action asked)
+        {
+            try
+            {
+                using var _ = await AccountComputer.ConnectAsync(Separate.Account("remoteadmin", password), a => System.Text.Encoding.UTF8.GetString(a.Secret), IntPtr.Zero, s => { if (s == "StepConsent") asked(); }, cancellation);
+                return "connected";
+            }
+            catch (RemoteFailure e) { return e.Key; }
+            catch (OperationCanceledException) { return "cancelled"; }
+        }
+        foreach (var wait in new[] { false, true })
+        {
+            using var stop = new CancellationTokenSource();
+            var asked = new TaskCompletionSource();
+            var clock = Stopwatch.StartNew();
+            var answer = Task.Run(() => Ask(stop.Token, () => asked.TrySetResult()));
+            Task.WaitAny(asked.Task, answer);
+            var shown = Acceptance.Until(20, () => Acceptance.Ids("consent").Count > 0 || answer.IsCompleted) && Acceptance.Ids("consent").Count > 0;
+            check("Windows asks", shown && !answer.IsCompleted);
+            if (wait)
+            {
+                Task.WaitAny(answer, Task.Delay(TimeSpan.FromMinutes(4)));
+                Console.WriteLine($"  without an answer: {(answer.IsCompleted ? answer.Result : "still waiting")} after {clock.Elapsed.TotalSeconds:N0} s");
+                check("no answer is a no", answer.IsCompleted && answer.Result == "HereDeclined");
+            }
+            stop.Cancel();
+            var ended = answer.Wait(TimeSpan.FromSeconds(10));
+            if (!wait) check("giving up while Windows asks works", ended && answer.Result == "cancelled");
+            check("nothing stays behind", Acceptance.Until(20, () => Acceptance.Ids("BerAdmin.Desktop").Count == 0 && Acceptance.Ids("consent").Count == 0));
+        }
+    }
+
     /// <summary>A folder that is open to administrators alone.</summary>
     private static void Files(Action<string, bool> check, AccountComputer computer)
     {
@@ -103,6 +143,7 @@ internal static class OwnComputer
         var open = true;
         try { FileWork.List(Closed); } catch (UnauthorizedAccessException) { open = false; }
         var seen = There(there => there.List(Closed));
+        Console.WriteLine($"  closed here: {!open}; there: {string.Join(", ", seen.Select(s => s.Name))}");
         check("the account opens a folder that is closed here", !open && seen is [{ Name: "kapalı.txt" }]);
         var mine = Directory.CreateTempSubdirectory("beradmin").FullName;
         var file = Path.Combine(mine, "gönderilen.bin");

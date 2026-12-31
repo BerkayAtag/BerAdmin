@@ -4,15 +4,15 @@ Bağlandığınız bilgisayarda bir şeyin nasıl çalıştığı, neye ihtiyaç
 
 ## Yetkili hesaplar
 
-Windows'a normal hesabınızla girer, yönetici hesabını yalnız BerAdmin'de tanımlarsınız. Bilgisayarınızda o hesapla oturum açılmaz ve profil oluşmaz: BerAdmin'in başlattığı programlar sizin oturumunuzda çalışır, ağda ise seçtiğiniz hesapla kimlik gösterir (`runas /netonly` ile aynı yöntem). "Farklı kullanıcı olarak çalıştır" sırasında yaşanan ağ sürücüsü, profil ve izin sorunları bu yüzden oluşmaz.
+Windows'a normal hesabınızla girer, yönetici hesabını yalnız BerAdmin'de tanımlarsınız. Uzak bir bilgisayara bağlanırken bilgisayarınızda o hesapla oturum açılmaz ve profil oluşmaz: BerAdmin'in başlattığı programlar sizin oturumunuzda çalışır, ağda ise seçtiğiniz hesapla kimlik gösterir (`runas /netonly` ile aynı yöntem). "Farklı kullanıcı olarak çalıştır" sırasında yaşanan ağ sürücüsü, profil ve izin sorunları bu yüzden oluşmaz.
 
-Bunun bir istisnası vardır: Grup ilkesi bir Windows aracını (örneğin `mmc.exe` veya `regedit.exe`) size yasaklıyor, yönetici hesabınıza izin veriyorsa BerAdmin o aracı "Farklı kullanıcı olarak çalıştır" gibi bütünüyle seçtiğiniz hesapla açar. Windows o zaman hesap için bu bilgisayarda bir profil oluşturur. İlke hesaba da izin vermiyorsa araç açılmaz ve engelleyen ilke olduğu yazar.
+Bunun iki istisnası vardır. İlki [bu bilgisayarda çalışmaktır](#bu-bilgisayarda-çalışma); orada her şey bütünüyle seçtiğiniz hesapla yapılır. İkincisi: Grup ilkesi bir Windows aracını (örneğin `mmc.exe` veya `regedit.exe`) size yasaklıyor, yönetici hesabınıza izin veriyorsa BerAdmin o aracı "Farklı kullanıcı olarak çalıştır" gibi bütünüyle seçtiğiniz hesapla açar. Windows o zaman hesap için bu bilgisayarda bir profil oluşturur. İlke hesaba da izin vermiyorsa araç açılmaz ve engelleyen ilke olduğu yazar.
 
 | Hesap türü | Etki alanı kutusu | Kullanıcı kutusu |
 |---|---|---|
 | Etki alanı hesabı | `KURUM` veya `kurum.local` | `adm.ayse` |
 | Aynı şey, tek kutuda | boş | `KURUM\adm.ayse` veya `adm.ayse@kurum.local` |
-| Uzak bilgisayarın yerel yöneticisi | boş | `Administrator` |
+| Uzak bilgisayarın veya bu bilgisayarın yerel yöneticisi | boş | `Administrator` |
 
 - Şifre kaydedilirken denenmez; yanlışsa ilk bağlantıda söylenir. Etki alanınız hatalı denemede hesabı kilitliyorsa buna dikkat edin.
 - Şifreniz değişince hesabı **Düzenle** ile açıp yenisini yazın.
@@ -32,6 +32,28 @@ Bunun bir istisnası vardır: Grup ilkesi bir Windows aracını (örneğin `mmc.
 | TCP 445 kapalı, WinRM de yanıt vermiyor | Bilgisayarın açık olduğuna bakın; hedefin güvenlik duvarında ikisinden biri açılmalı. |
 
 Bağlıyken üstteki çubuk ve ayrılan her pencere bilgisayarı, adresini, hesabı ve kullanılan yolu gösterir. Her işlemden önce adın hâlâ aynı adrese gittiği denetlenir.
+
+## Bu bilgisayarda çalışma
+
+Önünüzdeki bilgisayarı yönetici hesabınızla açmak için **Hangi hesapla?** kutusundan hesabı seçin ve **Bu bilgisayarda çalış** düğmesine basın. Bilgisayar kutusuna bu bilgisayarın kendi adını yazıp **Bağlan** demek de aynı işi yapar.
+
+1. Windows, hesabın adını ve şifresini denetler.
+2. Yönetici hesabında Windows'un izin penceresi (UAC) açılır. **Evet**'i seçin. Pencere görünmüyorsa görev çubuğunda yanıp sönen simgeye tıklayın.
+3. Sayfalar açılır. PowerShell, CMD, Dosyalar, Kayıt Defteri, bütün araçlar ve hazır komutlar o hesabın tam yetkisiyle çalışır; siz **Kapat** diyene kadar yeniden sorulmaz.
+
+- Windows'a girdiğiniz hesap değişmez. PowerShell size yasak ama yönetici hesabınıza serbestse burada çalışır; o hesaba da yasaksa açılmaz ve nedeni yazar.
+- Uzak bağlantı kurulmadığı için PsExec, WinRM ve açık bir güvenlik duvarı kapısı gerekmez. Windows'un "İkincil Oturum Açma" (seclogon) hizmeti gerekir.
+- Hesap bu bilgisayarda yönetici değilse izin penceresi açılmaz; üstteki çubukta "burada yönetici değil" yazar ve her şey o hesabın yettiği kadar çalışır.
+- Windows, hesap için bu bilgisayarda bir profil oluşturur.
+- Hesap seçmezseniz BerAdmin'i açan Windows hesabı kullanılır ve izin istenmez.
+
+| İleti | Ne yapmalı |
+|---|---|
+| Windows bu kullanıcı adını veya şifreyi kabul etmedi | Hesabı Yetkili hesaplar sayfasında düzeltin. |
+| İzin penceresinde "Evet" seçilmedi | Düğmeye yeniden basıp **Evet**'i seçin. Kurumunuz bu pencereyi kapattıysa yönetici yetkisi verilemez. |
+| Hesabın bu bilgisayarda oturum açmasına izin verilmiyor | "Yerel olarak oturum açmayı reddet" ilkesi hesabı kapsıyor olabilir; etki alanı yöneticinize sorun. |
+| İzin penceresinde başka bir hesap kullanıldı | Windows sizden ad ve şifre istiyorsa oraya da seçtiğiniz hesabı yazın. |
+| Hesap BerAdmin'in klasörünü okuyamıyor | BerAdmin'i "Tüm kullanıcılar için" kurun; o zaman Program Files altında durur. |
 
 ## Komutlar ve listeler
 
@@ -160,7 +182,7 @@ Hedefin ekranı BerAdmin'in içinde, seçtiğiniz hesapla açılır. Görüntüy
 
 ## PowerShell ve CMD
 
-**PowerShell** ve **CMD** düğmeleri, hedefe bağlı bir komut satırı açar. Bu bilgisayarda PowerShell veya CMD çalışmaz, bu yüzden size yasaklanmış olmaları önemli değildir. Yazdığınız komutlar hedefte, seçtiğiniz hesabın yetkisiyle çalışır ve oturum kaydına yazılmaz; kayda yalnız oturumun açıldığı ve kapandığı eklenir.
+**PowerShell** ve **CMD** düğmeleri, hedefe bağlı bir komut satırı açar. Uzak bir hedefte kendi bilgisayarınızda PowerShell veya CMD çalışmaz, bu yüzden size yasaklanmış olmaları önemli değildir. Yazdığınız komutlar hedefte, seçtiğiniz hesabın yetkisiyle çalışır ve oturum kaydına yazılmaz; kayda yalnız oturumun açıldığı ve kapandığı eklenir.
 
 - İstemde hedefin adı görünür: `[PC-0142] PS C:\>` ve `[PC-0142] C:\>`.
 - Fareyle seçip Ctrl+C veya sağ tıklama kopyalar; Ctrl+V veya sağ tıklama yapıştırır. Yukarı ok önceki komutları getirir.

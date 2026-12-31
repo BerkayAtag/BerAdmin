@@ -21,7 +21,8 @@ icacls "$work\password.txt" /grant '*S-1-5-32-545:R' | Out-Null
 foreach ($folder in 'out', 'tmp', 'shots') { icacls "$work\$folder" /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null }
 New-Item -ItemType Directory C:\beradmin-closed | Out-Null
 Set-Content 'C:\beradmin-closed\kapalı.txt' 'x'
-icacls C:\beradmin-closed /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /T | Out-Null
+icacls C:\beradmin-closed /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /T
+icacls C:\beradmin-closed
 
 & "$PSScriptRoot/Set-TestPolicies.ps1"
 # The rules of a company: only administrators may start Windows PowerShell, and they have no right to debug programs, which
@@ -67,4 +68,8 @@ icacls C:\Users\ordinary
 icacls C:\Users\ordinary\BerAdmin
 Invoke-Ordinary 'private' 'C:\Users\ordinary\BerAdmin\BerAdmin.UiChecks.exe' "here start $work\password.txt" 5
 icacls C:\Users\ordinary\BerAdmin
+
+# Windows as it comes: it asks before a program gets the rights of an administrator.
+New-ItemProperty $system -Name ConsentPromptBehaviorAdmin -Value 5 -PropertyType DWord -Force | Out-Null
+Invoke-Ordinary 'prompt' "$work\app\BerAdmin.UiChecks.exe" "here prompt $work\password.txt" 8
 if ($script:failed) { throw "Failed: $($script:failed -join ', ')" }

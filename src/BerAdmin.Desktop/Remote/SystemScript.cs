@@ -20,7 +20,7 @@ internal static class SystemScript
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp", name + ".txt");
         try
         {
-            using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose);
+            using var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose);
             var answer = new RemoteComputer.Tail(path);
             dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", throwOnError: true)!)!;
             service.Connect();

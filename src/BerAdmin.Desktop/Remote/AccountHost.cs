@@ -101,14 +101,18 @@ internal static class AccountHost
         }
     }
 
-    /// <summary>Only the account may come in, and only from this computer.</summary>
+    /// <summary>
+    /// Only the account may come in, and only from this computer. Administrators may too: when Windows' prompt was answered
+    /// with another one, that shows here, and nothing is asked of it.
+    /// </summary>
     private static PipeSecurity Open(SecurityIdentifier account)
     {
         using var me = WindowsIdentity.GetCurrent();
         var rules = new PipeSecurity();
         rules.AddAccessRule(new(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
         rules.AddAccessRule(new(me.User!, PipeAccessRights.FullControl, AccessControlType.Allow));
-        rules.AddAccessRule(new(account, PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
+        foreach (var other in new[] { account, new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null) })
+            rules.AddAccessRule(new(other, PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
         return rules;
     }
 

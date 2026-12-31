@@ -26,7 +26,7 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         // The repair commands of the real target take many minutes; nothing else does.
-        Watch(TimeSpan.FromMinutes(args is ["acceptance" or "separate", _, _] ? 25 : 6));
+        Watch(TimeSpan.FromMinutes(args is ["acceptance" or "separate" or "here", _, _] ? 25 : 6));
         if (args is ["acceptance" or "separate" or "here", _, _])
         {
             try
