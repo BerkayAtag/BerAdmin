@@ -36,14 +36,6 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
           dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- screenshots
-      - name: Pictures for a look, only while this is being built
-        if: always()
-        shell: pwsh
-        run: |
-          foreach ($name in @('powershell-ise','powershell-ise-koyu','powershell-ise-kucuk') + (Get-ChildItem docs/images/*.png).BaseName) {
-            $file = "screenshots/$name.png"
-            if (Test-Path $file) { "@@$name " + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $file))) }
-          }
       - name: Build the setup and the portable package
         shell: pwsh
         run: tools/Build-Release.ps1 -Output out
