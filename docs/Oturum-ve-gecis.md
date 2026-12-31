@@ -35,7 +35,7 @@ Bağlıyken üstteki çubuk ve ayrılan her pencere bilgisayarı, adresini, hesa
 
 ## Bu bilgisayarda çalışma
 
-Önünüzdeki bilgisayarı yönetici hesabınızla açmak için **Hangi hesapla?** kutusundan hesabı seçin ve **Bu bilgisayarda çalış** düğmesine basın. Bilgisayar kutusuna bu bilgisayarın kendi adını yazıp **Bağlan** demek de aynı işi yapar.
+Önünüzdeki bilgisayarı yönetici hesabınızla açmak için **Hangi hesapla?** kutusundan hesabı seçin ve **Bu bilgisayarda çalış** düğmesine basın. Bilgisayar kutusuna bu bilgisayarın kendi adını veya adresini yazıp **Bağlan** demek de aynı işi yapar.
 
 1. Windows, hesabın adını ve şifresini denetler.
 2. Yönetici hesabında Windows'un izin penceresi (UAC) açılır. **Evet**'i seçin. Pencere görünmüyorsa görev çubuğunda yanıp sönen simgeye tıklayın.

@@ -22,7 +22,19 @@ jobs:
           dotnet-version: '10.0.x'
       - shell: pwsh
         run: tests/Test-ThisComputer.ps1
-      - if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
-        shell: pwsh
+  picture:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build BerAdmin.slnx -c Release -warnaserror
+      - shell: pwsh
         run: |
-          Get-ChildItem C:\work\shots -Filter *.png | ForEach-Object { "SHOT $($_.Name)"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName), 'InsertLineBreaks'); 'SHOT-END' }
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          dotnet run --project tests/BerAdmin.UiChecks -c Release --no-build -- screenshots
+          $code = $LASTEXITCODE
+          Get-ChildItem screenshots -Filter uzak-bilgisayar.png | ForEach-Object { "SHOT $($_.Name)"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName), 'InsertLineBreaks'); 'SHOT-END' }
+          exit $code

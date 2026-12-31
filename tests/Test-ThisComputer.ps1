@@ -20,9 +20,13 @@ icacls "$work\app" /grant '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
 icacls "$work\password.txt" /grant '*S-1-5-32-545:R' | Out-Null
 foreach ($folder in 'out', 'tmp', 'shots') { icacls "$work\$folder" /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null }
 New-Item -ItemType Directory C:\beradmin-closed | Out-Null
+$closed = [Security.AccessControl.DirectorySecurity]::new()
+$closed.SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;BA)')
+Set-Acl C:\beradmin-closed $closed
 Set-Content 'C:\beradmin-closed\kapalı.txt' 'x'
-icacls C:\beradmin-closed /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' /T
 icacls C:\beradmin-closed
+# Windows 11 starts its clock service only when it is needed; two ready commands ask it.
+Start-Service w32time
 
 & "$PSScriptRoot/Set-TestPolicies.ps1"
 # The rules of a company: only administrators may start Windows PowerShell, and they have no right to debug programs, which
@@ -45,7 +49,13 @@ if ($LASTEXITCODE) { throw 'The right was not taken away.' }
 
 # A program of somebody else, in many processes.
 $someone = [pscredential]::new("$env:COMPUTERNAME\remoteuser", $secret)
-1..40 | ForEach-Object { Start-Process ping.exe -ArgumentList '-n 3000 127.0.0.77' -Credential $someone -WorkingDirectory C:\ -WindowStyle Hidden }
+1..39 | ForEach-Object { Start-Process ping.exe -ArgumentList '-n 3000 127.0.0.77' -Credential $someone -WorkingDirectory C:\ -WindowStyle Hidden }
+# Programs on one desktop may end each other. This one runs apart from it, which members of this group may have tasks do.
+Add-LocalGroupMember -SID S-1-5-32-559 -Member remoteuser
+Register-ScheduledTask 'BerAdmin check' -Action (New-ScheduledTaskAction -Execute ping.exe -Argument '-n 3000 127.0.0.77') -User "$env:COMPUTERNAME\remoteuser" -Password $password | Out-Null
+Start-ScheduledTask 'BerAdmin check'
+Start-Sleep 3
+"Processes of the ordinary user, by session: " + (@(Get-Process -Name ping -IncludeUserName | Where-Object UserName -like '*\remoteuser' | Group-Object SessionId | ForEach-Object { "$($_.Name): $($_.Count)" }) -join ', ')
 
 $ordinary = [pscredential]::new("$env:COMPUTERNAME\ordinary", $secret)
 $env:TEMP = $env:TMP = "$work\tmp"

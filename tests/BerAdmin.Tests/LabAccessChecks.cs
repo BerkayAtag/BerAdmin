@@ -20,6 +20,12 @@ internal static class LabAccessChecks
                      "fe80::1", "10.0.0.1/24", "10.0.0.1,10.0.0.2", "host & cmd", "https://host.example" })
             check("reject lab target " + input, LabAccess.Select(input) is null);
 
+        var own = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(i => i.GetIPProperties().UnicastAddresses).Select(a => a.Address.ToString()).ToArray();
+        foreach (var input in new[] { "localhost", " " + Environment.MachineName.ToLowerInvariant() + " ", @"\\" + Environment.MachineName, Dns.GetHostName() + ".", "127.0.0.1", "127.0.0.2", "[::1]" }.Concat(own))
+            check("this computer: " + input, LabAccess.IsThisComputer(input));
+        foreach (var input in new[] { "", "another-" + Environment.MachineName, Environment.MachineName + ".example", "192.0.2.1", "2001:db8::1" })
+            check($"another computer: [{input}]", !LabAccess.IsThisComputer(input));
+
         var denied = new FakeTransport();
         try { await LabAccess.CheckAsync("host.example", false, default, denied); }
         catch (ArgumentException) { }

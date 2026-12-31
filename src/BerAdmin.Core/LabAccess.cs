@@ -54,12 +54,15 @@ public static class LabAccess
         return target?.Address is {} ip && !InLab(ip) ? null : target;
     }
 
-    /// <summary>Whether this computer itself is meant, under one of its own names.</summary>
+    /// <summary>Whether this computer itself is meant, under one of its own names or addresses.</summary>
     public static bool IsThisComputer(string input)
     {
         var name = input.Trim().Trim('\\').TrimEnd('.');
+        if (IPAddress.TryParse(name, out var address))
+            return IPAddress.IsLoopback(address) || System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .SelectMany(i => i.GetIPProperties().UnicastAddresses).Any(own => own.Address.Equals(address));
         var host = Dns.GetHostName();
-        return new[] { "localhost", "127.0.0.1", "::1", Environment.MachineName, host, host + "." + System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().DomainName }
+        return new[] { "localhost", Environment.MachineName, host, host + "." + System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().DomainName }
             .Contains(name, StringComparer.OrdinalIgnoreCase);
     }
 

@@ -158,13 +158,15 @@ internal static class Separate
 
         // As in 1.4.0: only the account, which Windows refuses.
         int Id(ListRow row) => (int)(decimal)row[1]!;
-        var alone = Ask(computer, TargetLists.EndProcess([Id(theirs[0])], "PING"));
+        // On this very computer, programs of the same desktop may end each other; the one in session 0 is apart from it.
+        var apart = theirs.FirstOrDefault(r => r[9] is "0") ?? theirs[0];
+        var alone = Ask(computer, TargetLists.EndProcess([Id(apart)], "PING"));
         Console.WriteLine($"  as the account: {alone.Exit}: {alone.Text}");
         check("Windows does not let the account end it", alone.Exit == TargetLists.EndRefused && alone.Text.Length > 10);
         computer.NeedsSystem = false;
         string? End(int[] ids) => Task.Run(() => computer.EndAsync(ids, "PING", CancellationToken.None)).GetAwaiter().GetResult();
-        check("BerAdmin ends it all the same", End([Id(theirs[0])]) is null && computer.NeedsSystem);
-        var same = TargetLists.SameProgram(read.Rows, theirs[1]);
+        check("BerAdmin ends it all the same", End([Id(apart)]) is null && computer.NeedsSystem);
+        var same = TargetLists.SameProgram(read.Rows, theirs.First(r => r != apart));
         check("a program is closed with all its processes", same.Length == theirs.Length && End(same) is null);
         read = Task.Run(() => computer.ReadAsync(TargetLists.Processes, CancellationToken.None)).GetAwaiter().GetResult();
         check("they are gone", !read.Rows.Any(Theirs) && read.Rows.Length > 20);
