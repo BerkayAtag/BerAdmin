@@ -40,7 +40,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          foreach ($name in 'powershell-ise','powershell-ise-koyu','powershell-ise-ayri-pencere','powershell-ise-kucuk') {
+          foreach ($name in @('powershell-ise','powershell-ise-koyu','powershell-ise-kucuk') + (Get-ChildItem docs/images/*.png).BaseName) {
             $file = "screenshots/$name.png"
             if (Test-Path $file) { "@@$name " + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $file))) }
           }

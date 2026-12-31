@@ -16,12 +16,12 @@
     <Span color="String" multiline="true" begin="@'\s*$" end="^'@"/>
     <Span color="String" multiline="true" ruleSet="Inside">
       <Begin>"</Begin>
-      <End>"(?!")</End>
+      <End>"</End>
     </Span>
     <Span color="String" multiline="true">
       <Begin>'</Begin>
-      <End>'(?!')</End>
-      <RuleSet><Rule>''</Rule></RuleSet>
+      <End>'</End>
+      <RuleSet><Span begin="''" end=""/></RuleSet>
     </Span>
     <Rule color="Variable">\$(?:\{[^}]*\}|[$?^]|(?:\w+:)?\w+)|(?&lt;![\w"'])@\w+</Rule>
     <Rule color="Keyword">(?&lt;![\w\-.$\\/:])(?:begin|break|catch|class|clean|continue|data|do|dynamicparam|else|elseif|end|enum|exit|filter|finally|for|foreach|function|if|in|param|process|return|switch|throw|trap|try|until|using|while)(?![\w\-.\\/:=])</Rule>
@@ -30,7 +30,8 @@
 
   <!-- Between double quotes variables still count, and ` takes the meaning from the next letter. -->
   <RuleSet name="Inside" ignoreCase="true">
-    <Rule>`.|""</Rule>
+    <Span begin="`" end="."/>
+    <Span begin="&quot;&quot;" end=""/>
     <Rule color="Variable">\$(?:\{[^}]*\}|[$?^]|(?:\w+:(?=\w))?\w+)</Rule>
   </RuleSet>
 </SyntaxDefinition>

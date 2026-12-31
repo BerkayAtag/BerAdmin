@@ -102,6 +102,8 @@ public partial class ScriptPanel : UserControl, IToolPanel
             editor.TextArea.SetResourceReference(TextArea.ForegroundProperty, editor == Editor ? "Text" : "ConsoleText");
         }
         Editor.Options.ConvertTabsToSpaces = true;
+        // Between the numbers and the text the editor draws a dotted line. Room tells them apart as well.
+        foreach (var line in Editor.TextArea.LeftMargins.OfType<System.Windows.Shapes.Line>()) (line.Stroke, line.Margin) = (null, new(6, 0, 6, 0));
         Editor.SyntaxHighlighting = Colors.Value;
         Editor.Document = draft.Document;
         Output.Document.UndoStack.SizeLimit = 0;
