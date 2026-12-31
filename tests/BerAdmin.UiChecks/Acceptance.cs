@@ -420,6 +420,7 @@ internal static partial class Acceptance
             }
             GivenUp(computer);
             Scripts.Work(check, computer, Environment.MachineName + "/remoteadmin");
+            Scripts.Endless(check, computer);
         }
         foreach (var (name, signedIn) in new[] { (target.Split('.')[0], false), (Dns.GetHostAddresses(target).Single().ToString(), true) })
             using (var computer = Connect(name, signedIn ? account : null))

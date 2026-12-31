@@ -885,4 +885,6 @@
   <s:String x:Key="ScriptUnread">{0} açılamadı. {1}</s:String>
   <s:String x:Key="ScriptUnwritten">{0} kaydedilemedi. {1}</s:String>
   <s:String x:Key="ScriptTooLong">{0} 4 MB sınırını aşıyor; bir betik için çok büyük.</s:String>
+  <s:String x:Key="CloseWithRunning">{0} hâlâ çalışıyor. Pencere kapanırsa betik durdurulur; o ana kadar yaptıkları geri alınmaz. Kapatılsın mı?</s:String>
+  <s:String x:Key="ScriptTooMuch">Betik 64 MB'tan fazla çıktı yazdı ve durduruldu, çünkü çıktı hedefin diskini doldururdu. O ana kadar yaptıkları geri alınmaz.</s:String>
 </ResourceDictionary>

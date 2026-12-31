@@ -19,9 +19,11 @@ public static class UserScript
 {
     /// <summary>What it writes, the first line of an error, its further lines, a warning, "clear the output", and "the rest is left out".</summary>
     public const char Plain = ' ', Error = '!', More = '.', Warning = '?', Clear = 'C', Cut = 'L';
-    private const char Sign = '\u0001';
+    internal const char Sign = '\u0001';
     /// <summary>An endless loop must not fill the target's disk.</summary>
     private const int MostOnDisk = 50 << 20;
+    /// <summary>What a script writes to the console itself is not counted there. Beyond this BerAdmin ends the script.</summary>
+    public const int MostThere = 64 << 20;
 
     /// <summary>The file that holds the script, beside the one for the answer.</summary>
     public static string Input(string answer) => Path.GetFileNameWithoutExtension(answer) + "-in.txt";
@@ -48,7 +50,7 @@ public static class UserScript
 
     /// <summary>What a script writes to the console itself arrives as well, without a sign.</summary>
     private const string Direct = "$BerOut.AutoFlush = $true; [Console]::SetOut($BerOut); ";
-    private const string End = "'" + RemoteScript.End + "' + [int]$LASTEXITCODE";
+    private const string End = "$Ber.Sign + '" + RemoteScript.End + "' + [int]$LASTEXITCODE";
     private static string Take(string path) => "$BerPath = " + path + "; $BerText = [IO.File]::ReadAllText($BerPath); [IO.File]::Delete($BerPath); ";
 
     /// <summary>
@@ -97,9 +99,13 @@ public static class UserScript
 public sealed class ScriptFeed(Action<string> line)
 {
     private string rest = "";
+    private static readonly string end = UserScript.Sign + RemoteScript.End;
 
     /// <summary>The exit code, once the script has ended by itself.</summary>
     public int? Exit { get; private set; }
+
+    /// <summary>What a script has written to the console itself may not have ended its line, so the next one stands right behind it.</summary>
+    private static string[] Apart(string one) => one.IndexOf(UserScript.Sign) is > 0 and var at ? [one[..at], one[at..]] : [one];
 
     public void Take(string next)
     {
@@ -107,8 +113,8 @@ public sealed class ScriptFeed(Action<string> line)
         var lines = (rest + next).Split('\n');
         // The last one may still be on its way.
         rest = lines[^1];
-        foreach (var one in lines[..^1].Select(l => l.TrimEnd('\r').Replace("\0", "")))
-            if (RemoteScript.IsEnd(one)) { Exit = RemoteScript.Read(one).Exit; return; }
+        foreach (var one in lines[..^1].Select(l => l.TrimEnd('\r').Replace("\0", "")).SelectMany(Apart))
+            if (one.StartsWith(end, StringComparison.Ordinal)) { Exit = RemoteScript.Read(one[1..]).Exit; return; }
             else line(one);
     }
 }

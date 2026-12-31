@@ -14,7 +14,7 @@ internal static class ScriptChecks
             check($"what runs a script through {name} fits into one quoted argument ({line.Length})", !line.Contains('"') && !line.Contains('\n') && !line.Contains('\r') && line.All(char.IsAscii) && line.Length < 7000);
             check($"the script itself is not in the command line of {name}", !line.Contains("Running") && !line.Contains("Get-Service"));
             check($"{name} knows the modules of the script", line.StartsWith("Import-Module ") && line[..line.IndexOf(';')].Contains("SmbShare"));
-            check($"{name} says how the script ended", line.EndsWith("'#BerAdmin-end ' + [int]$LASTEXITCODE)"));
+            check($"{name} says how the script ended", line.EndsWith("($Ber.Sign + '#BerAdmin-end ' + [int]$LASTEXITCODE)"));
         }
         var there = UserScript.ToFile(typed, answer, 120);
         check("the script lies beside its answer", UserScript.Input(answer) == "BerAdmin-0123456789abcdef0123456789abcdef-in.txt" && there.Contains(@"\Temp\" + UserScript.Input(answer)));
@@ -32,11 +32,16 @@ internal static class ScriptChecks
 
         List<string> heard = [];
         var feed = new ScriptFeed(heard.Add);
-        foreach (var part in new[] { "\u0001 on", "e\r\n\u0001 two\r\n\u0001 th", "ree\n#BerAdmin-e", "nd 3\r\nlater\r\n" }) feed.Take(part);
+        foreach (var part in new[] { "\u0001 on", "e\r\n\u0001 two\r\n\u0001 th", "ree\n\u0001#BerAdmin-e", "nd 3\r\nlater\r\n" }) feed.Take(part);
         check("lines arrive whole, however the answer was cut", heard.SequenceEqual(["\u0001 one", "\u0001 two", "\u0001 three"]) && feed.Exit == 3);
         var cut = new ScriptFeed(_ => { });
-        cut.Take("\u0001 one\n#BerAdmin-end 0");
+        cut.Take("\u0001 one\n\u0001#BerAdmin-end 0");
         check("an answer without its last line has not ended", cut.Exit is null);
+
+        heard.Clear();
+        var direct = new ScriptFeed(heard.Add);
+        direct.Take("50 %\u0001 next\r\n#BerAdmin-end 9\r\nhello\u0001#BerAdmin-end 4\r\n");
+        check("a console line that was left open takes neither the next line nor the end with it", heard.SequenceEqual(["50 %", "\u0001 next", "#BerAdmin-end 9", "hello"]) && direct.Exit == 4);
 
         // ----- A part of a script.
         check("a part keeps its place", UserScript.Part("Get-Date", 3, 5) == "\n\n    Get-Date" && UserScript.Part("x", 1, 1) == "x");

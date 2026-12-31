@@ -228,6 +228,16 @@ internal static partial class Program
         Check("the page can be taken out into a window of its own", pane is { IsVisible: true, Own.IsVisible: true } && pane.Own.Title == "PowerShell ISE · " + FakeComputer.Name && panel.Output.Text == printed && panel.Editor.Text == example && panel.Heading.IsVisible);
         Shot(pane, folder, "powershell-ise-ayri-pencere");
         var own = pane.Own!;
+        other.Hold = new();
+        Press(panel.Run);
+        var (confirm, allowed) = (PaneWindow.Confirm, false);
+        PaneWindow.Confirm = (_, message) => { question = message; return allowed; };
+        own.Close();
+        Pump(100);
+        Check("its window does not close over a running script without asking", question.Contains(pane.Caption) && pane is { IsClosed: false, IsLive: true } && own.IsVisible);
+        Press(panel.Halt);
+        Until(() => !pane.IsLive, 5);
+        (other.Hold, question) = (null, "");
         (own.Width, own.Height) = (own.MinWidth, own.MinHeight);
         Pump(200);
         Check("at its smallest nothing is cut off", new FrameworkElement[] { panel.Run, panel.RunChosen, panel.Halt, panel.Fresh, panel.Load, panel.Save, panel.SaveAs, panel.Copy, panel.Erase, panel.State }.All(e => new Rect(panel.RenderSize).Contains(e.TransformToAncestor(panel).TransformBounds(new Rect(e.RenderSize)))) &&
@@ -235,7 +245,8 @@ internal static partial class Program
         Shot(pane, folder, "powershell-ise-kucuk");
         own.Close();
         Pump(100);
-        Check("closing its window closes the page and keeps the script", pane.IsClosed && draft.Unsaved);
+        PaneWindow.Confirm = confirm;
+        Check("closing its window closes the page and keeps the script", pane.IsClosed && draft.Unsaved && question == "");
         panel = ScriptPage(window).Panel;
         panel.Confirm = _ => true;
         panel.StartNew();
@@ -264,6 +275,7 @@ internal static class Scripts
         [pscustomobject]@{ Name = 'a'; Value = 1 }, [pscustomobject]@{ Name = 'bcd'; Value = 22 }
         & "$env:SystemRoot\System32\cmd.exe" /c "echo from cmd& echo to error 1>&2"
         1..3 | ForEach-Object { "adım $_"; Start-Sleep -Milliseconds 1200 }
+        [Console]::Write('no end of line')
         exit 5
         """";
 
@@ -285,6 +297,15 @@ internal static class Scripts
         catch (Exception e) when (ConnectedComputerExtensions.IsExpected(e) || e is System.ComponentModel.Win32Exception) { return (null, heard, ConnectedComputerExtensions.Explain(e)); }
     }
 
+    /// <summary>What a script writes to the console itself goes past the limit that the script is given for its output.</summary>
+    internal static void Endless(Action<string, bool> check, IConnectedComputer computer)
+    {
+        var clock = Stopwatch.StartNew();
+        var (exit, heard, failure) = Run(computer, "while ($true) { [Console]::WriteLine('x' * 4096) }");
+        Console.WriteLine($"  endless output: {heard.Count} lines, {clock.Elapsed.TotalSeconds:N1} s, {failure}");
+        check("a script that would fill the disk of the target is stopped", exit is null && failure == App.Text("ScriptTooMuch"));
+    }
+
     /// <param name="who">What the computer and the account call themselves, with a / between them.</param>
     internal static void Work(Action<string, bool> check, IConnectedComputer computer, string who)
     {
@@ -302,6 +323,8 @@ internal static class Scripts
         check($"colors, warnings and errors are told apart over {way}", heard.Any(h => h.Line is { Text: "mavi", Color: 14 }) && Said('?', "dikkat") && heard.Count(h => h.Line.Kind == '!') == 1 && heard.Any(h => h.Line.Kind == '!' && h.Line.Text.Contains("no such file")) && heard.Any(h => h.Line.Kind == '.'));
         check($"it goes on after an error over {way}, and everything keeps its order", heard.FindIndex(h => h.Line.Kind == '!') < heard.FindIndex(h => h.Line.Text == "after the error") && heard.FindIndex(h => h.Line.Text == "after the error") < heard.FindIndex(h => h.Line.Text.StartsWith("bcd")) && heard.FindIndex(h => h.Line.Text.StartsWith("bcd")) < heard.FindIndex(h => h.Line.Text.TrimEnd() == "from cmd"));
         check($"tables and other programs are shown over {way}", heard.Any(h => h.Line.Text.TrimEnd() == "bcd     22") && Said(' ', "from cmd") && Said(' ', "to error"));
+        // Through WinRM there is no console to write to.
+        check($"what goes to the console itself arrives over {way}", computer.Route == "WinRM" || Said(' ', "no end of line"));
         check($"its lines arrive over {way} while it runs", When("adım 3") - When("adım 1") > 0.6);
 
         (exit, heard, failure) = Run(computer, "'one'\r\nif (");

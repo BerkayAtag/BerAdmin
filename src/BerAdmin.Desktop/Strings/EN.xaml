@@ -885,4 +885,6 @@
   <s:String x:Key="ScriptUnread">{0} could not be opened. {1}</s:String>
   <s:String x:Key="ScriptUnwritten">{0} could not be saved. {1}</s:String>
   <s:String x:Key="ScriptTooLong">{0} is larger than 4 MB, which is too much for a script.</s:String>
+  <s:String x:Key="CloseWithRunning">{0} is still running. Closing the window stops the script; what it has done until then stays done. Close it?</s:String>
+  <s:String x:Key="ScriptTooMuch">The script has written more than 64 MB and was stopped, because its output would have filled the disk of the target. What it had done until then stays done.</s:String>
 </ResourceDictionary>

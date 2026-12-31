@@ -245,7 +245,7 @@ internal sealed class RemoteComputer : IConnectedComputer
             var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellation);
             var errors = process.StandardError.ReadToEndAsync(cancellation);
             var finished = Task.WhenAll(output, errors, process.WaitForExitAsync(cancellation));
-            var tail = new Tail(path);
+            var tail = new Tail(path, order.Feed is null ? long.MaxValue : UserScript.MostThere);
             try
             {
                 while (feed is not null && await Task.WhenAny(finished, Task.Delay(700, cancellation)) != finished)
@@ -254,6 +254,7 @@ internal sealed class RemoteComputer : IConnectedComputer
                     // Only a look in between; the answer itself is read at the end.
                     try { if (await ReachAsync(token, tail.Read, cancellation) is { Length: > 0 } next) feed(next); }
                     catch (RemoteFailure) { /* Not in reach for a moment. */ }
+                    if (tail.IsFull) throw new RemoteFailure("ScriptTooMuch");
                 }
                 await finished;
             }
@@ -264,6 +265,7 @@ internal sealed class RemoteComputer : IConnectedComputer
             if (order.Feed is { } whole)
             {
                 whole.Take(await ReachAsync(token, tail.Read, cancellation));
+                if (tail.IsFull) throw new RemoteFailure("ScriptTooMuch");
                 answer = new("", whole.Exit);
             }
             else answer = RemoteScript.Read(await ReachAsync(token, () => new Tail(path).Read(), cancellation), order.Progress);
@@ -310,11 +312,13 @@ internal sealed class RemoteComputer : IConnectedComputer
     }
 
     /// <summary>Reads a file that is still growing, each time only what has been added.</summary>
-    internal sealed class Tail(string path)
+    /// <param name="most">Where it stops reading.</param>
+    internal sealed class Tail(string path, long most = long.MaxValue)
     {
         // A letter can be cut in two between one look and the next; the decoder keeps the first half.
         private readonly Decoder decoder = Encoding.UTF8.GetDecoder();
         private long at;
+        public bool IsFull => at >= most;
 
         public string Read()
         {
@@ -323,7 +327,7 @@ internal sealed class RemoteComputer : IConnectedComputer
             var text = new StringBuilder();
             var bytes = new byte[64 * 1024];
             var letters = new char[Encoding.UTF8.GetMaxCharCount(bytes.Length)];
-            for (int count; (count = stream.Read(bytes)) > 0; at += count) text.Append(letters, 0, decoder.GetChars(bytes, 0, count, letters, 0));
+            for (int count; !IsFull && (count = stream.Read(bytes)) > 0; at += count) text.Append(letters, 0, decoder.GetChars(bytes, 0, count, letters, 0));
             return text.ToString();
         }
     }
