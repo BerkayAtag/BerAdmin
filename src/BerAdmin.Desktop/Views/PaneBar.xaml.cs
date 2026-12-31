@@ -68,8 +68,7 @@ public partial class PaneBar : UserControl
     {
         if (computer is null) return;
         Computer.Text = Titles.Name(computer);
-        Details.Text = computer.IsHere ? App.Text("SessionLocal") + " · " + computer.AccountName
-            : string.Format(App.Text("SessionDetails"), computer.Endpoint.Address, computer.AccountName, computer.Route);
+        Details.Text = Titles.Details(computer);
     }
 
     private void BackClick(object sender, RoutedEventArgs e) => BackAsked?.Invoke();

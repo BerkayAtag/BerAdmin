@@ -14,6 +14,7 @@ AccountChecks.Run(Check);
 await HandoffChecks.RunAsync(Check);
 ApplicationChecks.Run(Check);
 FileChecks.Run(Check);
+WireChecks.Run(Check);
 PolicyChecks.Run(Check);
 ResourceChecks.Run(Check);
 ActionChecks.Run(Check);

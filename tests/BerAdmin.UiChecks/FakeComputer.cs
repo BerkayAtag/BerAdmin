@@ -13,7 +13,16 @@ internal sealed class FakeComputer : IConnectedComputer
 
     public InventoryEndpoint Endpoint { get; init; } = new("pc-0427.atolye.example", IPAddress.Parse("10.20.4.27"));
     public string AccountName { get; init; } = "Atölye yönetici";
-    public string Route => "PsExec";
+    public string Route => IsHere ? "" : "PsExec";
+    /// <summary>Stands for the computer in front of the user, as a chosen account.</summary>
+    public bool IsHere { get; init; }
+    /// <summary>Windows' own tools that were opened as the account.</summary>
+    internal List<string> Tools { get; } = [];
+    public Task OpenAsync(LocalTool own, CancellationToken cancellation)
+    {
+        Tools.Add(own.Id);
+        return Fail is null ? Task.CompletedTask : Task.FromException(Fail);
+    }
     public HealthSnapshot Snapshot => State;
 
     internal List<string> Bodies { get; } = [];
@@ -95,22 +104,22 @@ internal sealed class FakeComputer : IConnectedComputer
 
     public string Share(string place) => Path.Combine(Drives, place[..1], place[3..]);
 
-    public async Task<T> FilesAsync<T>(Func<Action<Action>, T> work, CancellationToken cancellation)
+    public async Task<T> FilesAsync<T>(Func<IFiles, T> work, CancellationToken cancellation)
     {
         if (Disposed) throw new ObjectDisposedException(Name);
         if (Fail is not null) throw Fail;
         FileWorks++;
-        try { return await Task.Run(() => work(one => one()), cancellation); }
+        try { return await Task.Run(() => { using var files = new OwnFiles(); return work(files); }, cancellation); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw RemoteComputer.FileFailure(e is UnauthorizedAccessException ? 5 : e.HResult & 0xffff, e.Message); }
     }
 
     /// <summary>The registry and the passwords of the machine on which the checks run stand for the computer's.</summary>
-    public async Task<T> NativeAsync<T>(Func<string?, T> work, CancellationToken cancellation)
+    public async Task<T> NativeAsync<T>(Func<INative, T> work, CancellationToken cancellation)
     {
         if (Disposed) throw new ObjectDisposedException(Name);
         if (Fail is not null) throw Fail;
         Natives++;
-        return await Native.RunAsync(null, () => work(null), cancellation);
+        return await Native.RunAsync(null, () => work(new OwnNative(null)), cancellation);
     }
 
     public Task<ITerminal> TerminalAsync(HandoffKind kind, int columns, int rows, CancellationToken cancellation)

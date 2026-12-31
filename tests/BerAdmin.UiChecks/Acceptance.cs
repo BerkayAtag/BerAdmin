@@ -755,7 +755,7 @@ internal static partial class Acceptance
     }
 
     /// <summary>Waits for some measurements and gives up the rest.</summary>
-    internal static bool Follows(RemoteComputer computer)
+    internal static bool Follows(IConnectedComputer computer)
     {
         using var stop = new CancellationTokenSource();
         var meter = new ResourceMeter();

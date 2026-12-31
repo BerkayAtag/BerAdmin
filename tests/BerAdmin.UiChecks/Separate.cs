@@ -12,7 +12,7 @@ using BerAdmin.Desktop;
 internal static class Separate
 {
     /// <summary>The accounts file is checked elsewhere; a container user has no key of its own to encrypt it with.</summary>
-    private static AdminAccount Account(string user, string password, string domain = "") => new(user, domain, user, Encoding.UTF8.GetBytes(password));
+    internal static AdminAccount Account(string user, string password, string domain = "") => new(user, domain, user, Encoding.UTF8.GetBytes(password));
 
     internal static void Run(Action<string, bool> check, string target, string passwordFile)
     {
@@ -71,10 +71,10 @@ internal static class Separate
         check("the current user is still not let in", Try(target, null).StartsWith("SignIn"));
     }
 
-    private static RemoteAnswer Ask(RemoteComputer computer, string body, IProgress<string>? live = null, CancellationToken cancellation = default) =>
+    internal static RemoteAnswer Ask(IConnectedComputer computer, string body, IProgress<string>? live = null, CancellationToken cancellation = default) =>
         Task.Run(() => computer.RunAsync(body, TimeSpan.FromMinutes(4), cancellation, live: live)).GetAwaiter().GetResult();
 
-    private static void Command(Action<string, bool> check, RemoteComputer computer, ReadyCommand command)
+    internal static void Command(Action<string, bool> check, IConnectedComputer computer, ReadyCommand command)
     {
         var answer = Task.Run(() => computer.RunAsync(command, TimeSpan.FromMinutes(4), null, CancellationToken.None)).GetAwaiter().GetResult();
         Console.WriteLine($"  {command.Id}: {answer.Exit}: {answer.Text.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim()}");
@@ -82,13 +82,13 @@ internal static class Separate
     }
 
     /// <summary>Without the repairs, which take long and work the same way, and without what this machine lacks a program for.</summary>
-    private static void Changing(Action<string, bool> check, RemoteComputer computer)
+    internal static void Changing(Action<string, bool> check, IConnectedComputer computer)
     {
         foreach (var command in Toolbox.Commands.Where(c => c.ChangesSystem && c.Id is not ("SfcScan" or "DismRestore" or "DismCleanup" or "DefenderScan" or "WinsockReset" or "SccmMachinePolicy" or "RestartIntune")))
             Command(check, computer, command);
     }
 
-    private static void Identity(Action<string, bool> check, RemoteComputer computer, string target)
+    internal static void Identity(Action<string, bool> check, IConnectedComputer computer, string target)
     {
         var answer = Ask(computer, "[Environment]::MachineName + ' ' + [Environment]::UserName + ' ' + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')");
         Console.WriteLine("  there: " + answer.Text);
@@ -96,6 +96,14 @@ internal static class Separate
     }
 
     private static void Work(Action<string, bool> check, RemoteComputer computer, string target)
+    {
+        Reading(check, computer, target);
+        Files(check, computer);
+        Native(check, computer, target);
+    }
+
+    /// <summary>Everything that only looks.</summary>
+    internal static void Reading(Action<string, bool> check, IConnectedComputer computer, string target)
     {
         Identity(check, computer, target);
         check("the overview is the target's", computer.Snapshot.ComputerName.Equals(target, StringComparison.OrdinalIgnoreCase) && computer.Snapshot.Disks.Length > 0);
@@ -114,8 +122,6 @@ internal static class Separate
         var problems = Task.Run(() => computer.ReadAsync(TargetLists.Events("System", EventKind.All, 0), CancellationToken.None)).GetAwaiter().GetResult();
         check("the event log is the target's", problems.Rows.Length > 20 && problems.Machine.Equals(target, StringComparison.OrdinalIgnoreCase));
 
-        Files(check, computer);
-        Native(check, computer, target);
         check("the resource monitor follows the target", Acceptance.Follows(computer));
         using var stop = new CancellationTokenSource();
         var seen = "";
@@ -132,7 +138,7 @@ internal static class Separate
     /// Without the right to "debug programs" an administrator can neither see whose processes run nor end those of an
     /// ordinary user. The machine runs a program of the ordinary user remoteuser, in many processes.
     /// </summary>
-    private static void Ending(Action<string, bool> check, RemoteComputer computer)
+    internal static void Ending(Action<string, bool> check, IConnectedComputer computer)
     {
         var listed = Ask(computer, TargetLists.Processes.Body);
         var seen = TargetLists.Processes.Parse(listed.Text);
@@ -214,7 +220,7 @@ internal static class Separate
         }
     }
 
-    private static readonly string NewPassword = "Yeni-Şifre 1!" + Guid.NewGuid().ToString("N");
+    internal static readonly string NewPassword = "Yeni-Şifre 1!" + Guid.NewGuid().ToString("N");
 
     /// <summary>The registry window and the passwords go to Windows' own interfaces, which take the account from the connection.</summary>
     private static void Native(Action<string, bool> check, RemoteComputer computer, string target)
@@ -222,25 +228,25 @@ internal static class Separate
         var service = Ask(computer, RemoteRegistry.Start);
         Console.WriteLine($"  Remote Registry: {service.Exit}: {service.Text}");
         check("the Remote Registry service is started", service is { Exit: 0, Text: "Running" });
-        T There<T>(Func<string?, T> work) => Task.Run(() => computer.NativeAsync(work, CancellationToken.None)).GetAwaiter().GetResult();
+        T There<T>(Func<INative, T> work) => Task.Run(() => computer.NativeAsync(work, CancellationToken.None)).GetAwaiter().GetResult();
         const string names = @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName", place = @"HKEY_LOCAL_MACHINE\SOFTWARE\BerAdmin check";
-        var level = There(server => RegistryWork.Level(server, names, CancellationToken.None));
+        var level = There(there => there.Level(names, CancellationToken.None));
         check("the registry is the target's", level.Values.Any(v => v.Name == "ComputerName" && v.Display.Equals(target, StringComparison.OrdinalIgnoreCase)));
         var refused = 0;
         try { RegistryWork.Level(target, names, CancellationToken.None); } catch (System.ComponentModel.Win32Exception e) { refused = e.NativeErrorCode; Console.WriteLine($"  as the current user: {e.NativeErrorCode} {e.Message}"); }
         check("it is closed to the current user", refused != 0);
-        There(server =>
+        There(there =>
         {
-            RegistryWork.CreateKey(server, place);
-            RegistryWork.Set(server, place, new("Ad", RegistryType.Text, RegistryValue.Parse(RegistryType.Text, "ğüşıöç İ")));
+            there.CreateKey(place);
+            there.Set(place, new("Ad", RegistryType.Text, RegistryValue.Parse(RegistryType.Text, "ğüşıöç İ")));
             return true;
         });
         check("the account writes there", Ask(computer, "(Get-Item 'HKLM:\\SOFTWARE\\BerAdmin check').GetValue('Ad')").Text == "ğüşıöç İ");
-        There(server => { RegistryWork.RemoveKey(server, place); return true; });
-        check("and takes it away again", !There(server => RegistryWork.Exists(server, place)));
-        There(server => { BerAdmin.Desktop.Native.SetPassword(server, "remoteuser", NewPassword); return true; });
+        There(there => { there.RemoveKey(place); return true; });
+        check("and takes it away again", !There(there => there.Exists(place)));
+        There(there => { there.SetPassword("remoteuser", NewPassword); return true; });
         var failure = "";
-        try { There(server => { BerAdmin.Desktop.Native.SetPassword(server, "nobody-here", NewPassword); return true; }); } catch (RemoteFailure e) { failure = e.Key; Console.WriteLine("  " + e.Text); }
+        try { There(there => { there.SetPassword("nobody-here", NewPassword); return true; }); } catch (RemoteFailure e) { failure = e.Key; Console.WriteLine("  " + e.Text); }
         check("a user that is not there is named", failure == "NativeMissing");
     }
 
@@ -248,9 +254,9 @@ internal static class Separate
     private static void Files(Action<string, bool> check, RemoteComputer computer)
     {
         var (drive, mine) = (computer.Share(@"C:\"), Directory.CreateTempSubdirectory("beradmin").FullName);
-        T There<T>(Func<Action<Action>, T> work) => Task.Run(() => computer.FilesAsync(work, CancellationToken.None)).GetAwaiter().GetResult();
+        T There<T>(Func<IFiles, T> work) => Task.Run(() => computer.FilesAsync(work, CancellationToken.None)).GetAwaiter().GetResult();
         check("C$ is closed to the current user", !Directory.Exists(drive + "Windows"));
-        var seen = There(there => { FileEntry[] list = []; there(() => list = FileWork.List(drive)); return list; });
+        var seen = There(there => there.List(drive));
         Console.WriteLine($"  {drive}: {string.Join(", ", seen.Take(12).Select(e => e.Name))}");
         check("the chosen account opens C$ without a password window", seen.Any(e => e is { Name: "Windows", IsFolder: true }));
 
@@ -259,14 +265,14 @@ internal static class Separate
         File.WriteAllBytes(file, Enumerable.Range(0, 2_500_000).Select(i => (byte)(i * 11 >> 2)).ToArray());
         var folder = Path.Combine(drive, "BerAdmin-" + Guid.NewGuid().ToString("N"));
         var back = Directory.CreateDirectory(Path.Combine(mine, "back")).FullName;
-        There(there => { there(() => FileWork.Create(folder)); return FileWork.Copy([file], folder, null, CancellationToken.None, there: there); });
+        There(there => { there.Create(folder); return FileWork.Copy([file], folder, null, CancellationToken.None, there: there); });
         There(there => FileWork.Copy([Path.Combine(folder, "gönderilen.bin")], back, null, CancellationToken.None, here: there));
         check("a file goes there and comes back unchanged", File.ReadAllBytes(Path.Combine(back, "gönderilen.bin")).SequenceEqual(File.ReadAllBytes(file)));
         check("what was written there is still closed to the current user", !Directory.Exists(folder));
-        There(there => { there(() => FileWork.Delete(folder, CancellationToken.None)); return 0; });
-        check("it can be deleted there", There(there => { var gone = false; there(() => gone = !Directory.Exists(folder)); return gone; }));
+        There(there => { there.Delete(folder, CancellationToken.None); return 0; });
+        check("it can be deleted there", !There(there => there.List(drive)).Any(e => folder.EndsWith(e.Name)));
         var failure = "";
-        try { There(there => { there(() => FileWork.List(drive + "no such folder")); return 0; }); } catch (RemoteFailure e) { failure = e.Key; }
+        try { There(there => there.List(drive + "no such folder")); } catch (RemoteFailure e) { failure = e.Key; }
         check("a folder that is not there is named", failure == "FileMissing");
         Directory.Delete(mine, true);
     }

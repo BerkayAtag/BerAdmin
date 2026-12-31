@@ -131,7 +131,7 @@ public partial class RegistryPanel : UserControl, IToolPanel
     /// Asks the registry of the target. Its service is started before the first question and once more when it does not
     /// answer: Windows ends it after ten quiet minutes.
     /// </summary>
-    private async Task<T> AskAsync<T>(Func<string?, T> work, CancellationToken cancellation)
+    private async Task<T> AskAsync<T>(Func<INative, T> work, CancellationToken cancellation)
     {
         var on = computer!;
         for (var again = false; ; again = true)
@@ -159,7 +159,7 @@ public partial class RegistryPanel : UserControl, IToolPanel
         State.Text = App.Text("RegistryReading");
         try
         {
-            var level = await AskAsync(server => RegistryWork.Level(server, to, run.Token), run.Token);
+            var level = await AskAsync(there => there.Level(to, run.Token), run.Token);
             if (reading != run) return;
             var way = await WayAsync(to, run.Token);
             if (reading != run || way is null) return;
@@ -202,7 +202,7 @@ public partial class RegistryPanel : UserControl, IToolPanel
             {
                 var from = at.Path;
                 string[] names;
-                try { names = (await AskAsync(server => RegistryWork.Level(server, from, cancellation), cancellation)).Keys; }
+                try { names = (await AskAsync(there => there.Level(from, cancellation), cancellation)).Keys; }
                 // A key can be open to the account while the one above it is not.
                 catch (RemoteFailure e) when (e.Key == "NativeDenied") { names = at.Children.Where(c => c.Path.Length > 0).Select(c => c.Name).Append(part).ToArray(); }
                 at.Show(names);
@@ -266,7 +266,7 @@ public partial class RegistryPanel : UserControl, IToolPanel
     {
         e.Handled = true;
         if (moving || (e.OriginalSource as FrameworkElement)?.DataContext is not RegistryNode { IsRead: false, Path.Length: > 0 } node) return;
-        try { node.Show((await AskAsync(server => RegistryWork.Level(server, node.Path, gone.Token), gone.Token)).Keys); }
+        try { node.Show((await AskAsync(there => there.Level(node.Path, gone.Token), gone.Token)).Keys); }
         catch (OperationCanceledException) { }
         catch (Exception error) when (ConnectedComputerExtensions.IsExpected(error))
         {
@@ -307,13 +307,13 @@ public partial class RegistryPanel : UserControl, IToolPanel
     // ----- Changing.
 
     /// <returns>Whether it was done.</returns>
-    private async Task<bool> ChangeAsync(string key, string what, Action<string?> work, string? then = null, string? value = null)
+    private async Task<bool> ChangeAsync(string key, string what, Action<INative> work, string? then = null, string? value = null)
     {
         if (computer is not { } on || busy) return false;
         Busy = true;
         Ready();
         string? problem = null;
-        try { await AskAsync(server => { work(server); return true; }, gone.Token); }
+        try { await AskAsync(there => { work(there); return true; }, gone.Token); }
         catch (OperationCanceledException) { return false; }
         catch (Exception e) when (ConnectedComputerExtensions.IsExpected(e)) { problem = ConnectedComputerExtensions.Explain(e); }
         finally { Busy = false; }
@@ -326,28 +326,28 @@ public partial class RegistryPanel : UserControl, IToolPanel
     }
 
     internal Task<bool> SetAsync(RegistryValue value) => path is var at && !Named(value.Name) ? Task.FromResult(false)
-        : ChangeAsync("RegistryEdit", $"{at}\\{value.Name} = {RegistryValue.TypeName(value.Type)}: {new RegistryRow(value).Data}", server => RegistryWork.Set(server, at, value), value: value.Name);
+        : ChangeAsync("RegistryEdit", $"{at}\\{value.Name} = {RegistryValue.TypeName(value.Type)}: {new RegistryRow(value).Data}", there => there.Set(at, value), value: value.Name);
     private static bool Named(string name) => name.Length <= 16383 && !name.Contains('\0');
 
     internal Task<bool> RemoveAsync(RegistryValue value)
     {
         var at = path;
         return !Confirm(App.Text("RegistryRemoveValue"), string.Format(App.Text("RegistryRemoveValueAsk"), new RegistryRow(value).Name, at, computer!.Snapshot.ComputerName)) ? Task.FromResult(false)
-            : ChangeAsync("RegistryRemoveValue", $"{at}\\{value.Name} ({new RegistryRow(value).Data})", server => RegistryWork.Remove(server, at, value.Name));
+            : ChangeAsync("RegistryRemoveValue", $"{at}\\{value.Name} ({new RegistryRow(value).Data})", there => there.Remove(at, value.Name));
     }
 
     internal Task<bool> RenameAsync(RegistryValue value, string name)
     {
         var at = path;
         return name == value.Name || name.Length == 0 || !Named(name) ? Task.FromResult(false)
-            : ChangeAsync("FilesRename", $"{at}\\{value.Name} → {name}", server => RegistryWork.Rename(server, at, value, name), value: name);
+            : ChangeAsync("FilesRename", $"{at}\\{value.Name} → {name}", there => there.Rename(at, value, name), value: name);
     }
 
     internal Task<bool> CreateKeyAsync(string name)
     {
         if (!RegistryPath.IsKeyName(name)) { State.Text = App.Text("RegistryKeyNameInvalid"); return Task.FromResult(false); }
         var made = RegistryPath.Join(path, name);
-        return ChangeAsync("RegistryNewKey", made, server => RegistryWork.CreateKey(server, made), made);
+        return ChangeAsync("RegistryNewKey", made, there => there.CreateKey(made), made);
     }
 
     internal Task<bool> RemoveKeyAsync()
@@ -355,7 +355,7 @@ public partial class RegistryPanel : UserControl, IToolPanel
         var at = path;
         if (RegistryPath.IsVital(at)) { State.Text = string.Format(App.Text("RegistryVital"), at); return Task.FromResult(false); }
         return !Confirm(App.Text("RegistryRemoveKey"), string.Format(App.Text("RegistryRemoveKeyAsk"), at, computer!.Snapshot.ComputerName)) ? Task.FromResult(false)
-            : ChangeAsync("RegistryRemoveKey", at, server => RegistryWork.RemoveKey(server, at), RegistryPath.Parent(at));
+            : ChangeAsync("RegistryRemoveKey", at, there => there.RemoveKey(at), RegistryPath.Parent(at));
     }
 
     /// <summary>Saves the key and everything below it as a .reg file on this computer.</summary>
@@ -367,10 +367,11 @@ public partial class RegistryPanel : UserControl, IToolPanel
         var at = path;
         string outcome;
         var done = false;
-        var progress = new Progress<int>(count => { if (busy) State.Text = string.Format(App.Text("RegistryExporting"), count); });
+        IProgress<int> progress = new Progress<int>(count => { if (busy) State.Text = string.Format(App.Text("RegistryExporting"), count); });
         try
         {
-            var (keys, closed) = await AskAsync(server => RegistryWork.Branch(server, at, progress, gone.Token), gone.Token);
+            var keys = new List<RegistryKeyContent>();
+            var closed = await AskAsync(there => there.Branch(at, key => { keys.Add(key); if (keys.Count % 50 == 0) progress.Report(keys.Count); }, gone.Token), gone.Token);
             // Registry Editor writes and reads these files in UTF-16.
             await File.WriteAllTextAsync(file, RegistryPath.Export(keys), Encoding.Unicode, gone.Token);
             outcome = string.Format(App.Text(closed > 0 ? "RegistryExportedPart" : "RegistryExported"), keys.Count, file, closed);
@@ -415,9 +416,9 @@ public partial class RegistryPanel : UserControl, IToolPanel
         var end = "RegistryFound";
         try
         {
-            await AskAsync(server =>
+            await AskAsync(there =>
             {
-                RegistryWork.Find(server, from, text, hit =>
+                there.Find(from, text, hit =>
                 {
                     lock (fresh) fresh.Add(new(hit.Path, hit.Value));
                     if (++count >= MostHits) most.Cancel();

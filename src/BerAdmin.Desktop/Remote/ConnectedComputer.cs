@@ -24,7 +24,7 @@ internal interface IConnectedComputer : IDisposable
     string AccountName { get; }
     /// <summary>PsExec or WinRM; empty for this computer.</summary>
     string Route { get; }
-    /// <summary>This very computer, where everything is done as the user who sits here.</summary>
+    /// <summary>This very computer. Windows' own tools are then opened for itself, see <see cref="OpenAsync(LocalTool, CancellationToken)"/>.</summary>
     bool IsHere => false;
     HealthSnapshot Snapshot { get; }
 
@@ -50,12 +50,11 @@ internal interface IConnectedComputer : IDisposable
     string Share(string place);
 
     /// <summary>Works with files on another thread, as the Windows user of this computer.</summary>
-    /// <param name="work">What it does through the delegate it is given is done as the chosen account.</param>
-    Task<T> FilesAsync<T>(Func<Action<Action>, T> work, CancellationToken cancellation);
+    /// <param name="work">Gets the files of the computer, as the chosen account reaches them.</param>
+    Task<T> FilesAsync<T>(Func<IFiles, T> work, CancellationToken cancellation);
 
     /// <summary>Works through one of Windows' own interfaces that reach another computer, on another thread and as the chosen account.</summary>
-    /// <param name="work">Gets the name under which Windows finds the computer; null for this one.</param>
-    Task<T> NativeAsync<T>(Func<string?, T> work, CancellationToken cancellation);
+    Task<T> NativeAsync<T>(Func<INative, T> work, CancellationToken cancellation);
 
     /// <summary>Opens a command line on the computer, for a window of BerAdmin.</summary>
     Task<ITerminal> TerminalAsync(HandoffKind kind, int columns, int rows, CancellationToken cancellation);
@@ -66,6 +65,10 @@ internal interface IConnectedComputer : IDisposable
     /// <summary>Opens a Windows client or command window for the computer.</summary>
     /// <param name="later">Hears why a command window closed again, or that it is tried once more.</param>
     Task OpenAsync(HandoffKind kind, Action<string> later, CancellationToken cancellation);
+
+    /// <summary>Opens one of Windows' own tools for this computer, as the account. Only for <see cref="IsHere"/>.</summary>
+    /// <exception cref="System.ComponentModel.Win32Exception"/>
+    Task OpenAsync(LocalTool own, CancellationToken cancellation) => throw new NotSupportedException();
 }
 
 internal static class ConnectedComputerExtensions
@@ -119,14 +122,6 @@ internal static class ConnectedComputerExtensions
         return await Task.Run(() => list.Parse(answer.Text), cancellation);
     }
 
-    /// <summary>File work that touches the target only.</summary>
-    public static Task<T> FilesAsync<T>(this IConnectedComputer computer, Func<T> work, CancellationToken cancellation) => computer.FilesAsync(there =>
-    {
-        T result = default!;
-        there(() => result = work());
-        return result;
-    }, cancellation);
-
     /// <summary>Whether a connection, a setting or Windows itself failed, and not BerAdmin.</summary>
     public static bool IsExpected(Exception error) => error is RemoteFailure or InventoryNameException or TimeoutException or FormatException or System.IO.IOException;
 
@@ -137,6 +132,7 @@ internal static class ConnectedComputerExtensions
         InventoryNameException name => App.Text(name.Key),
         TimeoutException => App.Text("RemoteTimeout"),
         FormatException => App.Text("ListUnread"),
+        WireEndedException => App.Text("HereGone"),
         _ => string.Format(App.Text("RemoteFailed"), error.HResult & 0xffff, error.Message)
     };
 }

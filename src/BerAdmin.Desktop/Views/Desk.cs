@@ -10,7 +10,7 @@ namespace BerAdmin.Desktop.Views;
 /// What BerAdmin has open for one computer. A pane opens in the main window, which listens to <see cref="Shown"/>, and stands
 /// in a window of its own once the user takes it out; several of those stay side by side.
 /// </summary>
-/// <param name="target">The connected computer; null for this one.</param>
+/// <param name="target">The connected computer, or this one as a chosen account; null for this one as the user who sits here.</param>
 internal sealed class Desk(IConnectedComputer? target) : IDisposable
 {
     private static readonly List<Pane> all = [];
@@ -51,12 +51,12 @@ internal sealed class Desk(IConnectedComputer? target) : IDisposable
         return open;
     }
 
-    /// <summary>PowerShell or CMD on the target. The one in the main window comes back; those that were taken out are left alone.</summary>
-    public TerminalPane? OpenTerminal(HandoffKind kind) => gone || Target is null ? null
-        : Bring(panes.OfType<TerminalPane>().FirstOrDefault(t => t.Shell == kind && t.Own is null) ?? Add(new TerminalPane(Target, kind)));
+    /// <summary>PowerShell or CMD. The one in the main window comes back; those that were taken out are left alone.</summary>
+    public TerminalPane? OpenTerminal(HandoffKind kind) => gone ? null
+        : Bring(panes.OfType<TerminalPane>().FirstOrDefault(t => t.Shell == kind && t.Own is null) ?? Add(new TerminalPane(Computer, kind)));
 
     /// <summary>The target's desktop.</summary>
-    public RemoteDesktopPane? OpenDesktop() => gone || Target is null ? null
+    public RemoteDesktopPane? OpenDesktop() => gone || Target is null or { IsHere: true } ? null
         : Bring(panes.OfType<RemoteDesktopPane>().FirstOrDefault() ?? Add(new RemoteDesktopPane(Target)));
 
     private T Add<T>(T pane) where T : Pane

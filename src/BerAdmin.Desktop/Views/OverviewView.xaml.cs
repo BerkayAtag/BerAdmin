@@ -35,7 +35,7 @@ public partial class OverviewView : UserControl
     {
         computer = next;
         Note.Visibility = Visibility.Collapsed;
-        Help.SetResourceReference(TextBlock.TextProperty, next is null ? "OverviewHelp" : "OverviewHelpRemote");
+        Help.SetResourceReference(TextBlock.TextProperty, next is null or { IsHere: true } ? "OverviewHelp" : "OverviewHelpRemote");
         if (next is null) { ReadLocal(); return; }
         snapshot = next.Snapshot;
         Render();

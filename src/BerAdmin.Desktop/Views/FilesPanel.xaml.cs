@@ -112,7 +112,7 @@ public partial class FilesPanel : UserControl, IToolPanel
         var share = from.Share(to);
         try
         {
-            var read = await from.FilesAsync(() => FileWork.List(share), run.Token);
+            var read = await from.FilesAsync(there => there.List(share), run.Token);
             if (reading != run) return;
             (place, entries, reading) = (to, read, null);
             Address.Text = place;
@@ -159,9 +159,9 @@ public partial class FilesPanel : UserControl, IToolPanel
 
     // ----- Changing.
 
-    /// <param name="work">Gets the way to act as the chosen account, and says how to describe the result.</param>
+    /// <param name="work">Gets the files of the computer as the chosen account reaches them, and says how to describe the result.</param>
     /// <returns>False when it did not get to its end.</returns>
-    private async Task<bool> WorkAsync(string key, string what, Func<Action<Action>, IProgress<CopyProgress>, CancellationToken, string> work, string? select = null, bool changes = true)
+    private async Task<bool> WorkAsync(string key, string what, Func<IFiles, IProgress<CopyProgress>, CancellationToken, string> work, string? select = null, bool changes = true)
     {
         if (computer is not { } on || working is not null) return false;
         reading?.Cancel();
@@ -233,7 +233,7 @@ public partial class FilesPanel : UserControl, IToolPanel
     {
         if (computer is not { } on || !RemotePath.IsName(name)) return false;
         var path = RemotePath.Join(place, name);
-        return await WorkAsync("FilesCreate", path, (there, _, _) => { there(() => FileWork.Create(on.Share(path))); return App.Text("OutcomeDone"); }, name);
+        return await WorkAsync("FilesCreate", path, (there, _, _) => { there.Create(on.Share(path)); return App.Text("OutcomeDone"); }, name);
     }
 
     internal async Task<bool> RenameAsync(string name, string next)
@@ -241,7 +241,7 @@ public partial class FilesPanel : UserControl, IToolPanel
         if (computer is not { } on || !RemotePath.IsName(next) || name == next) return false;
         string from = RemotePath.Join(place, name), to = RemotePath.Join(place, next);
         if (RemotePath.BelongsToWindows(from)) { State.Text = string.Format(App.Text("FileProtected"), from); return false; }
-        return await WorkAsync("FilesRename", from + " → " + next, (there, _, _) => { there(() => FileWork.Rename(on.Share(from), on.Share(to))); return App.Text("OutcomeDone"); }, next);
+        return await WorkAsync("FilesRename", from + " → " + next, (there, _, _) => { there.Rename(on.Share(from), on.Share(to)); return App.Text("OutcomeDone"); }, next);
     }
 
     internal async Task<bool> DeleteAsync(IReadOnlyList<FileEntry> items)
@@ -252,7 +252,7 @@ public partial class FilesPanel : UserControl, IToolPanel
         if (!Confirm(App.Text("FilesDelete"), string.Format(App.Text("FilesDeleteConfirm"), on.Snapshot.ComputerName, Spell(paths)))) return false;
         return await WorkAsync("FilesDelete", string.Join(", ", paths), (there, _, cancellation) =>
         {
-            there(() => { foreach (var path in paths) FileWork.Delete(on.Share(path), cancellation); });
+            foreach (var path in paths) there.Delete(on.Share(path), cancellation);
             return App.Text("OutcomeDone");
         });
     }

@@ -11,7 +11,6 @@ namespace BerAdmin.Desktop.Views;
 public partial class SessionBar : UserControl
 {
     private Desk? desk;
-    private IConnectedComputer? computer;
     public event Action? CloseRequested;
 
     public SessionBar()
@@ -22,11 +21,12 @@ public partial class SessionBar : UserControl
 
     internal void Attach(Desk next)
     {
-        (desk, computer) = (next, next.Target);
+        desk = next;
         next.Changed += Light;
         Light();
-        Remote.Visibility = computer is null ? Visibility.Collapsed : Visibility.Visible;
-        Close.SetResourceReference(ContentControl.ContentProperty, computer is null ? "SessionLeave" : "SessionDisconnect");
+        // Nobody needs the desktop in front of which they sit.
+        Rdp.Visibility = next.Computer.IsHere ? Visibility.Collapsed : Visibility.Visible;
+        Close.SetResourceReference(ContentControl.ContentProperty, next.Computer.IsHere ? "SessionLeave" : "SessionDisconnect");
         Render();
     }
 
@@ -43,14 +43,9 @@ public partial class SessionBar : UserControl
 
     private void Render()
     {
-        if (computer is null)
-        {
-            Computer.Text = Environment.MachineName;
-            Details.Text = App.Text("SessionLocal");
-            return;
-        }
+        if (desk?.Computer is not { } computer) return;
         Computer.Text = Titles.Name(computer);
-        Details.Text = string.Format(App.Text("SessionDetails"), computer.Endpoint.Address, computer.AccountName, computer.Route);
+        Details.Text = Titles.Details(computer);
     }
 
     private void ShellClick(object sender, RoutedEventArgs e) => desk?.OpenTerminal(Enum.Parse<HandoffKind>(((Button)sender).Name));
@@ -126,6 +121,15 @@ internal static class Titles
         return typed.Split('.')[0].Equals(reported, StringComparison.OrdinalIgnoreCase) || typed == computer.Endpoint.Address.ToString()
             ? reported : reported + "  (" + typed + ")";
     }
+
+    /// <summary>Where it is, as whom BerAdmin works there and which way it takes.</summary>
+    public static string Details(IConnectedComputer computer) => computer switch
+    {
+        // For the user who sits here nothing is missing. An account was chosen to have more.
+        AccountComputer { IsAdministrator: false } => string.Format(App.Text("SessionHereLimited"), computer.AccountName),
+        { IsHere: true } => string.Format(App.Text("SessionHere"), computer.AccountName),
+        _ => string.Format(App.Text("SessionDetails"), computer.Endpoint.Address, computer.AccountName, computer.Route)
+    };
 
     /// <summary>For the session log, which can cover several computers.</summary>
     public static string On(string title, IConnectedComputer? computer) => computer is null ? title

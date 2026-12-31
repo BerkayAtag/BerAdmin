@@ -1,6 +1,6 @@
 // Windows-only checks of the real window: every page renders, the ready commands run,
 // and screenshots are written from the live visual tree.
-// Usage: BerAdmin.UiChecks [screenshot-folder] | acceptance <target> <password-file> | separate <target> <password-file>
+// Usage: BerAdmin.UiChecks [screenshot-folder] | acceptance <target> <password-file> | separate <target> <password-file> | here <what> <password-file>
 using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
@@ -27,12 +27,13 @@ internal static partial class Program
     {
         // The repair commands of the real target take many minutes; nothing else does.
         Watch(TimeSpan.FromMinutes(args is ["acceptance" or "separate", _, _] ? 25 : 6));
-        if (args is ["acceptance" or "separate", _, _])
+        if (args is ["acceptance" or "separate" or "here", _, _])
         {
             try
             {
                 if (args[0] == "acceptance") Acceptance.Run(Check, args[1], args[2]);
-                else Separate.Run(Check, args[1], args[2]);
+                else if (args[0] == "separate") Separate.Run(Check, args[1], args[2]);
+                else OwnComputer.Run(Check, args[1], args[2]);
             }
             catch (Exception e) { failures.Add(e.ToString()); }
             return Report();
@@ -117,6 +118,8 @@ internal static partial class Program
             .Concat(new[] { "System", "Application", "Security", "Setup" }.Select(l => "EventLog_" + l))
             .Concat(new[] { 5, 2, 1722, 2245, 1 }.Select(code => Native.Failure(new System.ComponentModel.Win32Exception(code)).Key))
             .Concat(new[] { 5, 86, 1219, 1311, 1326, 1327, 1330, 1331, 1909, 2 }.Select(code => RemoteComputer.Failure(code, "", "").Key))
+            .Concat(new[] { 5, 86, 1058, 1311, 1326, 1330, 1331, 1385, 1909, 740, 1260 }.Select(code => AccountComputer.Failure(new(code)).Key))
+            .Concat(new[] { "Declined", "Other", "Unreadable", "Gone", "Done" }.Select(n => "Here" + n)).Concat(["StepHereSignIn", "StepHereStart", "StepConsent", "SessionHere", "SessionHereLimited"])
             .Concat(new[] { 5, 2, 32, 112, 183, 53, 1 }.Select(code => RemoteComputer.FileFailure(code, "").Key))
             .Concat(new[] { "Applied", "Skipped", "Denied", "Filtered", "Empty", "Disabled", "LinkDisabled", "Unreadable" }.Select(n => "Gpo" + n))
             .Concat(["PoliciesNone", "PoliciesNoneUser", "PoliciesNoneObjects", "PoliciesNobody", "StateEnabled", "StateDisabled", "ScopeComputer", "AnswerYes", "AnswerNo",
@@ -497,6 +500,62 @@ internal static partial class Program
         Pump(500);
         Check("connecting opens the computer's pages", window.Workspace.IsVisible && window.NavOverview.IsChecked == true && window.Session.IsVisible && window.WorkspaceName.Text == FakeComputer.Name);
         Check("the account is offered again the next time", App.Accounts.Last == "Atölye yönetici");
+        OwnButton(window);
+    }
+
+    /// <summary>The button for the computer in front of the user goes the way of the chosen account too.</summary>
+    private static void OwnButton(MainWindow window)
+    {
+        var target = window.TargetPage;
+        var asked = new List<string>();
+        var answer = new TaskCompletionSource<IConnectedComputer>();
+        target.LocalConnector = (account, step, cancellation) =>
+        {
+            asked.Add(account.Name);
+            step("StepConsent");
+            return answer.Task.WaitAsync(cancellation);
+        };
+        window.Leave();
+        target.Host.Text = "";
+        target.Select("Atölye yönetici");
+        Press(target.Local);
+        Pump(200);
+        Check("this computer is opened with the chosen account", asked is ["Atölye yönetici"] && target.Result.Text == App.Text("StepConsent") && !window.Workspace.IsVisible && target.Cancel.IsVisible);
+        answer.SetException(new RemoteFailure("HereDeclined"));
+        Pump(300);
+        Check("a prompt that was answered with no is explained", target.Result.Text == App.Text("HereDeclined") && target.Local.IsEnabled && !window.Workspace.IsVisible);
+        foreach (var name in new[] { Environment.MachineName, "localhost" })
+        {
+            answer = new();
+            target.Host.Text = name;
+            Press(target.Connect);
+            Pump(200);
+            Check("so is its own name: " + (name == "localhost" ? name : "computer name"), asked.Count == (name == "localhost" ? 3 : 2) && target.Cancel.IsVisible);
+            if (name != "localhost") { Press(target.Cancel); Pump(200); }
+        }
+        var computer = new FakeComputer { IsHere = true, Endpoint = new(FakeComputer.Name, System.Net.IPAddress.Loopback) };
+        answer.SetResult(computer);
+        Pump(500);
+        var session = window.Session;
+        Check("the account has PowerShell, CMD and files here, and no desktop of its own", window.Workspace.IsVisible && window.Desk!.Target == computer && session.PowerShell.IsVisible && session.CommandPrompt.IsVisible && session.Files.IsVisible && !session.Rdp.IsVisible &&
+            session.Details.Text == string.Format(App.Text("SessionHere"), "Atölye yönetici") && (string)session.Close.Content == App.Text("SessionLeave"));
+        var shell = Terminal(window, session.CommandPrompt);
+        Until(() => shell.IsOpen, 5);
+        Check("its command line is the account's", computer.Terminals.Count == 1 && shell.IsLive);
+        shell.Close();
+        window.Navigate(AppPage.Tools);
+        Pump(200);
+        Check("every tool but assistance is offered here", Find<Button>(window.Tools.Tiles).Count() == Toolbox.TargetTools.Count - 1);
+        var services = Tool(window, "Services");
+        Wait(Went(services.Ready));
+        Wait(Went(services.OpenNativeAsync()));
+        Check("Windows' own window opens as the account as well", computer.Tools is ["Services"] && computer.Opened.Count == 0 && services.Bar.Note.Text.EndsWith(App.Text("ClientStarted")) && App.Log.Entries[^1].Title.Contains("Atölye yönetici"));
+        services.Close();
+        var command = Command(window, "IpConfig");
+        Wait(Went(command.Running));
+        Check("ready commands run as the account", computer.Bodies.Contains(Toolbox.Command("IpConfig").TargetBody));
+        window.Leave();
+        target.Host.Text = "";
     }
 
     private static void Remote(MainWindow window, Action<string> shot)
@@ -506,7 +565,7 @@ internal static partial class Program
         Pump(300);
         var session = window.Session;
         Check("the bar names computer, address and account", session.Computer.Text == FakeComputer.Name && session.Details.Text.Contains("10.20.4.27") &&
-            session.Details.Text.Contains("Atölye yönetici") && session.Remote.IsVisible);
+            session.Details.Text.Contains("Atölye yönetici") && session.PowerShell.IsVisible && session.Rdp.IsVisible);
         var stats = Find<TextBlock>(window.Overview.Stats).Select(t => t.Text).ToArray();
         Check("the overview is the remote computer's", window.Overview.Stats.Children.Count == 6 && stats.Contains(FakeComputer.Name) && stats.Contains(@"ATOLYE\ayse.yilmaz") &&
             !stats.Contains(Environment.MachineName) && window.Overview.Disks.Children.Count == 4 && window.Overview.Findings.Children.Count == 3);
@@ -1064,12 +1123,21 @@ internal static partial class Program
     /// <summary>The same pages for the computer in front of the user.</summary>
     private static void Local(MainWindow window)
     {
+        // Without an account it is the user who sits here.
+        window.TargetPage.Select("");
         Press(window.TargetPage.Local);
         Pump(500);
-        Check("local overview", window.Overview.Stats.Children.Count == 6 && Find<TextBlock>(window.Overview.Stats).Any(t => t.Text == Environment.MachineName) && !window.Session.Remote.IsVisible);
+        Check("this computer opens at once for the user who sits here", window.Workspace.IsVisible && window.Desk is { Target: null, Computer: LocalComputer } && window.Session.Details.Text.EndsWith(Environment.UserDomainName + @"\" + Environment.UserName));
+        Check("local overview", window.Overview.Stats.Children.Count == 6 && Find<TextBlock>(window.Overview.Stats).Any(t => t.Text == Environment.MachineName) && window.Session.PowerShell.IsVisible && !window.Session.Rdp.IsVisible);
+        var shell = Terminal(window, window.Session.CommandPrompt);
+        Until(() => shell.IsOpen, 40);
+        Type(shell.View, "echo here-%USERNAME%");
+        Until(() => shell.View.Screen.Text().Contains("here-" + Environment.UserName, StringComparison.OrdinalIgnoreCase), 20);
+        Check("CMD of this computer works in the app", shell.IsLive && shell.View.Screen.Text().Contains("here-" + Environment.UserName, StringComparison.OrdinalIgnoreCase));
+        shell.Close();
         window.Navigate(AppPage.Tools);
         Pump(200);
-        Check("all local tools listed", Find<Button>(window.Tools.Tiles).Count() == Toolbox.Tools.Count);
+        Check("all local tools listed", Find<Button>(window.Tools.Tiles).Count() == Toolbox.Tools.Count + 1 && Named(window.Tools.Tiles, "Open_Files").IsVisible);
         var services = Tool(window, "Services");
         Wait(Went(services.Ready));
         var list = (ListPanel)services.Current!;

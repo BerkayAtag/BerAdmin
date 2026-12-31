@@ -57,6 +57,39 @@ internal static class Native
     private static extern int NetUserSetInfo(string? server, string user, int level, ref IntPtr info, out int problem);
 }
 
+/// <summary>What Windows' own interfaces do on a computer as one account: its registry and the passwords of its users.</summary>
+internal interface INative
+{
+    RegistryLevel Level(string path, CancellationToken cancellation);
+    bool Exists(string path);
+    void Set(string path, RegistryValue value);
+    void Remove(string path, string name);
+    void Rename(string path, RegistryValue value, string name);
+    void CreateKey(string path);
+    void RemoveKey(string path);
+    /// <summary>Hands over a key and everything below it, one key after the other.</summary>
+    /// <returns>How many keys the account may not read.</returns>
+    int Branch(string path, Action<RegistryKeyContent> found, CancellationToken cancellation);
+    void Find(string path, string text, Action<RegistryHit> found, IProgress<string>? progress, CancellationToken cancellation);
+    void SetPassword(string user, string secret);
+}
+
+/// <summary>This program asks itself, as the account under which it is called.</summary>
+/// <param name="server">The name under which Windows finds the computer; null for this one.</param>
+internal sealed class OwnNative(string? server) : INative
+{
+    public RegistryLevel Level(string path, CancellationToken cancellation) => RegistryWork.Level(server, path, cancellation);
+    public bool Exists(string path) => RegistryWork.Exists(server, path);
+    public void Set(string path, RegistryValue value) => RegistryWork.Set(server, path, value);
+    public void Remove(string path, string name) => RegistryWork.Remove(server, path, name);
+    public void Rename(string path, RegistryValue value, string name) => RegistryWork.Rename(server, path, value, name);
+    public void CreateKey(string path) => RegistryWork.CreateKey(server, path);
+    public void RemoveKey(string path) => RegistryWork.RemoveKey(server, path);
+    public int Branch(string path, Action<RegistryKeyContent> found, CancellationToken cancellation) => RegistryWork.Branch(server, path, found, cancellation);
+    public void Find(string path, string text, Action<RegistryHit> found, IProgress<string>? progress, CancellationToken cancellation) => RegistryWork.Find(server, path, text, found, progress, cancellation);
+    public void SetPassword(string user, string secret) => Native.SetPassword(server, user, secret);
+}
+
 /// <param name="Keys">The names of the keys below.</param>
 internal sealed record RegistryLevel(string[] Keys, RegistryValue[] Values);
 
@@ -124,22 +157,20 @@ internal static class RegistryWork
     }
 
     /// <summary>A key and everything below it, for a file. What the account may not read is left out and counted.</summary>
-    public static (List<RegistryKeyContent> Keys, int Closed) Branch(string? server, string path, IProgress<int>? progress, CancellationToken cancellation)
+    public static int Branch(string? server, string path, Action<RegistryKeyContent> found, CancellationToken cancellation)
     {
-        List<RegistryKeyContent> found = [];
         var closed = 0;
         using var root = Open(server, path, Read);
         void Take(SafeRegistryHandle key, string at)
         {
             cancellation.ThrowIfCancellationRequested();
-            found.Add(new(at, Values(key, cancellation)));
-            if (found.Count % 50 == 0) progress?.Report(found.Count);
+            found(new(at, Values(key, cancellation)));
             foreach (var name in Keys(key, cancellation))
                 if (RegOpenKeyEx(key, name, 0, Read | SixtyFour, out var below) == 0) using (below) Take(below, RegistryPath.Join(at, name));
                 else closed++;
         }
         Take(root, path);
-        return (found, closed);
+        return closed;
     }
 
     /// <summary>Looks through the names of keys and values and through what the values hold, below one key.</summary>

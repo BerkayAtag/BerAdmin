@@ -20,11 +20,15 @@ public partial class TargetView : UserControl
     private Desk? tests;
 
     internal event Action<IConnectedComputer>? Connected;
+    /// <summary>This computer as the user who sits here.</summary>
     public event Action? LocalRequested;
     public event Action? AccountRequested;
 
     /// <summary>Replaced by the checks, which have no computer to connect to.</summary>
     internal Func<string, AdminAccount?, Action<string>, CancellationToken, Task<IConnectedComputer>> Connector { get; set; }
+
+    /// <summary>The same for this computer with a chosen account.</summary>
+    internal Func<AdminAccount, Action<string>, CancellationToken, Task<IConnectedComputer>> LocalConnector { get; set; }
 
     /// <summary>Asked before another connection takes the place of the one that is open.</summary>
     internal Func<bool> MayLeave { get; set; } = () => true;
@@ -34,6 +38,8 @@ public partial class TargetView : UserControl
         InitializeComponent();
         Connector = async (input, account, step, cancellation) => await RemoteComputer.ConnectAsync(input, account, App.Accounts.Password,
             () => PsExecWindow.ObtainAsync(Window.GetWindow(this)), step, cancellation);
+        LocalConnector = async (account, step, cancellation) => await AccountComputer.ConnectAsync(account, App.Accounts.Password,
+            Window.GetWindow(this) is { } window ? new System.Windows.Interop.WindowInteropHelper(window).Handle : IntPtr.Zero, step, cancellation);
         foreach (var command in Toolbox.Commands.Where(c => c.NeedsTarget))
         {
             var button = Ui.Button("Cmd_" + command.Id, async (_, _) => await TestAsync(command));
@@ -115,22 +121,40 @@ public partial class TargetView : UserControl
         Result.Text = text;
         Result.SetResourceReference(TextBlock.ForegroundProperty, bad ? "Bad" : "Text");
         Result.Visibility = Visibility.Visible;
+        // The button for this computer stands further down.
+        Result.BringIntoView();
     }
 
     private async void ConnectClick(object sender, RoutedEventArgs e)
     {
         if (active is not null) return;
-        if (LabAccess.Select(Host.Text) is null) { Show(App.Text("Invalid"), bad: true); return; }
-        if (!MayLeave()) return;
-        var account = (Account.SelectedItem as AccountChoice)?.Account;
         var typed = Host.Text.Trim();
+        if (LabAccess.IsThisComputer(typed)) { await OpenHereAsync(); return; }
+        if (LabAccess.Select(typed) is null) { Show(App.Text("Invalid"), bad: true); return; }
+        if (!MayLeave()) return;
+        await OpenAsync(typed, Chosen, (step, cancellation) => Connector(typed, Chosen, step, cancellation));
+    }
+
+    private AdminAccount? Chosen => (Account.SelectedItem as AccountChoice)?.Account;
+
+    /// <summary>This computer. Windows ignores an account on the way from a computer to itself, so the account works here directly.</summary>
+    private async Task OpenHereAsync()
+    {
+        if (active is not null) return;
+        if (Chosen is not { } account) { LocalRequested?.Invoke(); return; }
+        if (!MayLeave()) return;
+        await OpenAsync(Environment.MachineName, account, (step, cancellation) => LocalConnector(account, step, cancellation));
+    }
+
+    private async Task OpenAsync(string typed, AdminAccount? account, Func<Action<string>, CancellationToken, Task<IConnectedComputer>> connect)
+    {
         using var run = new CancellationTokenSource();
         active = run;
         UpdateButtons();
         IConnectedComputer? computer = null;
         try
         {
-            computer = await Connector(typed, account, step => Dispatcher.Invoke(() => Show(App.Text(step))), run.Token);
+            computer = await connect(step => Dispatcher.Invoke(() => Show(App.Text(step))), run.Token);
             run.Token.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested)
@@ -151,7 +175,7 @@ public partial class TargetView : UserControl
             UpdateButtons();
         }
         if (computer is null) { await LookForToolAsync(); return; }
-        Show(string.Format(App.Text("ConnectDone"), computer.Snapshot.ComputerName));
+        Show(computer.IsHere ? string.Format(App.Text("HereDone"), computer.AccountName) : string.Format(App.Text("ConnectDone"), computer.Snapshot.ComputerName));
         App.Log.Add(new(DateTimeOffset.Now, Titles.On(App.Text("NavTarget"), computer), typed, Result.Text, ""));
         try { App.Accounts.Remember(account?.Name ?? ""); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* Only the preselection of next time. */ }
@@ -190,6 +214,6 @@ public partial class TargetView : UserControl
     internal CommandPane? Test => tests?.Commands.LastOrDefault();
 
     private void CancelClick(object sender, RoutedEventArgs e) => active?.Cancel();
-    private void LocalClick(object sender, RoutedEventArgs e) => LocalRequested?.Invoke();
+    private async void LocalClick(object sender, RoutedEventArgs e) => await OpenHereAsync();
     private void AddAccountClick(object sender, RoutedEventArgs e) => AccountRequested?.Invoke();
 }
