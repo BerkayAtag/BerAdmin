@@ -4,7 +4,7 @@
 
 ### [⬇ BerAdmin'i indir (Windows 11, x64)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe)
 
-[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.7.0.md)
+[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.8.0.md)
 
 ![Uzak bilgisayar](docs/images/uzak-bilgisayar.png)
 
@@ -25,7 +25,7 @@
 1. Windows'ta her gün kullandığınız hesapla oturum açın ve BerAdmin'i normal şekilde başlatın. "Farklı kullanıcı olarak çalıştır" gerekmez.
 2. **Yetkili hesaplar** sayfasında yönetici hesabınızı bir kez tanımlayın: ona vereceğiniz ad, etki alanı, kullanıcı adı ve şifre. İstediğiniz kadar hesap ekleyebilirsiniz.
 3. **Uzak bilgisayar** sayfasında bilgisayarın kısa adını (`PC-0142`), tam adını (`pc-0142.kurum.local`) veya özel IP adresini yazın, hesabı adıyla seçin ve **Bağlan**'a basın.
-4. O bilgisayarın sayfaları açılır: **Genel bakış**, **Windows araçları**, **Hazır komutlar**; üstteki çubukta **PowerShell**, **CMD**, **Dosyalar** ve **Uzak Masaüstü**. Hepsi uzak bilgisayarda, seçtiğiniz hesapla çalışır.
+4. O bilgisayarın sayfaları açılır: **Genel bakış**, **Windows araçları**, **Hazır komutlar**; üstteki çubukta **PowerShell**, **ISE** (betik ekranı), **CMD**, **Dosyalar** ve **Uzak Masaüstü**. Hepsi uzak bilgisayarda, seçtiğiniz hesapla çalışır.
 5. Her şey aynı pencerede açılır, **Geri** düğmesi önceki sayfaya döndürür. Açılan ekranın sağ üstündeki kare simge (**Ayrı pencereye al**) onu kendi penceresine taşır; böylece birkaçını yan yana kullanabilirsiniz.
 
 Önünüzdeki bilgisayar için hesabı seçip aynı sayfadaki **Bu bilgisayarda çalış** düğmesine basın. PowerShell, CMD, Dosyalar ve bütün araçlar bu bilgisayarda da seçtiğiniz hesapla çalışır. Yönetici hesabında Windows bir kez izin penceresi açar; **Evet**'i seçin. PsExec gerekmez. [Ayrıntılar](docs/Oturum-ve-gecis.md#bu-bilgisayarda-çalışma)
@@ -64,7 +64,8 @@ PsExec, çalıştığı sürece hedefte `PSEXESVC` adlı geçici bir hizmet çal
 |---|---|
 | Uzak bilgisayar | Bilgisayar ve hesap seçimi; bağlanmadan önce kullanabileceğiniz ping, rota, DNS ve port testleri |
 | Genel bakış | Bağlı bilgisayarın Windows sürümü, oturumu açık kullanıcısı, çalışma süresi, belleği, diskleri, modeli ve seri numarası; dikkat isteyenler ve 9 sık sorun akışı |
-| Windows araçları | 20 araç, sayfanın içinde veya ayrı pencerede: **Bilgisayar Yönetimi**, **Hizmetler**, **Olay Görüntüleyicisi**, **Kayıt Defteri**, **Yerel kullanıcılar ve gruplar**, **Dosyalar**, grafikli **Kaynak İzleyicisi**, **Grup İlkesi** ve ötekiler. Hizmetleri, görevleri, kullanıcıları ve kayıt defterini buradan değiştirebilirsiniz. Listede bir satıra çift tıklayınca bütün değerleri seçilip kopyalanabilen bir tablo açılır. |
+| Windows araçları | 21 araç, sayfanın içinde veya ayrı pencerede: **Bilgisayar Yönetimi**, **Hizmetler**, **Olay Görüntüleyicisi**, **Kayıt Defteri**, **Yerel kullanıcılar ve gruplar**, **Dosyalar**, grafikli **Kaynak İzleyicisi**, **Grup İlkesi** ve ötekiler. Hizmetleri, görevleri, kullanıcıları ve kayıt defterini buradan değiştirebilirsiniz. Listede bir satıra çift tıklayınca bütün değerleri seçilip kopyalanabilen bir tablo açılır. |
+| PowerShell ISE | Betik ekranı: renkli düzenleyicide yazın, `.ps1` açın, kaydedin; **F5** ile bağlı bilgisayarda, seçtiğiniz hesapla çalıştırın. Çıktı, betik çalışırken renkleriyle gelir. [Ayrıntılar](docs/Oturum-ve-gecis.md#powershell-betikleri-ise) |
 | Hazır komutlar | Ağ, sistem, disk, kimlik ve GPO, onarım, güvenlik, SCCM / Intune için 62 komut: Chkdsk ile tarama ve onarım, disk sağlığı, mavi ekran kayıtları, güncelleme sıfırlama, SFC, DISM ve ötekiler. Çıktı listenin yanında görünür. |
 | Yetkili hesaplar | Şifreli saklanan, adını sizin verdiğiniz yönetici hesapları |
 | Oturum kaydı | Çalıştırılanların destek kaydına eklenebilecek metin raporu |
@@ -80,6 +81,8 @@ Dil ve açık/koyu tema, kenar çubuğunun altındaki iki düğmeyle değişir.
 | ![Uzak bilgisayarın hizmetleri ve düğmeleri](docs/images/hizmetler.png) | ![Uzak bilgisayarın olay günlükleri](docs/images/olaylar.png) |
 | **PowerShell** | **Hazır komut** |
 | ![Uzak bilgisayara bağlı PowerShell](docs/images/powershell.png) | ![Uzak bilgisayarda çalışan komut ve çıktısı](docs/images/hazir-komut.png) |
+| **PowerShell ISE** | **PowerShell ISE, koyu tema** |
+| ![Uzak bilgisayarda çalışan betik ve çıktısı](docs/images/powershell-ise.png) | ![Betik ekranı koyu temada](docs/images/powershell-ise-koyu.png) |
 | **Hazır komutlar** | **Yetkili hesaplar** |
 | ![Hazır komutlar](docs/images/hazir-komutlar.png) | ![Yetkili hesaplar](docs/images/yetkili-hesaplar.png) |
 | **Dosyalar** | **Kaynak İzleyicisi** |
@@ -93,12 +96,12 @@ Dil ve açık/koyu tema, kenar çubuğunun altındaki iki düğmeyle değişir.
 
 - **BerAdmin'in kendisi yalnız sabit komut çalıştırır.** [Katalogdaki](src/BerAdmin.Core/Toolbox.cs) komutlar System32 içindeki tam yoluyla çalışır; içlerine yalnız doğrulanmış hedef adı veya adresi yazılır.
 - **Hangi bilgisayarda olduğunuz hep görünür.** Sayfaların ve ayrı pencerelerin üstünde bilgisayarın adı, adresi ve hesap yazar. Ayar değiştiren her komut ve bir şeyi durduran, silen veya kapatan her düğme hangi bilgisayarda çalışacağını yazarak sorar.
-- **Serbest komut yalnız PowerShell ve CMD ekranındadır.** Bu ekranlar hedefe bağlıdır; yazdıklarınız hedefe iletilir, kaydedilmez. Oturum bitince ekran da kapanır; komutunuz yanlışlıkla kendi bilgisayarınızda çalışmaz.
+- **Serbest komut yalnız PowerShell, CMD ve betik (ISE) ekranındadır.** Bu ekranlar hedefe bağlıdır; yazdıklarınız hedefe iletilir, kaydedilmez. Oturum bitince ekran da kapanır; komutunuz yanlışlıkla kendi bilgisayarınızda çalışmaz. Oturum kaydına betiğin adı ve çıktısı girer, metni girmez.
 - **Şifreler şifreli saklanır** ve yalnız Windows'un oturum açma işlevlerine verilir; PsExec'in veya başka bir programın komut satırına yazılmaz. Yerel bir kullanıcıya verdiğiniz yeni parola da doğrudan Windows'a iletilir, oturum kaydına yazılmaz.
 - **Uzak işlemler özel ağla sınırlıdır.** Girilen ad tek bir özel adrese çözülmezse bağlanılmaz. Ad sonradan başka bir adrese dönerse yeni komut çalışmaz.
 - **PsExec yalnız Microsoft imzasıyla çalışır.** Dosya her bağlantıdan önce denetlenir; değiştirilmiş veya başka bir program çalıştırılmaz.
 - **Dosyalarda silme ve üzerine yazma sorulur.** `Windows`, `Program Files`, `Users` gibi klasörlerin kendisi silinmez ve yeniden adlandırılmaz. Bir belgeyi açınca salt okunur bir kopyası açılır; programlar çalıştırılmaz.
-- **Hedefte dosya bırakmaz.** Yanıt için `Windows\Temp` klasörüne yazılan dosya okunduktan sonra silinir. Durdurduğunuz komut hedefte de sonlandırılır.
+- **Hedefte dosya bırakmaz.** Yanıt için `Windows\Temp` klasörüne yazılan dosya okunduktan sonra silinir. Betiğiniz de oraya yazılır ve çalışmaya başlamadan önce silinir. Durdurduğunuz komut hedefte de sonlandırılır.
 - **Uzak Kayıt Defteri hizmeti istenince başlar.** Kayıt Defteri'ni açtığınızda hedefte bu Windows hizmeti (Remote Registry) başlatılır; başlangıç türü eskisi gibi kalır. Hizmet, Windows onu durdurana veya hedef yeniden başlatılana kadar çalışır.
 - **İşlemlerde gerekirse hedefin SYSTEM hesabı kullanılır.** Seçtiğiniz yönetici hesabının başka kullanıcıların işlemlerine erişme hakkı kaldırılmışsa BerAdmin işlem listesini okumak ve seçtiğiniz işlemi sonlandırmak için PsExec'in `-s` seçeneğini kullanır ve bunu sayfada yazar. Bilgisayarın kendi Kerberos biletlerini gösteren ve temizleyen iki hazır komut da hesap yetmezse aynı yolu kullanır. Bu bilgisayarda aynı iş, Windows'un görev zamanlayıcısında bir kez çalışıp silinen bir görevle yapılır. Başka hiçbir işlev SYSTEM ile çalışmaz.
 - **Bu bilgisayarda da yetkiyi Windows verir.** Seçtiğiniz hesabın yönetici yetkisi yalnız Windows'un kendi izin penceresinden (UAC) alınır; pencere atlanmaz. O hesapla çalışan gizli parça yalnız sizin açtığınız BerAdmin'le konuşur ve onunla birlikte kapanır.
@@ -107,7 +110,7 @@ Dil ve açık/koyu tema, kenar çubuğunun altındaki iki düğmeyle değişir.
 
 ## Bu sürümün sınırları
 
-Aynı anda tek hedefe bağlanır; ayrı pencereye aldığınız PowerShell, CMD ve Uzak Masaüstü siz kapatana kadar eski hedefte açık kalır. BerAdmin destek işlerinde en çok gerekenleri yapar, Windows'un konsollarının yaptığı her şeyi değil: program kaldırmaz, kullanıcı oluşturmaz veya silmez, disk bölümlemez, GPO düzenlemez. Windows'un başka bilgisayara bağlanabilen bir konsolu varsa araçta **Windows'un kendi penceresinde aç** düğmesi bulunur. Uzaktan Yardım yalnız Windows'un kendi penceresinde açılır. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.7.0.md) yazar.
+Aynı anda tek hedefe bağlanır; ayrı pencereye aldığınız PowerShell, CMD ve Uzak Masaüstü siz kapatana kadar eski hedefte açık kalır. BerAdmin destek işlerinde en çok gerekenleri yapar, Windows'un konsollarının yaptığı her şeyi değil: program kaldırmaz, kullanıcı oluşturmaz veya silmez, disk bölümlemez, GPO düzenlemez. Windows'un başka bilgisayara bağlanabilen bir konsolu varsa araçta **Windows'un kendi penceresinde aç** düğmesi bulunur. Uzaktan Yardım yalnız Windows'un kendi penceresinde açılır. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.8.0.md) yazar.
 
 ## Geliştirme
 
@@ -120,4 +123,4 @@ GitHub Actions her değişiklikte derlemeyi, testleri ve kurulum paketini Window
 
 ## Lisans
 
-BerAdmin [MIT lisansıyla](LICENSE) dağıtılır. Paketle gelen .NET çalışma zamanının lisansları kurulum klasöründeki `licenses` dizinindedir.
+BerAdmin [MIT lisansıyla](LICENSE) dağıtılır. Paketle gelen .NET çalışma zamanının ve [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) düzenleyicisinin lisansları kurulum klasöründeki `licenses` dizinindedir.

@@ -39,7 +39,7 @@ Bağlıyken üstteki çubuk ve ayrılan her pencere bilgisayarı, adresini, hesa
 
 1. Windows, hesabın adını ve şifresini denetler.
 2. Yönetici hesabında Windows'un izin penceresi (UAC) açılır. **Evet**'i seçin. Pencere görünmüyorsa görev çubuğunda yanıp sönen simgeye tıklayın.
-3. Sayfalar açılır. PowerShell, CMD, Dosyalar, Kayıt Defteri, bütün araçlar ve hazır komutlar o hesabın tam yetkisiyle çalışır; siz **Kapat** diyene kadar yeniden sorulmaz.
+3. Sayfalar açılır. PowerShell, betikler, CMD, Dosyalar, Kayıt Defteri, bütün araçlar ve hazır komutlar o hesabın tam yetkisiyle çalışır; siz **Kapat** diyene kadar yeniden sorulmaz.
 
 - Windows'a girdiğiniz hesap değişmez. PowerShell size yasak ama yönetici hesabınıza serbestse burada çalışır; o hesaba da yasaksa açılmaz ve nedeni yazar.
 - Uzak bağlantı kurulmadığı için PsExec, WinRM ve açık bir güvenlik duvarı kapısı gerekmez. Windows'un "İkincil Oturum Açma" (seclogon) hizmeti gerekir.
@@ -91,8 +91,8 @@ Her araç, bulunduğunuz sayfanın yerine açılır. Görünen her şey hedefte,
 
 - **Geri** (veya Alt + Sol ok, farenin geri düğmesi) bir önceki ekrana döndürür. Soldaki sayfa adına yeniden basmak o sayfanın başına götürür.
 - Sağ üstteki kare simge, **Ayrı pencereye al**, ekranı olduğu gibi kendi penceresine taşır; liste yeniden okunmaz, oturum kopmaz. Aynı simge onu geri getirir. Birkaç aracı böyle yan yana kullanabilirsiniz.
-- Geri ile çıkınca biten işler kapanır. Süren bir iş (açık PowerShell, CMD veya Uzak Masaüstü, çalışan komut, dosya kopyalama) arkada devam eder; üstteki çubukta düğmesinin yanında yeşil ışık yanar ve düğme onu geri getirir.
-- Bağlantıyı kesince hepsi kapanır; açık bir oturum varsa önce sorulur. Yalnız ayrı pencereye aldığınız PowerShell, CMD ve Uzak Masaüstü siz kapatana kadar açık kalır.
+- Geri ile çıkınca biten işler kapanır. Süren bir iş (açık PowerShell, CMD veya Uzak Masaüstü, çalışan komut veya betik, dosya kopyalama) arkada devam eder; üstteki çubukta düğmesinin yanında yeşil ışık yanar ve düğme onu geri getirir.
+- Bağlantıyı kesince hepsi kapanır; açık bir oturum veya çalışan bir betik varsa önce sorulur. Yalnız ayrı pencereye aldığınız PowerShell, CMD ve Uzak Masaüstü siz kapatana kadar açık kalır.
 
 | Araç | İçinde ne var |
 |---|---|
@@ -103,6 +103,7 @@ Her araç, bulunduğunuz sayfanın yerine açılır. Görünen her şey hedefte,
 | Kayıt Defteri | Anahtar ağacı ve değerler; ekle, düzenle, sil, bul, `.reg` olarak kaydet. [Ayrıntılar](#kayıt-defteri) |
 | Yerel kullanıcılar ve gruplar | Parola belirle, etkinleştir, devre dışı bırak, kilidini aç; gruba üye ekle ve çıkar |
 | Dosyalar (C$, D$) | Hedefin sürücüleri. [Ayrıntılar](#dosyalar) |
+| PowerShell ISE | Betik yaz, aç, kaydet, çalıştır. [Ayrıntılar](#powershell-betikleri-ise) |
 | Kaynak İzleyicisi | Canlı grafikler. [Ayrıntılar](#kaynak-izleyicisi) |
 | Görev Yöneticisi | İşlemler ve hesapları; işlemi sonlandır |
 | Aygıt Yöneticisi | Aygıtlar ve sürücüleri; etkinleştir, devre dışı bırak, donanımı tara |
@@ -195,6 +196,27 @@ Hedefin ekranı BerAdmin'in içinde, seçtiğiniz hesapla açılır. Görüntüy
 - Buradan hedefin eriştiği ağ paylaşımlarına ulaşamazsınız: PsExec kimliğinizi ikinci bir bilgisayara taşımaz.
 - Seçili metin yokken Ctrl+C çalışan komutu değil oturumu bitirir. Ekranı kendisi yöneten programlar için Uzak Masaüstü'nü kullanın.
 - **Windows'un kendi penceresinde aç** aynı oturumu Windows'un konsolunda açar.
+
+## PowerShell betikleri (ISE)
+
+Üstteki çubukta **ISE**, Windows araçlarında **PowerShell ISE** bir betik ekranı açar. Üstte düzenleyici, altta çıktı vardır; aradaki sınırı sürükleyebilirsiniz. Bu, Windows'un `powershell_ise.exe` programı değil, BerAdmin'in kendi ekranıdır: betik bağlı olduğunuz bilgisayarda, seçtiğiniz hesapla çalışır. Uzak bir hedefte PsExec yolu bu bilgisayarın PowerShell'ini kullanmaz, yasaklı olması önemli değildir.
+
+| Tuş | Ne yapar |
+|---|---|
+| F5 | Bütün betiği çalıştırır. Kaydetmeniz gerekmez. |
+| F8 | Seçili bölümü, seçim yoksa imlecin satırını çalıştırır |
+| Ctrl + Break veya **Durdur** | Betiği ve başlattığı programları hedefte de sonlandırır. O ana kadar yapılanlar geri alınmaz. |
+| Ctrl + N, Ctrl + O, Ctrl + S, Ctrl + Shift + S | Yeni, aç, kaydet, farklı kaydet. Dosyalar bu bilgisayardadır; `.ps1` dosyasını ekrana sürükleyebilirsiniz. |
+
+- **Betik, PowerShell penceresine yazılmış gibi çalışır.** Hedefteki betik dosyası yasağı (execution policy) bu yüzden uygulanmaz; AppLocker, virüs taraması ve PowerShell kayıtları uygulanır. `$PSScriptRoot` ve `$PSCommandPath` boştur.
+- **Her çalıştırma baştan başlar.** Önceki çalıştırmanın değişkenleri ve yüklediği modüller kalmaz. F8 ile çalıştırdığınız bölüm, ihtiyaç duyduğu değişkenleri kendisi tanımlamalıdır.
+- **Soru soramaz.** `Read-Host`, `Get-Credential` ve onay soruları hata verir; değerleri betiğin başında değişken olarak yazın, onaylar için `-Confirm:$false` kullanın. Soru soran işler için **PowerShell** ekranını açın.
+- Süre sınırı yoktur. **Geri** ile çıkınca betik arkada sürer, **ISE** düğmesinin yanında yeşil ışık yanar.
+- Çıktının son 20.000 satırı ekranda kalır. PsExec yolunda 50 MB'tan uzun çıktının gerisi alınmaz; betik çalışmayı sürdürür.
+- Betikten başka bir bilgisayarın paylaşımına ulaşamazsınız: kimliğiniz ikinci bir bilgisayara taşınmaz. Gereken dosyaları önce **Dosyalar** ile gönderin.
+- **Metin siz silene kadar kalır.** Ekranı kapatıp açsanız veya başka bir bilgisayara bağlansanız da aynı betik oradadır; böylece onu sırayla birkaç bilgisayarda çalıştırabilirsiniz. Kendiliğinden diske yazılmaz. BerAdmin'i kapatırken kaydedilmemiş betik varsa sorulur.
+- Açtığınız dosya aynı kodlamayla geri yazılır. Türkçe harf içeren yeni dosya, Windows PowerShell'in doğru okuması için UTF-8 (BOM) olarak kaydedilir.
+- Oturum kaydına betiğin adı ve çıktısı girer. Metni girmez, çünkü içinde parola olabilir.
 
 ## Kurulu uygulamalar
 
