@@ -159,7 +159,7 @@ internal sealed class WindowsClientLauncher(NetworkSignIn? signIn, string? psExe
     /// </summary>
     private async Task WatchAsync(Process process, HandoffKind kind, string name, Action<string> later)
     {
-        for (var again = true; ; again = false)
+        for (var tries = 1; ; tries++)
         {
             var clock = Stopwatch.StartNew();
             int code;
@@ -169,7 +169,7 @@ internal sealed class WindowsClientLauncher(NetworkSignIn? signIn, string? psExe
                 code = process.ExitCode;
             }
             if (gone || code is 0 or Closed || clock.Elapsed > TimeSpan.FromMinutes(1)) return;
-            var pause = psExec is null || !again || clock.Elapsed > TimeSpan.FromSeconds(5) ? 0 : RemoteShell.Pause(code);
+            var pause = psExec is null || clock.Elapsed > TimeSpan.FromSeconds(5) ? 0 : RemoteShell.Pause(code, tries);
             if (pause == 0)
             {
                 later(string.Format(App.Text("ShellEnded"), code, new Win32Exception(code).Message));

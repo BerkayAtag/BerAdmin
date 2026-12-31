@@ -60,7 +60,7 @@ Bağlıyken üstteki çubuk ve ayrılan her pencere bilgisayarı, adresini, hesa
 Hazır komutlar ve listeler PsExec ile hedefte, seçtiğiniz hesabın yetkisiyle çalışır. Çıktı, komut listesinin yanında görünür. Başka bir komut başlatmak öncekini durdurmaz; birden fazla çıktı varsa üstlerindeki kutudan seçersiniz. Sayfadan çıkınca da çalışan komut sürer. BerAdmin önce hedefin `Windows\Temp` klasöründe bir dosya açar, komut çıktısını oraya yazar, BerAdmin çalışırken okuyup gösterir ve sonunda siler. **Durdur** düğmesi, hedefteki komutu ve başlattıklarını da sonlandırır.
 
 - Bazı komutlar uzakta bilgisayarın kendisi için çalışır, çünkü orada sizin oturumunuz yoktur: `gpresult` ve `gpupdate` bilgisayar ilkesini, `klist` bilgisayarın kendi biletlerini kullanır. Bu biletler hedefin SYSTEM hesabına aittir; yönetici hesabınız onlara erişemiyorsa komut PsExec ile SYSTEM olarak yinelenir.
-- Aynı bilgisayara birkaç saniye içinde iki farklı adla (örneğin önce adı, sonra IP'siyle) bağlanırsanız PsExec ilk denemede "The data is invalid" der. BerAdmin 15 saniye sonra kendiliğinden bir kez daha dener.
+- Aynı bilgisayara birkaç saniye içinde iki farklı adla (örneğin önce adı, sonra IP'siyle) bağlanırsanız PsExec ilk denemede "The data is invalid" der. BerAdmin 15 saniye arayla kendiliğinden iki kez daha dener.
 - Defender'ın [PsExec ve WMI kaynaklı işlemleri engelleyen kuralı](https://learn.microsoft.com/defender-endpoint/attack-surface-reduction-rules-reference#block-process-creations-originating-from-psexec-and-wmi-commands) açıksa PsExec çalışmaz. BerAdmin bunu aşmaz, WinRM'i dener.
 - WinRM yolunda hedefi adıyla yazın. Etki alanı dışında Windows, hedefin sizin tarafınızdan `TrustedHosts` listesine eklenmesini ister.
 
@@ -189,7 +189,7 @@ Hedefin ekranı BerAdmin'in içinde, seçtiğiniz hesapla açılır. Görüntüy
 - Oturumu `exit` yazarak bitirin. **Geri** yalnız ekrandan kaldırır, oturum açık kalır; aynı düğme onu geri getirir. Ayrı pencereyi kapatmak oturumu da bitirir.
 - İkinci bir komut satırı için ilkini ayrı pencereye alın ve düğmeye yeniden basın.
 - Oturum bitince yerel bir komut satırına dönülmez; böylece hedef için yazdığınız komut kendi bilgisayarınızda çalışmaz.
-- Oturum kendiliğinden biterse nedeni ekranda yazar ve **Yeniden bağlan** düğmesi görünür. Geçici PsExec hatalarında bir kez daha kendiliğinden dener.
+- Oturum kendiliğinden biterse nedeni ekranda yazar ve **Yeniden bağlan** düğmesi görünür. Geçici PsExec hatalarında kendiliğinden yeniden dener.
 - BerAdmin'i kapatırken açık bir komut satırı veya Uzak Masaüstü varsa önce sorulur.
 - WinRM yolunda PowerShell ekranı Windows PowerShell'in kendi uzak oturumudur. PowerShell bu bilgisayarda yasaksa yerine Windows'un `winrs` programı kullanılır.
 - Buradan hedefin eriştiği ağ paylaşımlarına ulaşamazsınız: PsExec kimliğinizi ikinci bir bilgisayara taşımaz.

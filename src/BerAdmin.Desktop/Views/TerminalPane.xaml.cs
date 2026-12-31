@@ -75,8 +75,7 @@ public partial class TerminalPane : Pane
         view.Accepts = true;
         view.Focus();
         var outcome = "";
-        var retried = false;
-        while (true)
+        for (var tries = 1; ; tries++)
         {
             Say("TerminalOpening", "Warn");
             var clock = Stopwatch.StartNew();
@@ -90,7 +89,7 @@ public partial class TerminalPane : Pane
                 if ((columns, rows) != (view.Screen.Columns, view.Screen.Rows)) opened.Resize(view.Screen.Columns, view.Screen.Rows);
                 opened.Listen(view.Write);
                 Say("", "Good");
-                if (!retried) Record(App.Text("ClientStarted"));
+                if (tries == 1) Record(App.Text("ClientStarted"));
                 code = await opened.Ended;
                 terminal = null;
                 opened.Dispose();
@@ -108,10 +107,9 @@ public partial class TerminalPane : Pane
                 Close();
                 return;
             }
-            var pause = retried || clock.Elapsed > TimeSpan.FromSeconds(8) || computer.Route != "PsExec" ? 0 : RemoteShell.Pause(code);
+            var pause = clock.Elapsed > TimeSpan.FromSeconds(8) || computer.Route != "PsExec" ? 0 : RemoteShell.Pause(code, tries);
             outcome = string.Format(App.Text("ShellEnded"), code, new Win32Exception(code).Message);
             if (pause == 0) break;
-            retried = true;
             Bar.Say(string.Format(App.Text("ShellRetry"), pause), "Warn");
             try { await Task.Delay(TimeSpan.FromSeconds(pause), gone.Token); } catch (OperationCanceledException) { return; }
         }

@@ -199,8 +199,8 @@ internal sealed class RemoteComputer : IConnectedComputer
             var (answer, failure, begun) = await OnceOverPsExecAsync(body, unicode, progress, system, feed, cancellation);
             if (failure is null) return answer;
             // A command that has begun is never run twice.
-            var pause = RemoteShell.Pause(failure.Code);
-            if (begun || pause == 0 || tries == (pause > 5 ? 2 : 5)) throw failure;
+            var pause = RemoteShell.Pause(failure.Code, tries);
+            if (begun || pause == 0) throw failure;
             await Task.Delay(TimeSpan.FromSeconds(pause) + TimeSpan.FromMilliseconds(Random.Shared.Next(700)), cancellation);
         }
     }
