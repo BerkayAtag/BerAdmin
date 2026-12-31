@@ -479,6 +479,14 @@ internal static partial class Acceptance
         check($"a command that was given up at once does not go on over {computer.Route}", Until(60, () => !Ids("PING").Except(before).Any()));
         Console.WriteLine($"  of those given up at once {Ids("PING").Except(before).Count()} running there");
 
+        // What measures in a loop would otherwise go on for as long as it may.
+        if (computer.Route == "WinRM")
+        {
+            before = Ids("wsmprovhost");
+            var follows = Follows(computer);
+            check("the resource monitor over WinRM ends on the target as well", follows && Until(60, () => !Ids("wsmprovhost").Except(before).Any()));
+        }
+
         // PsExec removes its service after each use, which gets in the way of whatever comes next.
         foreach (var pause in new[] { 0, 400, 800, 1200, 1600 })
         {
