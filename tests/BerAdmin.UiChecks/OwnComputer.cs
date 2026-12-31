@@ -82,7 +82,9 @@ internal static class OwnComputer
         {
             check("and says so", !computer.IsAdministrator && !computer.OffersSystem && Titles.Details(computer) == string.Format(App.Text("SessionHereLimited"), "remoteuser"));
             Acceptance.Line(check, computer, HandoffKind.CommandPrompt, "echo %COMPUTERNAME%/%USERNAME%", Machine + "/remoteuser", "CMD as an ordinary account");
-            Scripts.Work(check, computer, Machine + "/remoteuser");
+            // The rules forbid PowerShell to everybody who is no administrator, and that goes for this account too.
+            var (exit, _, failure) = Scripts.Run(computer, "'x'");
+            check($"a script says that this account may not start PowerShell: {failure}", exit is null && failure.Contains("powershell.exe") && failure.Contains(refused.ToString()));
         }) == "connected");
         check("nothing of these stays behind", Gone());
 

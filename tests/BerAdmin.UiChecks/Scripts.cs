@@ -279,7 +279,7 @@ internal static class Scripts
         exit 5
         """";
 
-    private static (int? Exit, List<(ScriptLine Line, double At)> Heard, string Failure) Run(IConnectedComputer computer, string script, CancellationToken cancellation = default, Action<string>? also = null)
+    internal static (int? Exit, List<(ScriptLine Line, double At)> Heard, string Failure) Run(IConnectedComputer computer, string script, CancellationToken cancellation = default, Action<string>? also = null)
     {
         var heard = new List<(ScriptLine, double)>();
         var clock = Stopwatch.StartNew();

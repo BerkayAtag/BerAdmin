@@ -464,7 +464,7 @@
   <s:String x:Key="Tool_Files">Dosyalar</s:String>
   <s:String x:Key="Tool_Files_Desc">C$ ve öteki sürücüler BerAdmin içinde: aç, kopyala, gönder, sil.</s:String>
   <s:String x:Key="Tool_PowerShellIse">PowerShell ISE</s:String>
-  <s:String x:Key="Tool_PowerShellIse_Desc">Betik yaz, aç, kaydet ve seçtiğiniz hesapla çalıştır.</s:String>
+  <s:String x:Key="Tool_PowerShellIse_Desc">Betik yazın, açın, kaydedin; seçtiğiniz hesapla çalıştırın.</s:String>
   <s:String x:Key="Tool_ComputerPolicies">Bilgisayar ilkeleri</s:String>
   <s:String x:Key="Tool_UserPolicies">Kullanıcı ilkeleri</s:String>
   <s:String x:Key="Tool_PolicyObjects">Grup ilkesi nesneleri (GPO)</s:String>
