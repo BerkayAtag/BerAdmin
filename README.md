@@ -4,7 +4,7 @@
 
 ### [⬇ BerAdmin'i indir (Windows 11, x64)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-Setup.exe)
 
-[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.8.0.md)
+[Kurulumsuz paket (ZIP)](https://github.com/BerkayAtag/BerAdmin/releases/latest/download/BerAdmin-portable-x64.zip) · [Tanıtım sayfası](docs/TANITIM.md) · [Tüm sürümler](https://github.com/BerkayAtag/BerAdmin/releases) · [Neler doğrulandı](docs/1.8.1.md)
 
 ![Uzak bilgisayar](docs/images/uzak-bilgisayar.png)
 
@@ -110,7 +110,7 @@ Dil ve açık/koyu tema, kenar çubuğunun altındaki iki düğmeyle değişir.
 
 ## Bu sürümün sınırları
 
-Aynı anda tek hedefe bağlanır; ayrı pencereye aldığınız PowerShell, CMD ve Uzak Masaüstü siz kapatana kadar eski hedefte açık kalır. BerAdmin destek işlerinde en çok gerekenleri yapar, Windows'un konsollarının yaptığı her şeyi değil: program kaldırmaz, kullanıcı oluşturmaz veya silmez, disk bölümlemez, GPO düzenlemez. Windows'un başka bilgisayara bağlanabilen bir konsolu varsa araçta **Windows'un kendi penceresinde aç** düğmesi bulunur. Uzaktan Yardım yalnız Windows'un kendi penceresinde açılır. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.8.0.md) yazar.
+Aynı anda tek hedefe bağlanır; ayrı pencereye aldığınız PowerShell, CMD ve Uzak Masaüstü siz kapatana kadar eski hedefte açık kalır. BerAdmin destek işlerinde en çok gerekenleri yapar, Windows'un konsollarının yaptığı her şeyi değil: program kaldırmaz, kullanıcı oluşturmaz veya silmez, disk bölümlemez, GPO düzenlemez. Windows'un başka bilgisayara bağlanabilen bir konsolu varsa araçta **Windows'un kendi penceresinde aç** düğmesi bulunur. Uzaktan Yardım yalnız Windows'un kendi penceresinde açılır. Toplu dağıtım veya otomatik onarım yoktur. Hangi işlevlerin nerede denendiği ve hangilerinin gerçek bir etki alanında denenmediği [sürüm notlarında](docs/1.8.1.md) yazar.
 
 ## Geliştirme
 

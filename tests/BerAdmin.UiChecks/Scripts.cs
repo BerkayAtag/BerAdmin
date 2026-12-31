@@ -371,5 +371,11 @@ internal static class Scripts
         var left = Process.GetProcessesByName("PING").Length;
         Program.Until(() => run.IsCompleted, 10);
         check($"BerAdmin ends its scripts before it is gone ({all}, {left})", begun && all > 0 && left == all - 1 && run.IsCanceled);
+
+        // Over WinRM the one that was given up is over at once, and another one ends it on the target.
+        var ended = false;
+        _ = Unfinished.Run(async () => { await Task.Delay(200); _ = Unfinished.Run(async () => { await Task.Delay(700); return ended = true; }); return true; });
+        Unfinished.Wait();
+        check("BerAdmin waits for what ends a command as well", ended);
     }
 }

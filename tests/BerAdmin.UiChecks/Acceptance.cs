@@ -448,17 +448,36 @@ internal static partial class Acceptance
         var run = Run(computer, "Write-Output 'started'; & ([Environment]::SystemDirectory + '\\ping.exe') -n 600 127.0.0.1", new Now(text => seen = text), stop.Token);
         var live = Until(40, () => seen.Contains("started") && seen.Contains("127.0.0.1"));
         var running = Ids("PING").Except(before).Count();
-        Console.WriteLine($"  live output after {clock.Elapsed.TotalSeconds:N1} s: {Head(seen)}; {running} running");
-        check("output arrives while the command runs", live && running == 1 && !run.IsCompleted);
+        Console.WriteLine($"  live output over {computer.Route} after {clock.Elapsed.TotalSeconds:N1} s: {Head(seen)}; {running} running");
+        check($"output arrives over {computer.Route} while the command runs", live && running == 1 && !run.IsCompleted);
         clock.Restart();
         stop.Cancel();
         var canceled = false;
         try { Wait(run); } catch (OperationCanceledException) { canceled = true; }
-        check("giving up returns at once", canceled && clock.Elapsed.TotalSeconds < 5);
-        check("the command ends on the target and leaves nothing", Until(60, () => !Ids("PING").Except(before).Any() && AnswerFiles().Length == 0));
-        Console.WriteLine($"  ended there after {clock.Elapsed.TotalSeconds:N1} s");
+        check($"giving up over {computer.Route} returns at once", canceled && clock.Elapsed.TotalSeconds < 5);
+        check($"the command given up over {computer.Route} ends on the target and leaves nothing", Until(60, () => !Ids("PING").Except(before).Any() && AnswerFiles().Length == 0));
+        Console.WriteLine($"  after {clock.Elapsed.TotalSeconds:N1} s {Ids("PING").Except(before).Count()} running there");
 
-        // PsExec removes its service about now, which gets in the way of whatever comes next.
+        // Given up while it may still be on its way: then it must not begin after all, or not go on.
+        before = Ids("PING");
+        foreach (var wait in new[] { 100, 900, 1700 })
+        {
+            using var early = new CancellationTokenSource(wait);
+            try { Wait(Run(computer, "& ([Environment]::SystemDirectory + '\\ping.exe') -n 600 127.0.0.1", cancellation: early.Token)); } catch (OperationCanceledException) { }
+        }
+        Thread.Sleep(12_000);
+        check($"a command that was given up at once does not go on over {computer.Route}", Until(60, () => !Ids("PING").Except(before).Any()));
+        Console.WriteLine($"  of those given up at once {Ids("PING").Except(before).Count()} running there");
+
+        // What measures in a loop would otherwise go on for as long as it may.
+        if (computer.Route == "WinRM")
+        {
+            before = Ids("wsmprovhost");
+            var follows = Follows(computer);
+            check("the resource monitor over WinRM ends on the target as well", follows && Until(60, () => !Ids("wsmprovhost").Except(before).Any()));
+        }
+
+        // PsExec removes its service after each use, which gets in the way of whatever comes next.
         foreach (var pause in new[] { 0, 400, 800, 1200, 1600 })
         {
             using var again = new CancellationTokenSource();
@@ -472,7 +491,7 @@ internal static partial class Acceptance
             try { next = Wait(Run(computer, "Write-Output 'here'")).Text; }
             catch (Exception e) when (e is RemoteFailure or TimeoutException) { next = ConnectedComputerExtensions.Explain(e); }
             Console.WriteLine($"  next command: {next}, {clock.Elapsed.TotalSeconds:N1} s");
-            check($"the next command works {pause} ms after one was given up", next == "here");
+            check($"the next command over {computer.Route} works {pause} ms after one was given up", next == "here");
         }
     }
 
@@ -737,6 +756,7 @@ internal static partial class Acceptance
                         check($"list {list.Id} over {port}", rows > 0 || rows == 0 && Program.MayBeEmpty(list));
                     }
                     check($"the resource monitor over {port}", Follows(computer));
+                    if (signedIn) GivenUp(computer);
                     Scripts.Work(check, computer, Environment.MachineName + "/" + Environment.UserName);
                     foreach (var id in new[] { "IpConfig", "WhoAmI", "Users", "GpResult", "Klist" })
                     {

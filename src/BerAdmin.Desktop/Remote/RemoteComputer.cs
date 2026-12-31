@@ -182,7 +182,7 @@ internal sealed class RemoteComputer : IConnectedComputer
         {
             await TargetResolver.VerifyAsync(Endpoint, limit.Token);
             Task<RemoteAnswer> Go() => psExec is not null ? OverPsExecAsync(order, feed, limit.Token) : OverWinRmAsync(order, feed, limit.Token);
-            return await (order.Script is null ? Task.Run(Go, limit.Token) : Unfinished.Run(Go));
+            return await Unfinished.Run(Go);
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException(); }
     }
@@ -359,48 +359,53 @@ internal sealed class RemoteComputer : IConnectedComputer
     private async Task<RemoteAnswer> OverWinRmAsync(Order order, Action<string>? feed, CancellationToken cancellation)
     {
         using var script = order.Script is { } own ? new HandedScript(own) : null;
-        // A script still has to say where it runs when nobody wants to hear the rest any more.
-        var listening = script is null ? cancellation : CancellationToken.None;
-        var process = Start(WinRmStart(order.ToOutput(), script));
+        var process = Start(WinRmStart(RemoteRunner.Say + order.ToOutput(), script));
+        var runner = new TaskCompletionSource<RemoteRunner>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             process.StandardInput.Close();
-            var errors = process.StandardError.ReadToEndAsync(listening);
+            var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
             var raw = new StringBuilder();
+            // This goes on when nobody wants to hear the rest any more: the target may still have to say where it runs.
             async Task ListenAsync()
             {
-                while (await process.StandardOutput.ReadLineAsync(listening) is { } line)
+                while (await process.StandardOutput.ReadLineAsync(CancellationToken.None) is { } line)
                 {
+                    if (!runner.Task.IsCompleted && RemoteRunner.Read(line) is { } there) { runner.SetResult(there); continue; }
+                    if (cancellation.IsCancellationRequested) continue;
                     if (order.Feed is null) raw.Append(line).Append('\n');
                     feed?.Invoke(line + "\n");
                 }
             }
             await ListenAsync().WaitAsync(cancellation);
             await process.WaitForExitAsync(cancellation);
+            // It may have ended by itself in the same moment, and then nobody has read how.
+            cancellation.ThrowIfCancellationRequested();
             var answer = order.Feed is { } whole ? new("", whole.Exit) : RemoteScript.Read(raw.ToString(), order.Progress);
             return answer.Exit is not null ? answer : throw new RemoteFailure("WinRmFailed", process.ExitCode, (await errors).ReplaceLineEndings(" ").Trim());
         }
         finally
         {
-            if (order.Feed is { Exit: null } cut && !process.HasExited) _ = Unfinished.Run(() => AbandonAsync(process, cut));
-            else using (process) Kill(process);
+            if (process.HasExited) process.Dispose();
+            else _ = Unfinished.Run(() => AbandonAsync(process, runner.Task));
         }
     }
 
-    /// <summary>Ends a script that was given up. WinRM lets it go on, whether anybody listens or not.</summary>
+    /// <summary>Ends what was given up. WinRM lets it go on, whether anybody listens or not.</summary>
     /// <param name="process">The one that listens.</param>
-    private async Task<bool> AbandonAsync(Process process, ScriptFeed feed)
+    /// <param name="runner">The one that does the work.</param>
+    private async Task<bool> AbandonAsync(Process process, Task<RemoteRunner> runner)
     {
         using (process)
         {
             // Until then it is still on its way, and would begin after all.
-            await Task.WhenAny(feed.Runner, process.WaitForExitAsync(), Task.Delay(TimeSpan.FromSeconds(30)));
+            await Task.WhenAny(runner, process.WaitForExitAsync(), Task.Delay(TimeSpan.FromSeconds(30)));
             Kill(process);
         }
-        if (!feed.Runner.IsCompletedSuccessfully) return false;
+        if (!runner.IsCompletedSuccessfully) return false;
         try
         {
-            using var stop = Start(WinRmStart(UserScript.Stop(await feed.Runner), null));
+            using var stop = Start(WinRmStart((await runner).Stop(), null));
             stop.StandardInput.Close();
             return true;
         }

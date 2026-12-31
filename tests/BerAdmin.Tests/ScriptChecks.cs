@@ -16,7 +16,6 @@ internal static class ScriptChecks
             check($"{name} knows the modules of the script", line.Split("; ").FirstOrDefault(l => l.StartsWith("Import-Module ")) is { } modules && modules.Contains("SmbShare") && modules.Contains("Microsoft.PowerShell.Management"));
             check($"{name} says how the script ended", line.EndsWith("($Ber.Sign + '#BerAdmin-end ' + [int]$LASTEXITCODE)"));
         }
-        check("through WinRM a script says where it runs before anything else", UserScript.ToHost(typed, 200) is var host && host.IndexOf("$BerHost.Id") is > 0 and var says && says < host.IndexOf("Import-Module"));
         var there = UserScript.ToFile(typed, answer, 120);
         check("the script lies beside its answer", UserScript.Input(answer) == "BerAdmin-0123456789abcdef0123456789abcdef-in.txt" && there.Contains(@"\Temp\" + UserScript.Input(answer)));
         check("the script is off the disk before it runs", there.IndexOf("[IO.File]::Delete(") is > 0 and var gone && gone < there.IndexOf("[scriptblock]::Create("));
@@ -44,13 +43,10 @@ internal static class ScriptChecks
         direct.Take("50 %\u0001 next\r\n#BerAdmin-end 9\r\nhello\u0001#BerAdmin-end 4\r\n");
         check("a console line that was left open takes neither the next line nor the end with it", heard.SequenceEqual(["50 %", "\u0001 next", "#BerAdmin-end 9", "hello"]) && direct.Exit == 4);
 
-        heard.Clear();
-        var remote = new ScriptFeed(heard.Add);
-        remote.Take("\u0001Hnobody\r\n\u0001H1; exit 2\r\n");
-        var named = remote.Runner.IsCompleted;
-        remote.Take("\u0001H4711 639030240000000000\r\n\u0001 one\r\n\u0001H1 2\r\n");
-        check("a script says once in which program it runs, and nobody sees that", !named && heard.SequenceEqual(["\u0001 one"]) && remote.Runner is { IsCompletedSuccessfully: true, Result: (4711, 639030240000000000) });
-        check("what ends it fits into a command line", UserScript.Stop(remote.Runner.Result) is var stop && !stop.Contains('"') && stop.Contains("GetProcessById(4711)") && stop.Contains("-eq 639030240000000000)"));
+        // ----- Who does the work at the other end of WinRM.
+        check("what names it and what ends it fit into a command line", RemoteRunner.Read("\u0001H4711 639030240000000000\r") is { Id: 4711, Began: 639030240000000000 } runner && !(RemoteRunner.Say + runner.Stop()).Contains('"') &&
+            runner.Stop().Contains("GetProcessById(4711)") && runner.Stop().Contains("-eq 639030240000000000)"));
+        check("no other line names it", new[] { "", "H1 2", "\u0001H", "\u0001Hnobody", "\u0001H1", "\u0001H1; exit 2", "\u0001H-1 2", "\u0001 1 2", "\u0001H1 2 3" }.All(l => RemoteRunner.Read(l) is null));
 
         // ----- A part of a script.
         check("a part keeps its place", UserScript.Part("Get-Date", 3, 5) == "\n\n    Get-Date" && UserScript.Part("x", 1, 1) == "x");
